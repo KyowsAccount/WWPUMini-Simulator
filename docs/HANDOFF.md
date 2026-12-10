@@ -18,10 +18,11 @@
 - `godot/Wwpu.Godot.csproj` | `godot/project.godot` | `godot/gpu_commands.json`
 - `docs/SPEC.md` | `docs/DECISOES.md` | `AGENTS.md`
 
-## Próximo passo — Marco M1 (Núcleo)
-Implementar em `src/Wwpu.Core/` e testar em `tests/Wwpu.Tests/`:
-1. `Isa.cs`: opcodes `00000..10110`, codificação/decodificação de 16 bits (`B1`) e metadados dos campos.
-2. `Alu.cs`: 10 operações ALU (aritmética mod 256, `q` de 9 bits, `SUB/SUI` borrow, `NAND/NOR/XNOR` 8 bits, `ComputeNf()` isolado com `TODO`).
-3. `CpuFlags.cs` e `CfgRegister.cs`: `OF/!OF/ZF/!ZF/PF/NF`, 7 modos `CFG` (bit 7 reservado) e interações (`RomMode + RCWCRAM`, `SafeMode` pré-saturação, `ZeroReg`, `FlagsLock`, `IgnoreJMPs`).
-4. `CpuState.cs`, `StepTrace.cs` (imutável) e `WwpuCpu.cs` (`Reset()`, `Step()`, PM 256×16, RAM 128×8, `R0..R7`, `IN 1..5`, `OUT 1..6`, variantes `Normal`/`Gpu`/`Network` base).
-5. Bateria completa dos **15 testes obrigatórios do Anexo A7** em `Wwpu.Tests` (+ bordas de `B2`–`B10`).
+## Próximo passo — Marco M1 (Núcleo) — PLANO JÁ APROVADO PELO USUÁRIO
+1. `Isa.cs`: enum `Opcode` (`00000..10110`), layout de bits do SPEC §5, `Encode*`/`Decode` → `DecodedInstruction` (record).
+2. `Alu.cs`: `Compute(op, a, b)` → `q` 9 bits, `r`, flags; `SUB/SUI` borrow; `NAND/NOR/XNOR` 8 bits; `ComputeNf()` com `TODO`.
+3. `CpuFlags.cs` (OF/ZF/PF/NF + complementos) e `CfgMode.cs` (7 modos, bit 7 reservado).
+4. `StepTrace.cs`: records imutáveis (`RamAccess`, `PortAccess`, `Warnings`; `GpuEvent` placeholder até M5).
+5. `WwpuCpu.cs`: estado (PM, RAM, R0–R7, IN/OUT, flags, CFG, PC, halt, contadores), `Reset()`, `LoadProgram()`, `Step()`, snapshot; hipóteses via `SimulatorOptions`; `STRX/LODX` só em Network.
+6. Testes: `IsaTests.cs`, `AluTests.cs`, `CpuA7Tests.cs` (15 casos A7), `CpuEdgeTests.cs` (bordas B2–B10).
+7. Pronto quando `dotnet test` passar 100%; atualizar HANDOFF, commit + push.
