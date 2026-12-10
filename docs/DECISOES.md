@@ -40,3 +40,8 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 13. **Condições do `BRC`:** aceita `OF`, `NOF`/`!OF`, `ZF`, `NZF`/`!ZF`, `PF` e `NF` (case-insensitive). O desmontador emite forma canônica `NOF`/`NZF`; seletores reservados (`0`/`7`) são desmontados com comentário `; condicao reservada`.
 14. **Formato `.hex`:** `HexLoader.Export` gera uma palavra por linha em 4 dígitos hexadecimais maiúsculos (`X4`); `HexLoader.Parse` aceita prefixo opcional `0x`, comentários `;`, linhas em branco e valida o limite de 256 palavras.
 
+## Decisões de implementação do M3 (Interface Base Godot)
+
+15. **Mapeamento opcional `Teclado → IN 2`:** quando habilitado e nenhum campo de texto está em foco, as teclas `W, A, S, D, T, Y, J, K` correspondem aos bits `0..7` de `IN 2` (`W=bit 0`, `A=bit 1`, `S=bit 2`, `D=bit 3`, `T=bit 4`, `Y=bit 5`, `J=bit 6`, `K=bit 7`), seguindo a convenção de controles do BatPU-2 citada no Prompt Mestre.
+16. **Ordem de busca das texturas de lâmpada:** `LampTextureProvider` procura `lamp_off.png` e `lamp_on.png` nesta ordem: `<pasta_do_executável>/textures/`, `res://textures/` (disco), `user://textures/`, `ResourceLoader` e fallback procedural `16×16` em memória; qualquer PNG do usuário substitui os padrão sem recompilar.
+17. **Persistência (`user://settings.cfg`):** `SimulatorSettings` salva escala (`1×1`/`2×2`), tamanho da lâmpada (`8..32`), grade, brilho, visibilidade do buffer, clock (`0,142857..2000 Hz`), variante, modo teclado e estado do painel de trace.
