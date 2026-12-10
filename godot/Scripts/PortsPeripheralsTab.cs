@@ -25,6 +25,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private Label _gpuStateLabel = null!;
     private VBoxContainer _networkSection = null!;
+    private OptionButton _indirectModeOption = null!;
     private Label _networkStateLabel = null!;
 
     public void Initialize(SimulatorHost host)
@@ -194,6 +195,21 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private VBoxContainer BuildNetworkSection()
     {
         VBoxContainer body = CreateSection("Rede (variante Network)", UiThemeFactory.AccentReadBlue, out _networkSection);
+        HBoxContainer modeRow = new HBoxContainer();
+        modeRow.AddThemeConstantOverride("separation", 6);
+        modeRow.AddChild(new Label { Text = "Modo indireto:" });
+        _indirectModeOption = new OptionButton();
+        _indirectModeOption.AddItem("OUT 6 (padrão hardware)", (int)IndirectAddressMode.Port6);
+        _indirectModeOption.AddItem("Registrador Rj (relatório)", (int)IndirectAddressMode.Register);
+        _indirectModeOption.ItemSelected += index =>
+        {
+            if (_updatingUi) return;
+            IndirectAddressMode mode = (IndirectAddressMode)(int)_indirectModeOption.GetItemId((int)index);
+            _host.SetIndirectMode(mode);
+        };
+        modeRow.AddChild(_indirectModeOption);
+        body.AddChild(modeRow);
+
         _networkStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_networkStateLabel);
         return _networkSection;
@@ -236,6 +252,10 @@ public partial class PortsPeripheralsTab : ScrollContainer
             return;
         }
 
+        _updatingUi = true;
+        _indirectModeOption.Selected = (int)_host.Cpu.Options.IndirectMode;
+        _updatingUi = false;
+
         byte out6 = snap.Outputs[6];
         byte masked = (byte)(out6 & 0x7F);
         RamAccess? lastInd = _host.LastTrace?.Ram is { Indirect: true } r ? r : null;
@@ -244,9 +264,8 @@ public partial class PortsPeripheralsTab : ScrollContainer
             : "nenhum ainda";
 
         _networkStateLabel.Text =
-            $"Modo indireto: {_host.Cpu.Options.IndirectMode} | Índice de RAM em OUT 6: {out6} (mascarado & 0x7F = {masked} / 0x{masked:X2})\n" +
-            $"Último STRX/LODX: {lastText}\n" +
-            "Switch virtual de rede: pendente do Marco M6.";
+            $"Índice de RAM em OUT 6: {out6} (mascarado & 0x7F = {masked} / 0x{masked:X2}) | Último STRX/LODX: {lastText}\n" +
+            "Nota: switch virtual de rede (M6 opcional) não incluído neste build.";
     }
 
     private void CommitInputText(int port, string text)

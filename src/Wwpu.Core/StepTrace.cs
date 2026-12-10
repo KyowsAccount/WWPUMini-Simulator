@@ -18,7 +18,7 @@ public enum PortDirection
 public sealed record RegisterRead(int Index, byte Value, bool ForcedZero);
 
 /// <summary>Escrita em registrador. <c>Applied</c> é falso quando ignorada (ZeroReg em R0).</summary>
-public sealed record RegisterWrite(int Index, byte Value, bool Applied);
+public sealed record RegisterWrite(int Index, byte Value, bool Applied, bool R0Latched = false);
 
 /// <summary>
 /// Acesso à RAM. Leitura: <c>ValueIn</c> = byte da célula, <c>ValueOut</c> = byte devolvido à CPU.

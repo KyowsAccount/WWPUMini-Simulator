@@ -191,6 +191,17 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
+    public void SetIndirectMode(IndirectAddressMode mode)
+    {
+        if (Cpu.Options.IndirectMode == mode)
+        {
+            return;
+        }
+
+        Cpu.Options = Cpu.Options with { IndirectMode = mode };
+        StateChanged?.Invoke();
+    }
+
     public void SetBenchCfg(CfgMode mode, bool state)
     {
         Cpu.SetCfg(mode, state);

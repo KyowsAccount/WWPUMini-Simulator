@@ -1,30 +1,61 @@
 # WWPUMini-Simulator
 
-Simulador completo da CPU **WWPU Mini** (*Whiskworks Processing Unit*, 8 bits, arquitetura Harvard sem pipeline, projetada em redstone por ZeroFlagged) em **Godot 4.7 .NET** com **C#**.
+Simulador completo da CPU **WWPU Mini** (*Whiskworks Processing Unit*, 8 bits, arquitetura Harvard sem pipeline, projetada em redstone por ZeroFlagged), construído em **Godot 4.7.2 (.NET)** com **C#**.
 
 ## Requisitos
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`global.json` fixa `8.0.x`)
-- [Godot Engine 4.7.2 .NET](https://godotengine.org/) (compatível com `Godot.NET.Sdk/4.7.2`)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`global.json` fixa `8.0.x` com roll-forward para SDKs compatíveis)
+- [Godot Engine 4.7.2 — versão .NET](https://godotengine.org/) (com *Export Templates .NET* para gerar binários desktop)
 
 ## Estrutura do Projeto
-- `src/Wwpu.Core/`: núcleo puro da CPU em C# (`net8.0`, determinístico, sem dependências do Godot).
-- `tests/Wwpu.Tests/`: suíte de testes automatizados em xUnit.
-- `godot/`: projeto Godot 4.7 .NET (`project.godot`, cenas, scripts C#, texturas em `godot/textures/` e tabela `godot/gpu_commands.json`).
-- `docs/`: especificação normativa ([SPEC.md](docs/SPEC.md)), hipóteses e pontos em aberto ([DECISOES.md](docs/DECISOES.md)), relatório técnico ([WWPU_Mini_Technical_Report.md](docs/WWPU_Mini_Technical_Report.md)) e handoff ([HANDOFF.md](docs/HANDOFF.md)).
-- `examples/`: programas de exemplo em assembly WWPU Mini (a partir do M7).
+- `src/Wwpu.Core/`: núcleo puro em C# (`net8.0`, `Nullable=enable`, determinístico, **zero** dependência do Godot): `Isa.cs`, `Alu.cs`, `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs`, `Assembler.cs`, `Disassembler.cs`, `HexLoader.cs` e `Gpu4Bagp.cs`.
+- `tests/Wwpu.Tests/`: suíte xUnit cobrindo os 15 casos obrigatórios do Anexo A7, hipóteses B1–B10, assembler/desmontador/hex, GPU 4BAGP e execução de todos os exemplos.
+- `godot/`: projeto Godot 4.7 .NET (`project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, texturas 16×16 em `godot/textures/` e tabela editável `godot/gpu_commands.json`).
+- `examples/`: programas prontos em assembly WWPU Mini (contador, overflow/SafeMode, loop BRC, modos CFG, portas, GPU 4BAGP e Network).
+- `scripts/`: gerador de texturas (`generate_lamp_textures.py`) e exportador desktop (`export_desktop.sh`).
+- `docs/`: especificação normativa ([SPEC.md](docs/SPEC.md)), hipóteses e decisões ([DECISOES.md](docs/DECISOES.md)), relatório técnico ([WWPU_Mini_Technical_Report.md](docs/WWPU_Mini_Technical_Report.md)), auditoria M2 ([AUDITORIA_M2.md](docs/AUDITORIA_M2.md)) e guia de agentes ([AGENTS.md](AGENTS.md)).
 
-## Como Compilar, Testar e Abrir
+## Como Compilar, Testar e Rodar
 ```bash
 # Compilar toda a solução (.Core, .Tests e .Godot)
 dotnet build WwpuMiniSimulator.sln --nologo -v q
 
-# Executar os testes automatizados
+# Rodar todos os testes automatizados
 dotnet test WwpuMiniSimulator.sln --nologo -v q
 ```
 
-Para abrir no editor visual: importe `godot/project.godot` no **Godot 4.7.2 (.NET)**. O projeto já aponta `dotnet/project/solution_directory=".."` para usar `WwpuMiniSimulator.sln` na raiz.
+Para abrir e executar o simulador visual:
+1. Abra o **Godot 4.7.2 (.NET)** e importe `godot/project.godot`.
+2. Pressione **F5** no Godot para iniciar a janela principal.
+3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **Ctrl+S** ou **F5** para montar e carregar.
 
-## Referências Técnicas
-- [Especificação técnica condensada (SPEC.md)](docs/SPEC.md)
-- [Registro de decisões e hipóteses do Apêndice B (DECISOES.md)](docs/DECISOES.md)
-- [Guia para agentes e marcos (AGENTS.md)](AGENTS.md)
+## Atalhos e Recursos da Interface
+- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
+- **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
+- **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, busca e edição por duplo clique), `Programa (PM)` (256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU/Rede), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
+- **Trace:** log circular de 1000 linhas recolhível embaixo com exportação em `.csv`.
+- **Teclado opcional:** marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) com o editor sem foco.
+
+## Programas de Exemplo (`examples/`)
+| Arquivo | Variante | O que demonstra |
+|---|---|---|
+| `01_contador.asm` | Normal | Contador `0..10` com `.define`, `ADI`, `SUB`, `BRC NZF` e saída em `OUT 1` |
+| `02_soma_com_overflow.asm` | Normal | Casos A7 (`127+1`, `255+1`, `250+10`) e saturação com `CFG SafeMode, 1` |
+| `03_loop_com_brc.asm` | Normal | Loop somando `1..10 = 55`, gravando em `RAM[0]` e `OUT 1` |
+| `04_uso_de_cfg.asm` | Normal | `ZeroReg`, `FlagsLock`, `RomMode` e `IgnoreJMPs` |
+| `05_teste_de_portas.asm` | Normal | Independência dos bancos `IN`/`OUT` e seleção de porta pelo campo da instrução |
+| `06_gpu_4bagp_demo.asm` | GPU | Linha Bresenham (`DRW`), ponto (`PND`), `MBS` e consulta (`PXD` → `IN 1`) |
+| `07_network_indireto.asm` | Network | Acesso indireto à RAM com `OUT 6`, `STRX` e `LODX` |
+
+## Customização (Texturas e Comandos GPU)
+- **Texturas das lâmpadas:** gere novamente os padrões com `python3 scripts/generate_lamp_textures.py` ou substitua `lamp_off.png` e `lamp_on.png` em `godot/textures/` (ou em `textures/` ao lado do executável exportado).
+- **Códigos da GPU:** os códigos provisórios `1..14` da 4BAGP ficam em `godot/gpu_commands.json` e podem ser editados sem recompilar o código.
+
+## Exportação Desktop (Linux / Windows)
+1. No Godot 4.7.2 (.NET), abra `godot/project.godot`, instale os *Export Templates (.NET)* e importe/copie `godot/export_presets.cfg.example` para `godot/export_presets.cfg` (ou crie os presets em **Projeto → Exportar**).
+2. Exporte pela UI do Godot ou execute o script de apoio:
+   ```bash
+   ./scripts/export_desktop.sh Linux /caminho/para/godot
+   # ou:
+   ./scripts/export_desktop.sh "Windows Desktop" /caminho/para/godot
+   ```
+   O script valida os testes, gera o executável em `exports/` e copia `textures/` e `gpu_commands.json` para a pasta de saída.

@@ -226,6 +226,7 @@ public sealed class WwpuCpu
             {
                 ctx.Warnings.Add($"{name}: CPU parada.");
                 _halted = true;
+                ctx.NextPc = _pc;
             }
 
             return;
@@ -426,16 +427,18 @@ public sealed class WwpuCpu
     {
         bool zeroReg = IsCfgOn(CfgMode.ZeroReg);
         bool applied = !(index == 0 && zeroReg);
+        bool r0Latched = false;
         if (applied)
         {
             _registers[index] = value;
-            if (Options.R0LatchesResult && !zeroReg)
+            if (Options.R0LatchesResult && !zeroReg && index != 0)
             {
                 _registers[0] = value; // B5: anotação antiga do autor (opção desligada por padrão)
+                r0Latched = true;
             }
         }
 
-        ctx.RegisterWrite = new RegisterWrite(index, value, applied);
+        ctx.RegisterWrite = new RegisterWrite(index, value, applied, r0Latched);
     }
 
     private RamAccess RamRead(int address, bool indirect)

@@ -1,0 +1,150 @@
+using System;
+using System.IO;
+using Wwpu.Core;
+using Xunit;
+
+namespace Wwpu.Tests;
+
+/// <summary>Executa todos os programas da pasta examples/ e valida regressões de D1–D3.</summary>
+public sealed class ExamplesTests
+{
+    [Fact]
+    public void Example01_Contador_CountsTo10AndOutputsToPort1()
+    {
+        WwpuCpu cpu = AssembleAndRun("01_contador.asm");
+        Assert.True(cpu.Halted);
+        Assert.Equal(10, cpu.GetRegister(1));
+        Assert.Equal(10, cpu.GetOutput(1));
+    }
+
+    [Fact]
+    public void Example02_SomaComOverflow_CoversWrapAndSafeMode()
+    {
+        WwpuCpu cpu = AssembleAndRun("02_soma_com_overflow.asm");
+        Assert.True(cpu.Halted);
+        Assert.Equal(128, cpu.GetRegister(3));
+        Assert.Equal(0, cpu.GetRegister(4));
+        Assert.Equal(4, cpu.GetRegister(5));
+        Assert.Equal(255, cpu.GetRegister(6));
+        Assert.Equal(128, cpu.ReadRam(0));
+        Assert.Equal(0, cpu.ReadRam(1));
+        Assert.Equal(4, cpu.ReadRam(2));
+        Assert.Equal(255, cpu.ReadRam(3));
+        Assert.True(cpu.Flags.Of);
+    }
+
+    [Fact]
+    public void Example03_LoopComBrc_Sums1To10Equals55()
+    {
+        WwpuCpu cpu = AssembleAndRun("03_loop_com_brc.asm");
+        Assert.True(cpu.Halted);
+        Assert.Equal(0, cpu.GetRegister(1));
+        Assert.Equal(55, cpu.GetRegister(2));
+        Assert.Equal(55, cpu.ReadRam(0));
+        Assert.Equal(55, cpu.GetOutput(1));
+    }
+
+    [Fact]
+    public void Example04_UsoDeCfg_VerifiesZeroRegFlagsLockRomModeIgnoreJmps()
+    {
+        WwpuCpu cpu = AssembleAndRun("04_uso_de_cfg.asm");
+        Assert.True(cpu.Halted);
+        Assert.Equal(0, cpu.GetRegister(1));
+        Assert.Equal(9, cpu.GetRegister(2));
+        Assert.Equal(30, cpu.GetRegister(4));
+        Assert.Equal(77, cpu.GetRegister(6));
+        Assert.Equal(42, cpu.GetRegister(7));
+        Assert.Equal(77, cpu.ReadRam(5));
+        Assert.True(cpu.Flags.Of);
+        Assert.True(cpu.Flags.Zf);
+    }
+
+    [Fact]
+    public void Example05_TesteDePortas_ReadsInputsAndWritesOutputs()
+    {
+        WwpuCpu cpu = new WwpuCpu();
+        AssemblyResult res = Assembler.Assemble(ReadExample("05_teste_de_portas.asm"), CpuVariant.Normal);
+        Assert.True(res.Success);
+        cpu.LoadProgram(res.Words);
+        cpu.SetInput(1, 20);
+        cpu.SetInput(2, 7);
+        T.RunToHalt(cpu);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(20, cpu.GetOutput(1));
+        Assert.Equal(27, cpu.GetOutput(2));
+        Assert.Equal(20 ^ 7, cpu.GetOutput(3));
+    }
+
+    [Fact]
+    public void Example06_Gpu4BagpDemo_DrawsDiagonalPointAndReadsPxd()
+    {
+        WwpuCpu cpu = AssembleAndRun("06_gpu_4bagp_demo.asm", CpuVariant.Gpu);
+        Assert.True(cpu.Halted);
+        Assert.True(cpu.Gpu.GetScreenPixel(0, 0));
+        Assert.True(cpu.Gpu.GetScreenPixel(15, 15));
+        Assert.True(cpu.Gpu.GetScreenPixel(2, 10));
+        Assert.Equal(1, cpu.GetRegister(6));
+    }
+
+    [Fact]
+    public void Example07_NetworkIndireto_TransfersViaPort6StrxLodx()
+    {
+        WwpuCpu cpu = AssembleAndRun("07_network_indireto.asm", CpuVariant.Network);
+        Assert.True(cpu.Halted);
+        Assert.Equal(21, cpu.ReadRam(10));
+        Assert.Equal(34, cpu.ReadRam(11));
+        Assert.Equal(55, cpu.GetRegister(5));
+    }
+
+    [Fact]
+    public void Regressions_AuditoriaM2_D1_D2_D3()
+    {
+        // D1: UndefinedOpcodeActsAsNop=false mantém PC na instrução indefinida
+        WwpuCpu cpuD1 = T.Cpu(new SimulatorOptions { UndefinedOpcodeActsAsNop = false }, T.Nop(), 0xFFFF);
+        cpuD1.Step();
+        StepTrace haltTrace = cpuD1.Step();
+        Assert.True(cpuD1.Halted);
+        Assert.Equal(1, cpuD1.Pc);
+        Assert.Equal(1, haltTrace.PcAfter);
+
+        // D2: R0LatchesResult marca R0Latched = true no StepTrace
+        WwpuCpu cpuD2 = T.Cpu(new SimulatorOptions { R0LatchesResult = true }, T.Ldi(2, 42));
+        StepTrace traceD2 = cpuD2.Step();
+        Assert.True(traceD2.RegisterWrite!.R0Latched);
+        Assert.Equal(42, cpuD2.GetRegister(0));
+
+        // D3: .define com 0x80000000..0xFFFFFFFF é rejeitado por ser negativo/estouro em int32
+        AssemblyResult badDefine = Assembler.Assemble(".define NEG 0xFFFFFFFF\nHLT");
+        Assert.False(badDefine.Success);
+        Assert.Contains(badDefine.Errors, e => e.Line == 1);
+    }
+
+    private static WwpuCpu AssembleAndRun(string fileName, CpuVariant variant = CpuVariant.Normal)
+    {
+        AssemblyResult res = Assembler.Assemble(ReadExample(fileName), variant);
+        Assert.True(res.Success, $"Falha ao montar {fileName}: {string.Join("; ", res.Errors)}");
+        Assert.Empty(res.Warnings);
+
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant });
+        cpu.LoadProgram(res.Words);
+        T.RunToHalt(cpu);
+        return cpu;
+    }
+
+    private static string ReadExample(string fileName)
+    {
+        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "WwpuMiniSimulator.sln")))
+            {
+                return File.ReadAllText(Path.Combine(dir.FullName, "examples", fileName));
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Raiz do repositório não encontrada.");
+    }
+}

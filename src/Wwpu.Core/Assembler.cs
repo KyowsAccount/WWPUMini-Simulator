@@ -731,11 +731,15 @@ public static class Assembler
         if (token.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {
             string digits = token[2..];
-            if (!TryStripUnderscores(digits, out string clean) || !int.TryParse(clean, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value))
+            if (!TryStripUnderscores(digits, out string clean)
+                || clean.Length > 8
+                || !long.TryParse(clean, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long hexVal)
+                || hexVal > int.MaxValue)
             {
                 return false;
             }
 
+            value = (int)hexVal;
             return true;
         }
 

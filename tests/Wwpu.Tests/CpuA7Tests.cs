@@ -121,8 +121,12 @@ public sealed class CpuA7Tests
     [InlineData(200)]
     public void A7_PortComesFromSelectorField_NotRegisterContent(int contentOfR3)
     {
-        WwpuCpu cpu = T.RunToHalt(T.Cpu(T.Ldi(3, contentOfR3), T.Ldi(2, 55), T.Out(3, 2), T.Hlt()));
+        WwpuCpu cpu = T.Cpu(T.Ldi(3, contentOfR3), T.Ldi(2, 55), T.Out(3, 2), T.In(3, 4), T.Hlt());
+        cpu.SetInput(3, 88);
+        cpu.SetInput(5, 99);
+        T.RunToHalt(cpu);
         Assert.Equal(55, cpu.GetOutput(3));
+        Assert.Equal(88, cpu.GetRegister(4));
         for (int port = 1; port <= 6; port++)
         {
             if (port != 3)

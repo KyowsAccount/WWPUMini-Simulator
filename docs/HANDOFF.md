@@ -1,21 +1,19 @@
-# HANDOFF — M0 a M5 Concluídos
+# HANDOFF — M0 a M5 e M7 Concluídos (Pronto para M8)
 
 ## O que está pronto
-- **M0–M2R (`src/Wwpu.Core/`, `tests/Wwpu.Tests/`):** núcleo determinístico (`Isa`, `Alu`, `CpuFlags`, `CfgMode`, `StepTrace`, `WwpuCpu`, `Assembler`, `Disassembler`, `HexLoader`), `AUDITORIA_M2.md`.
-- **M3–M4 (`godot/`, `scripts/`):** tema escuro PT-BR, lâmpadas `_Draw()` (`1×1`/`2×2`, zoom `8..32`, texturas 16×16 overrideable, grade/bloom), `CodeEdit`, controles completos (`Espaço`, `F10`, `Ctrl+R`, `F5`/`Ctrl+S`, slider `0,14..2000 Hz`, drag-drop, `Teclado → IN 2`), inspetor completo (6 abas + base global + `Estado completo` + `Datapath`), `TraceBottomPanel` 1000 linhas + CSV.
-- **M5 (`src/Wwpu.Core/Gpu4Bagp.cs`, `StepTrace.cs`, `WwpuCpu.cs`, UI):**
-  - 4BAGP (`16×16` tela e buffer separados), `GpuCommandTable` carregada de `godot/gpu_commands.json` (fallback `1..14`), gatilho síncrono em `OUT 6` só na variante `Gpu`.
-  - Implementados `PND`, `DRW` (Bresenham), `MBS`, `CSC`, `CSB`, `CEV`, `PXD` → `IN 1`, mais stubs documentados (`CHR/NMB/MBC/CCH/CCB/CNB/NMD`) com aviso no trace e exibição nos painéis/stubs.
-- **Testes:** `dotnet test` passando **187/187** (`Gpu4BagpTests.cs` + suíte anterior).
+- **M0–M2R:** solução `.sln`, `SPEC.md`, `DECISOES.md`, `AGENTS.md`, núcleo `Wwpu.Core` (`Isa`, `Alu`, `CpuFlags`, `CfgMode`, `StepTrace`, `WwpuCpu`, `Assembler`, `Disassembler`, `HexLoader`), auditoria `AUDITORIA_M2.md` (baixas D1–D4 e D5a corrigidas no M7).
+- **M3–M5 (`godot/`, `scripts/`):** interface Godot 4.7.2 .NET completa PT-BR — grade de lâmpadas `_Draw()` (`1×1`/`2×2`, zoom `8..32`, `lamp_off.png`/`lamp_on.png`), inspetor completo (6 abas + base global + `Estado completo` + `Datapath` Figura 1), trace 1000 linhas + CSV, e GPU 4BAGP (`gpu_commands.json`, `PND`, `DRW` Bresenham, `MBS`, `CSC`, `CSB`, `CEV`, `PXD` → `IN 1`, stubs).
+- **M7 (`examples/`, `README.md`, `scripts/`):** 7 programas de exemplo (`01_contador`..`07_network_indireto`), seletor `IndirectMode` na aba Rede, `README.md` final, `godot/export_presets.cfg.example` e `scripts/export_desktop.sh`. M6 (switch virtual opcional) omitido por opção de escopo.
+- **Testes:** `dotnet test` passando **195/195** (`ExamplesTests` executa todos os 7 exemplos + regressões D1–D3).
 
-## Decisões tomadas (ver `docs/DECISOES.md` §21–23)
-- `Wwpu.Core` segue 100% livre de Godot; `OUT 6` fora de `CpuVariant.Gpu` não aciona a GPU.
+## Decisões tomadas (ver `docs/DECISOES.md` §1–25)
+- `Wwpu.Core` 100% puro e livre de Godot; todas as hipóteses do Apêndice B isoladas em `SimulatorOptions`, `Isa.cs`, `Alu.ComputeNf()` (`TODO`) e `godot/gpu_commands.json`.
 
-## Arquivos principais (M5)
-- `src/Wwpu.Core/Gpu4Bagp.cs` | `src/Wwpu.Core/StepTrace.cs` | `src/Wwpu.Core/WwpuCpu.cs`
-- `tests/Wwpu.Tests/Gpu4BagpTests.cs`
-- `godot/Scripts/`: `SimulatorHost.cs`, `LampPanel.cs`, `PortsPeripheralsTab.cs`, `FullStateTab.cs`, `DatapathPanel.cs`, `Main.cs`
+## Arquivos principais
+- `src/Wwpu.Core/`: `Isa.cs`, `Alu.cs`, `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs`, `Assembler.cs`, `Disassembler.cs`, `HexLoader.cs`, `Gpu4Bagp.cs`, `SimulatorOptions.cs`, `CpuVariant.cs`
+- `examples/`: `01_contador.asm` .. `07_network_indireto.asm`
+- `godot/`: `project.godot`, `gpu_commands.json`, `export_presets.cfg.example`, `textures/`, `Scripts/*.cs`
 
-## Próximo passo — Marco M6 (Network opcional) ou M7 (Acabamento)
-1. **M6 (opcional):** expor na UI a opção `IndirectMode` (`Port6` / `Register`), switch virtual de rede simples acoplado às portas/RAM na variante `Network` (sem inventar protocolo não documentado, registrando em `DECISOES.md`) e testes de `STRX`/`LODX` + switch.
-2. **M7 (Acabamento):** programas em `examples/` (contador, soma com overflow, loop `BRC`, `CFG`, portas e demo GPU), `README.md` final e configuração/instruções de exportação desktop.
+## Próximo passo — Marco M8 (Auditoria Final somente leitura)
+1. Revisão **somente leitura** (sem editar código `.cs`/`.tscn`) comparando todo o repositório contra `docs/PROMPT_MESTRE.md` (seção 3, seção 6 critério de pronto, Anexo A e tabela A7) e `docs/SPEC.md` / `docs/DECISOES.md`.
+2. Produzir `docs/AUDITORIA_FINAL.md` registrando conformidade item a item, evidência dos testes (`195/195`) e confirmando ausência de divergências críticas abertas.
