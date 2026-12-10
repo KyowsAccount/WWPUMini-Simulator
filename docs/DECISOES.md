@@ -33,3 +33,10 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 9. **SafeMode + `FlagsLock`:** a saturação usa o 9º bit bruto (`q_8`) e acontece mesmo com `FlagsLock` ligado; só o armazenamento dos flags é bloqueado. Com `SafeModeFlagsUseRawResult = false`, os flags são calculados sobre o valor saturado (`q = 0x1FF`).
 10. **STRX/LODX:** `STRX Rs,[Rj]` usa `A=Rs`, `B=Rj`; `LODX Rd,[Rj]` usa `A=Rd`, `B=Rj`. No modo `Port6` o campo `B` é ignorado. Com `MaskIndirectRamAddress = false`, endereço ≥ 128 ignora o acesso com aviso (`LODX` grava 0 no destino). `STRX/LODX` fora da variante `Network` = NOP com aviso.
 11. **GPU (M5):** o M1 só guarda o valor de `OUT 2..6`; nenhum comando é disparado e `IN 1` não tem retorno de GPU ainda. `StepTrace.Gpu` e `GpuEvent` são apenas espaço reservado.
+
+## Decisões de implementação do M2 (Assembler, Desmontador e `.hex`)
+
+12. **Sintaxe de `STR`/`LOD` e `STRX`/`LODX`:** `STR`/`LOD` exigem colchetes no endereço (`STR Ra, [m]`, literais `0..127` ou `.define`, não aceitam rótulos de PM para preservar separação Harvard). `STRX`/`LODX` aceitam forma completa (`STRX Rs, [Rj]`) e forma curta de 1 operando (`STRX Rs`, usando `B = 0`, prática no modo `Port6`). Fora da variante `Network`, o assembler emite aviso com linha.
+13. **Condições do `BRC`:** aceita `OF`, `NOF`/`!OF`, `ZF`, `NZF`/`!ZF`, `PF` e `NF` (case-insensitive). O desmontador emite forma canônica `NOF`/`NZF`; seletores reservados (`0`/`7`) são desmontados com comentário `; condicao reservada`.
+14. **Formato `.hex`:** `HexLoader.Export` gera uma palavra por linha em 4 dígitos hexadecimais maiúsculos (`X4`); `HexLoader.Parse` aceita prefixo opcional `0x`, comentários `;`, linhas em branco e valida o limite de 256 palavras.
+

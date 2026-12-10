@@ -1,0 +1,835 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+
+namespace Wwpu.Core;
+
+public enum DiagnosticSeverity
+{
+    Warning,
+    Error
+}
+
+public sealed record AssemblyDiagnostic(int Line, string Message, DiagnosticSeverity Severity);
+
+public sealed record AssemblyResult(
+    ImmutableArray<ushort> Words,
+    ImmutableArray<int> AddressToLine,
+    ImmutableDictionary<int, int> LineToAddress,
+    ImmutableDictionary<string, int> Labels,
+    ImmutableDictionary<string, int> Defines,
+    ImmutableArray<AssemblyDiagnostic> Errors,
+    ImmutableArray<AssemblyDiagnostic> Warnings)
+{
+    public bool Success => Errors.IsEmpty;
+}
+
+/// <summary>Assembler de 2 passos da WWPU Mini (SPEC §5).</summary>
+public static class Assembler
+{
+    private readonly record struct PendingInstruction(int Line, int Address, string Mnemonic, string OperandsText);
+
+    private static readonly Dictionary<string, Opcode> Mnemonics = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["NOP"] = Opcode.Nop,
+        ["ADD"] = Opcode.Add,
+        ["SUB"] = Opcode.Sub,
+        ["AND"] = Opcode.And,
+        ["OR"] = Opcode.Or,
+        ["XOR"] = Opcode.Xor,
+        ["ADI"] = Opcode.Adi,
+        ["SUI"] = Opcode.Sui,
+        ["NAND"] = Opcode.Nand,
+        ["NOR"] = Opcode.Nor,
+        ["XNOR"] = Opcode.Xnor,
+        ["STR"] = Opcode.Str,
+        ["LOD"] = Opcode.Lod,
+        ["IN"] = Opcode.In,
+        ["OUT"] = Opcode.Out,
+        ["JMP"] = Opcode.Jmp,
+        ["BRC"] = Opcode.Brc,
+        ["LDI"] = Opcode.Ldi,
+        ["MOV"] = Opcode.Mov,
+        ["HLT"] = Opcode.Hlt,
+        ["CFG"] = Opcode.Cfg,
+        ["STRX"] = Opcode.Strx,
+        ["LODX"] = Opcode.Lodx
+    };
+
+    private static readonly Dictionary<string, int> BrcConditions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["OF"] = (int)BrcCondition.Of,
+        ["NOF"] = (int)BrcCondition.NotOf,
+        ["!OF"] = (int)BrcCondition.NotOf,
+        ["ZF"] = (int)BrcCondition.Zf,
+        ["NZF"] = (int)BrcCondition.NotZf,
+        ["!ZF"] = (int)BrcCondition.NotZf,
+        ["PF"] = (int)BrcCondition.Pf,
+        ["NF"] = (int)BrcCondition.Nf
+    };
+
+    private static readonly Dictionary<string, int> CfgModes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ZeroReg"] = (int)CfgMode.ZeroReg,
+        ["FlagsLock"] = (int)CfgMode.FlagsLock,
+        ["Debug"] = (int)CfgMode.Debug,
+        ["RomMode"] = (int)CfgMode.RomMode,
+        ["IgnoreJMPs"] = (int)CfgMode.IgnoreJmps,
+        ["RCWCRAM"] = (int)CfgMode.RcwCram,
+        ["SafeMode"] = (int)CfgMode.SafeMode
+    };
+
+    private static readonly HashSet<string> ReservedNames = CreateReservedNames();
+
+    private static HashSet<string> CreateReservedNames()
+    {
+        HashSet<string> set = new(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < WwpuCpu.RegisterCount; i++)
+        {
+            set.Add($"R{i}");
+        }
+
+        foreach (string key in Mnemonics.Keys)
+        {
+            set.Add(key);
+        }
+
+        foreach (string key in BrcConditions.Keys)
+        {
+            set.Add(key);
+        }
+
+        foreach (string key in CfgModes.Keys)
+        {
+            set.Add(key);
+        }
+
+        set.Add("Reserved");
+        return set;
+    }
+
+    public static AssemblyResult Assemble(string source, CpuVariant? variant = null)
+    {
+        string normalized = (source ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        string[] lines = normalized.Split('\n');
+
+        Dictionary<string, int> labels = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> defines = new(StringComparer.OrdinalIgnoreCase);
+        List<PendingInstruction> pending = new();
+        List<AssemblyDiagnostic> errors = new();
+        List<AssemblyDiagnostic> warnings = new();
+        bool overflowReported = false;
+
+        // Passo 1: diretivas .define, rótulos e coleta de instruções
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int lineNumber = i + 1;
+            string text = StripComment(lines[i]).Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            if (text[0] == '.')
+            {
+                ParseDirective(text, lineNumber, defines, labels, errors);
+                continue;
+            }
+
+            if (!TryConsumeLabels(ref text, lineNumber, pending.Count, labels, defines, errors))
+            {
+                continue;
+            }
+
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            int address = pending.Count;
+            if (address >= WwpuCpu.ProgramSize)
+            {
+                if (!overflowReported)
+                {
+                    errors.Add(new AssemblyDiagnostic(
+                        lineNumber,
+                        "Programa excede o limite de 256 palavras da memória de programa.",
+                        DiagnosticSeverity.Error));
+                    overflowReported = true;
+                }
+
+                continue;
+            }
+
+            SplitMnemonic(text, out string mnemonic, out string operandsText);
+            pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText));
+        }
+
+        // Passo 2: resolução de operandos e codificação
+        ushort[] words = new ushort[pending.Count];
+        int[] addrToLine = new int[pending.Count];
+        Dictionary<int, int> lineToAddr = new();
+
+        for (int i = 0; i < pending.Count; i++)
+        {
+            PendingInstruction inst = pending[i];
+            addrToLine[inst.Address] = inst.Line;
+            lineToAddr[inst.Line] = inst.Address;
+
+            if (TryAssembleInstruction(inst, variant, labels, defines, errors, warnings, out ushort word))
+            {
+                words[i] = word;
+            }
+        }
+
+        bool ok = errors.Count == 0;
+        return new AssemblyResult(
+            Words: ok ? ImmutableArray.Create(words) : ImmutableArray<ushort>.Empty,
+            AddressToLine: ok ? ImmutableArray.Create(addrToLine) : ImmutableArray<int>.Empty,
+            LineToAddress: ok ? lineToAddr.ToImmutableDictionary() : ImmutableDictionary<int, int>.Empty,
+            Labels: labels.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase),
+            Defines: defines.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase),
+            Errors: errors.ToImmutableArray(),
+            Warnings: warnings.ToImmutableArray());
+    }
+
+    private static string StripComment(string line)
+    {
+        int idx = line.IndexOf(';');
+        return idx >= 0 ? line[..idx] : line;
+    }
+
+    private static void ParseDirective(
+        string text,
+        int lineNumber,
+        Dictionary<string, int> defines,
+        Dictionary<string, int> labels,
+        List<AssemblyDiagnostic> errors)
+    {
+        SplitMnemonic(text, out string directive, out string rest);
+        if (!directive.Equals(".define", StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Diretiva desconhecida: '{directive}'.", DiagnosticSeverity.Error));
+            return;
+        }
+
+        string[] parts = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2)
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, "Uso esperado: .define NOME valor.", DiagnosticSeverity.Error));
+            return;
+        }
+
+        string name = parts[0];
+        if (!IsValidIdentifier(name))
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Nome inválido em .define: '{name}'.", DiagnosticSeverity.Error));
+            return;
+        }
+
+        if (ReservedNames.Contains(name))
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Nome reservado não pode ser usado em .define: '{name}'.", DiagnosticSeverity.Error));
+            return;
+        }
+
+        if (defines.ContainsKey(name) || labels.ContainsKey(name))
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Símbolo duplicado: '{name}'.", DiagnosticSeverity.Error));
+            return;
+        }
+
+        if (!TryParseIntegerLiteral(parts[1], out int value, out string literalError))
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, literalError, DiagnosticSeverity.Error));
+            return;
+        }
+
+        defines[name] = value;
+    }
+
+    private static bool TryConsumeLabels(
+        ref string text,
+        int lineNumber,
+        int currentAddress,
+        Dictionary<string, int> labels,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors)
+    {
+        while (true)
+        {
+            int colon = text.IndexOf(':');
+            if (colon < 0)
+            {
+                return true;
+            }
+
+            string rawName = text[..colon].Trim();
+            if (rawName.Length == 0 || rawName.IndexOfAny(new[] { ' ', '\t', ',', '[', ']' }) >= 0)
+            {
+                errors.Add(new AssemblyDiagnostic(lineNumber, $"Rótulo inválido antes de ':': '{rawName}'.", DiagnosticSeverity.Error));
+                return false;
+            }
+
+            if (!IsValidIdentifier(rawName))
+            {
+                errors.Add(new AssemblyDiagnostic(lineNumber, $"Nome de rótulo inválido: '{rawName}'.", DiagnosticSeverity.Error));
+                return false;
+            }
+
+            if (ReservedNames.Contains(rawName))
+            {
+                errors.Add(new AssemblyDiagnostic(lineNumber, $"Nome reservado não pode ser rótulo: '{rawName}'.", DiagnosticSeverity.Error));
+                return false;
+            }
+
+            if (labels.ContainsKey(rawName) || defines.ContainsKey(rawName))
+            {
+                errors.Add(new AssemblyDiagnostic(lineNumber, $"Rótulo ou símbolo duplicado: '{rawName}'.", DiagnosticSeverity.Error));
+                return false;
+            }
+
+            labels[rawName] = currentAddress;
+            text = text[(colon + 1)..].Trim();
+            if (text.Length == 0)
+            {
+                return true;
+            }
+        }
+    }
+
+    private static void SplitMnemonic(string text, out string mnemonic, out string rest)
+    {
+        int spaceIdx = text.IndexOfAny(new[] { ' ', '\t' });
+        if (spaceIdx < 0)
+        {
+            mnemonic = text;
+            rest = string.Empty;
+        }
+        else
+        {
+            mnemonic = text[..spaceIdx];
+            rest = text[(spaceIdx + 1)..].Trim();
+        }
+    }
+
+    private static bool TryAssembleInstruction(
+        PendingInstruction inst,
+        CpuVariant? variant,
+        Dictionary<string, int> labels,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        List<AssemblyDiagnostic> warnings,
+        out ushort word)
+    {
+        word = 0;
+
+        if (!Mnemonics.TryGetValue(inst.Mnemonic, out Opcode op))
+        {
+            errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução desconhecida: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
+            return false;
+        }
+
+        if (!TrySplitOperands(inst.OperandsText, inst.Line, errors, out string[] ops))
+        {
+            return false;
+        }
+
+        switch (op)
+        {
+            case Opcode.Nop:
+            case Opcode.Hlt:
+                if (!ExpectCount(ops, 0, inst, errors))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeSimple(op);
+                return true;
+
+            case Opcode.Add:
+            case Opcode.Sub:
+            case Opcode.And:
+            case Opcode.Or:
+            case Opcode.Xor:
+            case Opcode.Nand:
+            case Opcode.Nor:
+            case Opcode.Xnor:
+                if (!ExpectCount(ops, 3, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int a)
+                    || !TryParseRegister(ops[1], inst.Line, errors, out int b)
+                    || !TryParseRegister(ops[2], inst.Line, errors, out int d))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeAlu(op, a, b, d);
+                return true;
+
+            case Opcode.Adi:
+            case Opcode.Sui:
+            case Opcode.Ldi:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int ra)
+                    || !TryResolveValue(ops[1], 0, 255, true, inst.Line, labels, defines, errors, out int imm))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeImmediate(op, ra, imm);
+                return true;
+
+            case Opcode.Str:
+            case Opcode.Lod:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int rMem)
+                    || !TryParseBracketedValue(ops[1], 0, 127, inst.Line, defines, errors, out int addr))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeMemory(op, rMem, addr);
+                return true;
+
+            case Opcode.In:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int inDest)
+                    || !TryResolveValue(ops[1], 1, WwpuCpu.InputPortCount, false, inst.Line, labels, defines, errors, out int inPort))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeIn(inPort, inDest);
+                return true;
+
+            case Opcode.Out:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int outSrc)
+                    || !TryResolveValue(ops[1], 1, WwpuCpu.OutputPortCount, false, inst.Line, labels, defines, errors, out int outPort))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeOut(outPort, outSrc);
+                return true;
+
+            case Opcode.Mov:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int src)
+                    || !TryParseRegister(ops[1], inst.Line, errors, out int dst))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeMov(src, dst);
+                return true;
+
+            case Opcode.Jmp:
+                if (!ExpectCount(ops, 1, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryResolveValue(ops[0], 0, 255, true, inst.Line, labels, defines, errors, out int jmpTarget))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeJmp(jmpTarget);
+                return true;
+
+            case Opcode.Brc:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!BrcConditions.TryGetValue(ops[0], out int cond))
+                {
+                    errors.Add(new AssemblyDiagnostic(
+                        inst.Line,
+                        $"Condição BRC inválida: '{ops[0]}' (esperado OF, NOF, ZF, NZF, PF ou NF).",
+                        DiagnosticSeverity.Error));
+                    return false;
+                }
+
+                if (!TryResolveValue(ops[1], 0, 255, true, inst.Line, labels, defines, errors, out int brcTarget))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeBrc(cond, brcTarget);
+                return true;
+
+            case Opcode.Cfg:
+                if (!ExpectCount(ops, 2, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryParseCfgMode(ops[0], inst.Line, defines, errors, out int mode)
+                    || !TryResolveValue(ops[1], 0, 1, false, inst.Line, labels, defines, errors, out int state))
+                {
+                    return false;
+                }
+
+                word = Isa.EncodeCfg(mode, state != 0);
+                return true;
+
+            case Opcode.Strx:
+            case Opcode.Lodx:
+                if (ops.Length != 1 && ops.Length != 2)
+                {
+                    errors.Add(new AssemblyDiagnostic(
+                        inst.Line,
+                        $"{inst.Mnemonic} espera 1 ou 2 operandos (recebido {ops.Length}).",
+                        DiagnosticSeverity.Error));
+                    return false;
+                }
+
+                if (!TryParseRegister(ops[0], inst.Line, errors, out int indRegA))
+                {
+                    return false;
+                }
+
+                int indRegB = 0;
+                if (ops.Length == 2 && !TryParseBracketedRegister(ops[1], inst.Line, errors, out indRegB))
+                {
+                    return false;
+                }
+
+                if (variant.HasValue && variant.Value != CpuVariant.Network)
+                {
+                    warnings.Add(new AssemblyDiagnostic(
+                        inst.Line,
+                        $"{inst.Mnemonic} só é executada na variante Network (atual: {variant.Value}).",
+                        DiagnosticSeverity.Warning));
+                }
+
+                word = Isa.EncodeIndirect(op, indRegA, indRegB);
+                return true;
+
+            default:
+                errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução não suportada: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
+                return false;
+        }
+    }
+
+    private static bool TrySplitOperands(
+        string operandsText,
+        int lineNumber,
+        List<AssemblyDiagnostic> errors,
+        out string[] operands)
+    {
+        if (operandsText.Length == 0)
+        {
+            operands = Array.Empty<string>();
+            return true;
+        }
+
+        string[] raw = operandsText.Split(',');
+        for (int i = 0; i < raw.Length; i++)
+        {
+            raw[i] = raw[i].Trim();
+            if (raw[i].Length == 0)
+            {
+                errors.Add(new AssemblyDiagnostic(lineNumber, "Operando vazio ou vírgula extra.", DiagnosticSeverity.Error));
+                operands = Array.Empty<string>();
+                return false;
+            }
+        }
+
+        operands = raw;
+        return true;
+    }
+
+    private static bool ExpectCount(string[] ops, int expected, PendingInstruction inst, List<AssemblyDiagnostic> errors)
+    {
+        if (ops.Length == expected)
+        {
+            return true;
+        }
+
+        errors.Add(new AssemblyDiagnostic(
+            inst.Line,
+            $"{inst.Mnemonic} espera {expected} operando(s), mas recebeu {ops.Length}.",
+            DiagnosticSeverity.Error));
+        return false;
+    }
+
+    private static bool TryParseRegister(string token, int lineNumber, List<AssemblyDiagnostic> errors, out int reg)
+    {
+        if (token.Length == 2
+            && (token[0] == 'R' || token[0] == 'r')
+            && token[1] >= '0'
+            && token[1] <= '7')
+        {
+            reg = token[1] - '0';
+            return true;
+        }
+
+        errors.Add(new AssemblyDiagnostic(lineNumber, $"Registrador inválido: '{token}' (esperado R0..R7).", DiagnosticSeverity.Error));
+        reg = 0;
+        return false;
+    }
+
+    private static bool TryParseBracketedRegister(string token, int lineNumber, List<AssemblyDiagnostic> errors, out int reg)
+    {
+        if (token.Length < 3 || token[0] != '[' || token[^1] != ']')
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Registrador indireto deve estar entre colchetes: '{token}'.", DiagnosticSeverity.Error));
+            reg = 0;
+            return false;
+        }
+
+        string inner = token[1..^1].Trim();
+        return TryParseRegister(inner, lineNumber, errors, out reg);
+    }
+
+    private static bool TryParseBracketedValue(
+        string token,
+        int min,
+        int max,
+        int lineNumber,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        out int value)
+    {
+        if (token.Length < 3 || token[0] != '[' || token[^1] != ']')
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Endereço de RAM deve estar entre colchetes, ex.: [5] (recebido '{token}').", DiagnosticSeverity.Error));
+            value = 0;
+            return false;
+        }
+
+        string inner = token[1..^1].Trim();
+        return TryResolveValue(inner, min, max, false, lineNumber, null, defines, errors, out value);
+    }
+
+    private static bool TryParseCfgMode(
+        string token,
+        int lineNumber,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        out int mode)
+    {
+        if (CfgModes.TryGetValue(token, out mode))
+        {
+            return true;
+        }
+
+        if (defines.TryGetValue(token, out int defVal))
+        {
+            if (defVal >= 0 && defVal <= 6)
+            {
+                mode = defVal;
+                return true;
+            }
+
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG '{token}' ({defVal}) fora de 0..6.", DiagnosticSeverity.Error));
+            mode = 0;
+            return false;
+        }
+
+        if (TryParseIntegerLiteral(token, out int numeric, out _))
+        {
+            if (numeric >= 0 && numeric <= 6)
+            {
+                mode = numeric;
+                return true;
+            }
+
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG {numeric} fora de 0..6 (bit 7 é reservado).", DiagnosticSeverity.Error));
+            mode = 0;
+            return false;
+        }
+
+        errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{token}'.", DiagnosticSeverity.Error));
+        mode = 0;
+        return false;
+    }
+
+    private static bool TryResolveValue(
+        string token,
+        int min,
+        int max,
+        bool allowLabels,
+        int lineNumber,
+        Dictionary<string, int>? labels,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        out int value)
+    {
+        if (defines.TryGetValue(token, out int defVal))
+        {
+            value = defVal;
+        }
+        else if (allowLabels && labels is not null && labels.TryGetValue(token, out int labelAddr))
+        {
+            value = labelAddr;
+        }
+        else if (!TryParseIntegerLiteral(token, out value, out string literalError))
+        {
+            string msg = IsValidIdentifier(token)
+                ? $"Símbolo ou rótulo indefinido: '{token}'."
+                : literalError;
+            errors.Add(new AssemblyDiagnostic(lineNumber, msg, DiagnosticSeverity.Error));
+            value = 0;
+            return false;
+        }
+
+        if (value < min || value > max)
+        {
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Valor {value} fora do intervalo permitido ({min}..{max}).", DiagnosticSeverity.Error));
+            value = 0;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseIntegerLiteral(string token, out int value, out string error)
+    {
+        value = 0;
+        error = $"Número inválido: '{token}'.";
+        if (string.IsNullOrEmpty(token))
+        {
+            return false;
+        }
+
+        if (token[0] == '-')
+        {
+            error = $"Números negativos não são suportados: '{token}'.";
+            return false;
+        }
+
+        if (token.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            string digits = token[2..];
+            if (!TryStripUnderscores(digits, out string clean) || !int.TryParse(clean, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        if (token.StartsWith("0b", StringComparison.OrdinalIgnoreCase))
+        {
+            string digits = token[2..];
+            if (!TryStripUnderscores(digits, out string clean))
+            {
+                return false;
+            }
+
+            long acc = 0;
+            for (int i = 0; i < clean.Length; i++)
+            {
+                char c = clean[i];
+                if (c != '0' && c != '1')
+                {
+                    return false;
+                }
+
+                acc = (acc << 1) | (uint)(c - '0');
+                if (acc > int.MaxValue)
+                {
+                    error = $"Literal binário muito grande: '{token}'.";
+                    return false;
+                }
+            }
+
+            value = (int)acc;
+            return true;
+        }
+
+        if (!TryStripUnderscores(token, out string decClean) || !int.TryParse(decClean, NumberStyles.None, CultureInfo.InvariantCulture, out value))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryStripUnderscores(string raw, out string clean)
+    {
+        clean = string.Empty;
+        if (raw.Length == 0 || raw[0] == '_' || raw[^1] == '_')
+        {
+            return false;
+        }
+
+        Span<char> buffer = raw.Length <= 64 ? stackalloc char[raw.Length] : new char[raw.Length];
+        int len = 0;
+        bool prevUnderscore = false;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            if (c == '_')
+            {
+                if (prevUnderscore)
+                {
+                    return false;
+                }
+
+                prevUnderscore = true;
+                continue;
+            }
+
+            prevUnderscore = false;
+            buffer[len++] = c;
+        }
+
+        if (len == 0)
+        {
+            return false;
+        }
+
+        clean = new string(buffer[..len]);
+        return true;
+    }
+
+    private static bool IsValidIdentifier(string name)
+    {
+        if (name.Length == 0 || !(char.IsAsciiLetter(name[0]) || name[0] == '_'))
+        {
+            return false;
+        }
+
+        for (int i = 1; i < name.Length; i++)
+        {
+            char c = name[i];
+            if (!(char.IsAsciiLetterOrDigit(c) || c == '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

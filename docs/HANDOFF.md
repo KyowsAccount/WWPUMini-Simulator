@@ -1,30 +1,23 @@
-# HANDOFF — Marco M0 Concluído
+# HANDOFF — Marcos M0, M1 e M2 Concluídos
 
 ## O que está pronto
-- Estrutura base criada: `WwpuMiniSimulator.sln`, `src/Wwpu.Core`, `tests/Wwpu.Tests`, `godot/`, `docs/`, `examples/`.
-- Documentação normativa: `AGENTS.md` (≤60 linhas), `docs/SPEC.md` (≤250 linhas), `docs/DECISOES.md`, `docs/PROMPT_MESTRE.md`, `docs/WWPU_Mini_Technical_Report.md` e `README.md`.
-- `Wwpu.Core` (`net8.0`, `Nullable=enable`, zero Godot) com `CpuVariant`, `IndirectAddressMode` e `SimulatorOptions`.
-- Projeto Godot 4.7.2 .NET (`godot/Wwpu.Godot.csproj`, `godot/project.godot`, `Main.tscn`, `Main.cs`, `gpu_commands.json`) compilando junto na solução.
-- `Wwpu.Tests` (xUnit) validando `SimulatorOptions` com build e testes passando.
+- **M0:** `WwpuMiniSimulator.sln`, `Wwpu.Core` (`net8.0`, zero Godot), `Wwpu.Tests` (xUnit), projeto Godot 4.7.2 (`godot/`), `SPEC.md`, `DECISOES.md`, `AGENTS.md`, `gpu_commands.json`.
+- **M1 (`src/Wwpu.Core/`):** `Isa.cs`, `Alu.cs` (`ComputeNf` com TODO), `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs` (96 testes incl. A7 + B2–B10).
+- **M2 (`src/Wwpu.Core/`):**
+  - `Assembler.cs`: 2 passos, case-insensitive, `;`, rótulos, `.define` (`dec`/`0x`/`0b`), mapa `AddressToLine`/`LineToAddress`, limite 256 palavras, erros com linha, aviso `STRX`/`LODX` fora da variante `Network`.
+  - `Disassembler.cs`: desmontagem palavra/programa com suporte a dicionário de rótulos.
+  - `HexLoader.cs`: exportação e carregamento `.hex` (comentários `;`, `0x`, limite 256 palavras).
+- **Testes:** `dotnet test` passando **171/171** (`0` erros, `0` avisos).
 
 ## Decisões tomadas (ver `docs/DECISOES.md`)
-- Godot alvo fixado em **4.7.2 .NET** (`net8.0` via `global.json`).
-- Todos os pontos em aberto do Apêndice B (`B1`–`B10`) e Anexo A estão documentados e isolados em `SimulatorOptions` e `godot/gpu_commands.json`.
+- Godot 4.7.2 .NET (`net8.0`). Hipóteses B1–B10 isoladas em `SimulatorOptions`, `Isa.cs`, `Alu.ComputeNf()` e `godot/gpu_commands.json`.
+- `STR`/`LOD` exigem `[m]` (`0..127`/`.define`); `STRX`/`LODX` aceitam 1 ou 2 operandos; `.hex` usa `X4` uma palavra/linha.
 
 ## Arquivos principais
-- `WwpuMiniSimulator.sln` | `global.json` | `.gitignore` | `.editorconfig`
-- `src/Wwpu.Core/CpuVariant.cs` | `src/Wwpu.Core/SimulatorOptions.cs`
-- `tests/Wwpu.Tests/SimulatorOptionsTests.cs`
-- `godot/Wwpu.Godot.csproj` | `godot/project.godot` | `godot/gpu_commands.json`
+- `src/Wwpu.Core/`: `Isa.cs`, `Alu.cs`, `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs`, `Assembler.cs`, `Disassembler.cs`, `HexLoader.cs`
+- `tests/Wwpu.Tests/`: `IsaTests.cs`, `AluTests.cs`, `CpuA7Tests.cs`, `CpuEdgeTests.cs`, `AssemblerTests.cs`, `DisassemblerAndHexTests.cs`
 - `docs/SPEC.md` | `docs/DECISOES.md` | `AGENTS.md`
 
-## M1 (Núcleo) — CONCLUÍDO
-- `src/Wwpu.Core`: `Isa.cs` (opcodes, `Encode*`/`Decode`, layout B1), `Alu.cs` (`Compute`, `ComputeFlags`, `ComputeNf` TODO), `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs` (records imutáveis + `CpuSnapshot`), `WwpuCpu.cs` (`Reset`, `LoadProgram`, `Step`, `Snapshot`, `SetInput/SetCfg/WriteRam/SetRegister` p/ UI).
-- Testes: 96 passando (`IsaTests`, `AluTests`, `CpuA7Tests` = 15 casos A7, `CpuEdgeTests` = B2–B10 + trace). Helper `tests/Wwpu.Tests/T.cs` monta programas sem assembler.
-- Decisões novas (DECISOES.md §5–11): HLT mantém PC; Reset preserva PM; R0Latch em toda escrita; GPU só reservada.
-- Ainda não existe: assembler/desmontador/`.hex` (M2), GPU (M5), switch de rede (M6).
-
-## Próximo passo — Marco M2 (Assembler)
-1. `Assembler.cs` em `Wwpu.Core`: sintaxe do SPEC §5 (case-insensitive, `;`, rótulos, dec/0x/0b, `.define`, `[m]` p/ RAM, `CFG Modo, 0|1`, condições `OF NOF ZF NZF PF NF`); erros com nº de linha; aviso >256 palavras; mapa endereço↔linha; usar `Isa.Encode*`.
-2. `Disassembler.cs` (palavra → texto) e `HexLoader.cs` (exportar/importar lista hex, uma palavra por linha).
-3. Testes de montagem/roundtrip em `tests/Wwpu.Tests` (incluir o programa do A7 caso 15 montado de texto).
+## Próximo passo — Marco M2R (Auditoria) ou M3 (Interface base)
+- **M2R (Auditoria somente leitura):** revisar `src/Wwpu.Core/` e `tests/Wwpu.Tests/` contra `docs/SPEC.md` e `docs/DECISOES.md` (sem editar código) e gerar `docs/AUDITORIA_M2.md`.
+- **M3 (Interface base em `godot/`):** layout escuro PT-BR (controles topo, lâmpadas esq., painéis centro, `CodeEdit` dir., trace baixo), texturas 16×16 (`lamp_off.png`/`lamp_on.png` em `_Draw()` com escalas `1×1`/`2×2` e zoom 8..32), controles (Run/Pause, Step, Reset, Montar+Carregar, slider 0,14–2000 Hz, drag-drop) e `user://settings.cfg`.

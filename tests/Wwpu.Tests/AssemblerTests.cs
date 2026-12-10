@@ -1,0 +1,251 @@
+using System.Linq;
+using Wwpu.Core;
+using Xunit;
+
+namespace Wwpu.Tests;
+
+public sealed class AssemblerTests
+{
+    [Fact]
+    public void Assemble_All23Instructions_MatchIsaEncoding()
+    {
+        const string source = """
+            NOP
+            ADD R1, R2, R3
+            SUB R4, R5, R6
+            AND R0, R1, R2
+            OR  R2, R3, R4
+            XOR R5, R6, R7
+            ADI R1, 10
+            SUI R2, 20
+            NAND R1, R2, R3
+            NOR R2, R3, R4
+            XNOR R3, R4, R5
+            STR R1, [5]
+            LOD R2, [127]
+            IN  R1, 3
+            OUT R2, 4
+            JMP 42
+            BRC ZF, 99
+            LDI R7, 255
+            MOV R3, R4
+            HLT
+            CFG SafeMode, 1
+            STRX R1, [R2]
+            LODX R3, [R4]
+            """;
+
+        AssemblyResult res = Assembler.Assemble(source, CpuVariant.Network);
+        Assert.True(res.Success);
+        Assert.Empty(res.Warnings);
+        Assert.Equal(23, res.Words.Length);
+
+        Assert.Equal(Isa.EncodeSimple(Opcode.Nop), res.Words[0]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Add, 1, 2, 3), res.Words[1]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Sub, 4, 5, 6), res.Words[2]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.And, 0, 1, 2), res.Words[3]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Or, 2, 3, 4), res.Words[4]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Xor, 5, 6, 7), res.Words[5]);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Adi, 1, 10), res.Words[6]);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Sui, 2, 20), res.Words[7]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Nand, 1, 2, 3), res.Words[8]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Nor, 2, 3, 4), res.Words[9]);
+        Assert.Equal(Isa.EncodeAlu(Opcode.Xnor, 3, 4, 5), res.Words[10]);
+        Assert.Equal(Isa.EncodeMemory(Opcode.Str, 1, 5), res.Words[11]);
+        Assert.Equal(Isa.EncodeMemory(Opcode.Lod, 2, 127), res.Words[12]);
+        Assert.Equal(Isa.EncodeIn(3, 1), res.Words[13]);
+        Assert.Equal(Isa.EncodeOut(4, 2), res.Words[14]);
+        Assert.Equal(Isa.EncodeJmp(42), res.Words[15]);
+        Assert.Equal(Isa.EncodeBrc((int)BrcCondition.Zf, 99), res.Words[16]);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 7, 255), res.Words[17]);
+        Assert.Equal(Isa.EncodeMov(3, 4), res.Words[18]);
+        Assert.Equal(Isa.EncodeSimple(Opcode.Hlt), res.Words[19]);
+        Assert.Equal(Isa.EncodeCfg((int)CfgMode.SafeMode, true), res.Words[20]);
+        Assert.Equal(Isa.EncodeIndirect(Opcode.Strx, 1, 2), res.Words[21]);
+        Assert.Equal(Isa.EncodeIndirect(Opcode.Lodx, 3, 4), res.Words[22]);
+    }
+
+    [Theory]
+    [InlineData("OF", BrcCondition.Of)]
+    [InlineData("NOF", BrcCondition.NotOf)]
+    [InlineData("!OF", BrcCondition.NotOf)]
+    [InlineData("ZF", BrcCondition.Zf)]
+    [InlineData("NZF", BrcCondition.NotZf)]
+    [InlineData("!ZF", BrcCondition.NotZf)]
+    [InlineData("PF", BrcCondition.Pf)]
+    [InlineData("NF", BrcCondition.Nf)]
+    public void Assemble_BrcConditions_AllAliasesSupported(string condText, BrcCondition expected)
+    {
+        AssemblyResult res = Assembler.Assemble($"BRC {condText}, 12");
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeBrc((int)expected, 12), Assert.Single(res.Words));
+    }
+
+    [Theory]
+    [InlineData("ZeroReg", CfgMode.ZeroReg, 1)]
+    [InlineData("FlagsLock", CfgMode.FlagsLock, 1)]
+    [InlineData("Debug", CfgMode.Debug, 0)]
+    [InlineData("RomMode", CfgMode.RomMode, 1)]
+    [InlineData("IgnoreJMPs", CfgMode.IgnoreJmps, 1)]
+    [InlineData("RCWCRAM", CfgMode.RcwCram, 1)]
+    [InlineData("SafeMode", CfgMode.SafeMode, 1)]
+    [InlineData("6", CfgMode.SafeMode, 0)]
+    public void Assemble_CfgModes_NamedAndNumeric(string modeText, CfgMode expected, int state)
+    {
+        AssemblyResult res = Assembler.Assemble($"cfg {modeText}, {state}");
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeCfg((int)expected, state != 0), Assert.Single(res.Words));
+    }
+
+    [Fact]
+    public void Assemble_CaseInsensitive_Comments_Defines_And_Labels()
+    {
+        const string source = """
+            ; Programa de teste com .define e rótulos
+            .define PORTA_SAIDA 4
+            .define VALOR_HEX 0x1A
+            .define MASCARA 0b1010_0101
+
+            inicio: ldi r1, VALOR_HEX ; comentário no fim
+                ldi r2, MASCARA
+                jmp fim
+            meio:
+                nop
+            fim: out r1, PORTA_SAIDA
+                hlt
+            """;
+
+        AssemblyResult res = Assembler.Assemble(source.Replace("\r\n", "\n"));
+        Assert.True(res.Success);
+        Assert.Equal(6, res.Words.Length);
+        Assert.Equal(0, res.Labels["INICIO"]);
+        Assert.Equal(3, res.Labels["meio"]);
+        Assert.Equal(4, res.Labels["FIM"]);
+        Assert.Equal(0x1A, res.Defines["valor_hex"]);
+        Assert.Equal(0b1010_0101, res.Defines["MASCARA"]);
+        Assert.Equal(Isa.EncodeJmp(4), res.Words[2]);
+        Assert.Equal(Isa.EncodeOut(4, 1), res.Words[4]);
+    }
+
+    [Fact]
+    public void Assemble_StrxLodx_ShortFormAndNonNetworkWarning()
+    {
+        const string source = "STRX R1\nLODX R2";
+        AssemblyResult warn = Assembler.Assemble(source, CpuVariant.Normal);
+        Assert.True(warn.Success);
+        Assert.Equal(2, warn.Warnings.Length);
+        Assert.Equal(1, warn.Warnings[0].Line);
+        Assert.Equal(2, warn.Warnings[1].Line);
+        Assert.Equal(Isa.EncodeIndirect(Opcode.Strx, 1, 0), warn.Words[0]);
+        Assert.Equal(Isa.EncodeIndirect(Opcode.Lodx, 2, 0), warn.Words[1]);
+
+        AssemblyResult net = Assembler.Assemble(source, CpuVariant.Network);
+        Assert.True(net.Success);
+        Assert.Empty(net.Warnings);
+    }
+
+    [Fact]
+    public void Assemble_AddressToLineAndLineToAddressMapping()
+    {
+        const string source = """
+            ; linha 1 comentário
+            .define X 7
+
+            start:
+                LDI R1, X ; linha 5 -> addr 0
+                loop: ADI R1, 1 ; linha 6 -> addr 1
+                HLT ; linha 7 -> addr 2
+            """;
+
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(new[] { 5, 6, 7 }, res.AddressToLine.ToArray());
+        Assert.Equal(0, res.LineToAddress[5]);
+        Assert.Equal(1, res.LineToAddress[6]);
+        Assert.Equal(2, res.LineToAddress[7]);
+    }
+
+    [Theory]
+    [InlineData("FOO R1, R2", 1)]
+    [InlineData("ADD R1, R2", 1)]
+    [InlineData("ADD R1, R2, R8", 1)]
+    [InlineData("LDI R1, 256", 1)]
+    [InlineData("STR R1, [128]", 1)]
+    [InlineData("STR R1, 5", 1)]
+    [InlineData("IN R1, 0", 1)]
+    [InlineData("IN R1, 6", 1)]
+    [InlineData("OUT R1, 7", 1)]
+    [InlineData("BRC XYZ, 0", 1)]
+    [InlineData("CFG InvalidMode, 1", 1)]
+    [InlineData("CFG SafeMode, 2", 1)]
+    [InlineData("CFG 7, 1", 1)]
+    [InlineData("JMP indefinido", 1)]
+    [InlineData("NOP\nl1:\nl1: HLT", 3)]
+    [InlineData(".define A 1\n.define A 2", 2)]
+    [InlineData(".define R1 5", 1)]
+    [InlineData("ADD R1, , R2", 1)]
+    public void Assemble_ErrorsIncludeExactLineNumber(string source, int expectedLine)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Contains(res.Errors, e => e.Line == expectedLine && e.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Assemble_MoreThan256Words_ReturnsErrorAtLine257()
+    {
+        string source = string.Join("\n", Enumerable.Repeat("NOP", 257));
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Contains(res.Errors, e => e.Line == 257);
+    }
+
+    [Fact]
+    public void AssembleAndRun_A7Case15Program()
+    {
+        const string source = """
+            LDI R1, 127
+            LDI R2, 1
+            ADD R1, R2, R3
+            HLT
+            """;
+
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+
+        WwpuCpu cpu = new WwpuCpu();
+        cpu.LoadProgram(res.Words);
+        T.RunToHalt(cpu);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(128, cpu.GetRegister(3));
+        Assert.False(cpu.Flags.Of);
+        Assert.True(cpu.Flags.Pf);
+        Assert.False(cpu.Flags.Zf);
+    }
+
+    [Fact]
+    public void AssembleAndRun_LoopWithLabelAndBrcNzf_SumsOneToFive()
+    {
+        const string source = """
+                LDI R1, 5       ; contador
+                LDI R2, 0       ; acumulador
+            loop:
+                ADD R2, R1, R2  ; R2 += R1
+                SUI R1, 1       ; R1 -= 1 (atualiza ZF)
+                BRC NZF, loop
+                HLT
+            """;
+
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+
+        WwpuCpu cpu = new WwpuCpu();
+        cpu.LoadProgram(res.Words);
+        T.RunToHalt(cpu);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(15, cpu.GetRegister(2));
+        Assert.Equal(0, cpu.GetRegister(1));
+    }
+}
