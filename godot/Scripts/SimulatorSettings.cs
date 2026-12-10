@@ -22,6 +22,9 @@ public sealed class SimulatorSettings
     public int RunNCycles { get; set; } = 10;
     public bool TraceExpanded { get; set; } = true;
     public NumberBase DisplayBase { get; set; } = NumberBase.Hexadecimal;
+    public double UiScale { get; set; } = 1.0; // acessibilidade: Ctrl +/- /0
+    public const double MinUiScale = 0.8;
+    public const double MaxUiScale = 1.6;
 
     public static double SliderToHz(double normalized)
     {
@@ -64,6 +67,7 @@ public sealed class SimulatorSettings
         settings.TraceExpanded = cfg.GetValue("ui", "trace_expanded", settings.TraceExpanded).AsBool();
         int rawBase = cfg.GetValue("ui", "display_base", (int)settings.DisplayBase).AsInt32();
         settings.DisplayBase = Enum.IsDefined(typeof(NumberBase), rawBase) ? (NumberBase)rawBase : NumberBase.Hexadecimal;
+        settings.UiScale = Math.Clamp(cfg.GetValue("ui", "ui_scale", settings.UiScale).AsDouble(), MinUiScale, MaxUiScale);
         return settings;
     }
 
@@ -81,6 +85,7 @@ public sealed class SimulatorSettings
         cfg.SetValue("cpu", "n_cycles", RunNCycles);
         cfg.SetValue("ui", "trace_expanded", TraceExpanded);
         cfg.SetValue("ui", "display_base", (int)DisplayBase);
+        cfg.SetValue("ui", "ui_scale", UiScale);
         cfg.Save(SettingsPath);
     }
 }
