@@ -23,3 +23,13 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 2. **Versão do Godot e .NET:** Projeto Godot configurado para **Godot 4.7.2 .NET** (`Godot.NET.Sdk/4.7.2`) com **`net8.0`**, `Nullable=enable`, tipos explícitos preferidos (`.editorconfig`), zero addons externos.
 3. **Solução e organização:** `WwpuMiniSimulator.sln` na raiz da solução com `dotnet/project/solution_directory=".."` em `godot/project.godot`, para que o editor do Godot reconheça a mesma solução que contém `src/Wwpu.Core`, `tests/Wwpu.Tests` e `godot/Wwpu.Godot.csproj`.
 4. **Identificação do arquivo de entrada:** A transcrição em texto do relatório técnico foi versionada em `docs/WWPU_Mini_Technical_Report.md` (equivalente integral ao `WWPU_Mini_Technical_Report.pdf` v1.0 de 16/11/2026).
+
+## Decisões de implementação do M1 (`Wwpu.Core`)
+
+5. **HLT:** o `PC` permanece no endereço do `HLT` (não avança). `Step()` em CPU parada devolve `StepTrace` com `Executed = false` e aviso, sem mudar estado nem contadores.
+6. **Reset:** `WwpuCpu.Reset()` preserva a memória de programa (só `LoadProgram()` a altera). Entradas `IN 1..5` voltam a 0 (inclusive valores colocados pelo usuário).
+7. **`R0LatchesResult`:** quando ligada (e `ZeroReg` desligado), *toda* escrita em registrador (ALU, LOD, IN, MOV, LDI) é copiada também em `R0`.
+8. **`CFG`:** modo 7 (reservado) não altera o vetor e gera aviso no trace. O modo `Debug` só liga o bit; a parada do clock automático é responsabilidade da UI (M3). `SetCfg()` (modo bancada) também ignora o bit 7.
+9. **SafeMode + `FlagsLock`:** a saturação usa o 9º bit bruto (`q_8`) e acontece mesmo com `FlagsLock` ligado; só o armazenamento dos flags é bloqueado. Com `SafeModeFlagsUseRawResult = false`, os flags são calculados sobre o valor saturado (`q = 0x1FF`).
+10. **STRX/LODX:** `STRX Rs,[Rj]` usa `A=Rs`, `B=Rj`; `LODX Rd,[Rj]` usa `A=Rd`, `B=Rj`. No modo `Port6` o campo `B` é ignorado. Com `MaskIndirectRamAddress = false`, endereço ≥ 128 ignora o acesso com aviso (`LODX` grava 0 no destino). `STRX/LODX` fora da variante `Network` = NOP com aviso.
+11. **GPU (M5):** o M1 só guarda o valor de `OUT 2..6`; nenhum comando é disparado e `IN 1` não tem retorno de GPU ainda. `StepTrace.Gpu` e `GpuEvent` são apenas espaço reservado.

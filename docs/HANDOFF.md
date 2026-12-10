@@ -18,11 +18,13 @@
 - `godot/Wwpu.Godot.csproj` | `godot/project.godot` | `godot/gpu_commands.json`
 - `docs/SPEC.md` | `docs/DECISOES.md` | `AGENTS.md`
 
-## Próximo passo — Marco M1 (Núcleo) — PLANO JÁ APROVADO PELO USUÁRIO
-1. `Isa.cs`: enum `Opcode` (`00000..10110`), layout de bits do SPEC §5, `Encode*`/`Decode` → `DecodedInstruction` (record).
-2. `Alu.cs`: `Compute(op, a, b)` → `q` 9 bits, `r`, flags; `SUB/SUI` borrow; `NAND/NOR/XNOR` 8 bits; `ComputeNf()` com `TODO`.
-3. `CpuFlags.cs` (OF/ZF/PF/NF + complementos) e `CfgMode.cs` (7 modos, bit 7 reservado).
-4. `StepTrace.cs`: records imutáveis (`RamAccess`, `PortAccess`, `Warnings`; `GpuEvent` placeholder até M5).
-5. `WwpuCpu.cs`: estado (PM, RAM, R0–R7, IN/OUT, flags, CFG, PC, halt, contadores), `Reset()`, `LoadProgram()`, `Step()`, snapshot; hipóteses via `SimulatorOptions`; `STRX/LODX` só em Network.
-6. Testes: `IsaTests.cs`, `AluTests.cs`, `CpuA7Tests.cs` (15 casos A7), `CpuEdgeTests.cs` (bordas B2–B10).
-7. Pronto quando `dotnet test` passar 100%; atualizar HANDOFF, commit + push.
+## M1 (Núcleo) — CONCLUÍDO
+- `src/Wwpu.Core`: `Isa.cs` (opcodes, `Encode*`/`Decode`, layout B1), `Alu.cs` (`Compute`, `ComputeFlags`, `ComputeNf` TODO), `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs` (records imutáveis + `CpuSnapshot`), `WwpuCpu.cs` (`Reset`, `LoadProgram`, `Step`, `Snapshot`, `SetInput/SetCfg/WriteRam/SetRegister` p/ UI).
+- Testes: 96 passando (`IsaTests`, `AluTests`, `CpuA7Tests` = 15 casos A7, `CpuEdgeTests` = B2–B10 + trace). Helper `tests/Wwpu.Tests/T.cs` monta programas sem assembler.
+- Decisões novas (DECISOES.md §5–11): HLT mantém PC; Reset preserva PM; R0Latch em toda escrita; GPU só reservada.
+- Ainda não existe: assembler/desmontador/`.hex` (M2), GPU (M5), switch de rede (M6).
+
+## Próximo passo — Marco M2 (Assembler)
+1. `Assembler.cs` em `Wwpu.Core`: sintaxe do SPEC §5 (case-insensitive, `;`, rótulos, dec/0x/0b, `.define`, `[m]` p/ RAM, `CFG Modo, 0|1`, condições `OF NOF ZF NZF PF NF`); erros com nº de linha; aviso >256 palavras; mapa endereço↔linha; usar `Isa.Encode*`.
+2. `Disassembler.cs` (palavra → texto) e `HexLoader.cs` (exportar/importar lista hex, uma palavra por linha).
+3. Testes de montagem/roundtrip em `tests/Wwpu.Tests` (incluir o programa do A7 caso 15 montado de texto).
