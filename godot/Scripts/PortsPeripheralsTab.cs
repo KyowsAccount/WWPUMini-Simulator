@@ -26,6 +26,11 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private Label _gpuStateLabel = null!;
     private VBoxContainer _networkSection = null!;
     private OptionButton _indirectModeOption = null!;
+    private CheckBox _switchEnabledCheck = null!;
+    private CheckBox _switchLoopbackCheck = null!;
+    private CheckBox _switchAutoEchoCheck = null!;
+    private LineEdit _peerInjectInput = null!;
+    private TextEdit _networkLogEdit = null!;
     private Label _networkStateLabel = null!;
 
     public void Initialize(SimulatorHost host)
@@ -210,8 +215,57 @@ public partial class PortsPeripheralsTab : ScrollContainer
         modeRow.AddChild(_indirectModeOption);
         body.AddChild(modeRow);
 
+        HBoxContainer swRow = new HBoxContainer();
+        swRow.AddThemeConstantOverride("separation", 8);
+        _switchEnabledCheck = new CheckBox { Text = "Switch virtual (provisório)" };
+        _switchEnabledCheck.Toggled += on =>
+        {
+            if (!_updatingUi) _host.SetNetworkSwitchEnabled(on);
+        };
+        _switchLoopbackCheck = new CheckBox { Text = "Loopback (Nó 0→0)" };
+        _switchLoopbackCheck.Toggled += on =>
+        {
+            if (!_updatingUi) _host.SetNetworkLoopback(on);
+        };
+        _switchAutoEchoCheck = new CheckBox { Text = "Eco Nó 1" };
+        _switchAutoEchoCheck.Toggled += on =>
+        {
+            if (!_updatingUi) _host.SetNetworkAutoEcho(on);
+        };
+        swRow.AddChild(_switchEnabledCheck);
+        swRow.AddChild(_switchLoopbackCheck);
+        swRow.AddChild(_switchAutoEchoCheck);
+        body.AddChild(swRow);
+
+        HBoxContainer injectRow = new HBoxContainer();
+        injectRow.AddThemeConstantOverride("separation", 6);
+        injectRow.AddChild(new Label { Text = "Enviar Nó 1 → Nó 0:" });
+        _peerInjectInput = new LineEdit { Text = "0x2A", CustomMinimumSize = new Vector2(72, 0) };
+        Button sendPeerBtn = new Button { Text = "Enviar pacote" };
+        sendPeerBtn.Pressed += () =>
+        {
+            if (NumberFormatter.TryParseByte(_peerInjectInput.Text, out byte payload))
+            {
+                _host.SendFromVirtualPeer(payload);
+            }
+        };
+        Button clearNetBtn = new Button { Text = "Limpar log" };
+        clearNetBtn.Pressed += () => _host.ClearNetworkLog();
+        injectRow.AddChild(_peerInjectInput);
+        injectRow.AddChild(sendPeerBtn);
+        injectRow.AddChild(clearNetBtn);
+        body.AddChild(injectRow);
+
         _networkStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_networkStateLabel);
+
+        _networkLogEdit = new TextEdit
+        {
+            Editable = false,
+            CustomMinimumSize = new Vector2(0, 86),
+            WrapMode = TextEdit.LineWrappingMode.None
+        };
+        body.AddChild(_networkLogEdit);
         return _networkSection;
     }
 
@@ -252,8 +306,12 @@ public partial class PortsPeripheralsTab : ScrollContainer
             return;
         }
 
+        VirtualNetworkSwitch sw = _host.NetworkSwitch;
         _updatingUi = true;
         _indirectModeOption.Selected = (int)_host.Cpu.Options.IndirectMode;
+        _switchEnabledCheck.ButtonPressed = sw.Enabled;
+        _switchLoopbackCheck.ButtonPressed = sw.LoopbackEnabled;
+        _switchAutoEchoCheck.ButtonPressed = sw.AutoEchoPeer;
         _updatingUi = false;
 
         byte out6 = snap.Outputs[6];
@@ -261,11 +319,22 @@ public partial class PortsPeripheralsTab : ScrollContainer
         RamAccess? lastInd = _host.LastTrace?.Ram is { Indirect: true } r ? r : null;
         string lastText = lastInd is not null
             ? $"{lastInd.Kind} RAM[0x{lastInd.Address:X2}] = {NumberFormatter.FormatByte(lastInd.ValueOut, _base)}"
-            : "nenhum ainda";
+            : "nenhum";
 
         _networkStateLabel.Text =
-            $"Índice de RAM em OUT 6: {out6} (mascarado & 0x7F = {masked} / 0x{masked:X2}) | Último STRX/LODX: {lastText}\n" +
-            "Nota: switch virtual de rede (M6 opcional) não incluído neste build.";
+            $"Índice OUT 6: {out6} (&7F={masked}/0x{masked:X2}) | Último STRX/LODX: {lastText}\n" +
+            $"Switch {(sw.Enabled ? "ATIVO" : "desligado")} (OUT1=TX, OUT2=dest, IN1=RX, IN2=status) | Filas RX: Nó0={sw.GetRxQueueCount(0)}, Nó1={sw.GetRxQueueCount(1)}";
+
+        StringBuilder pktSb = new StringBuilder();
+        for (int i = sw.Packets.Count - 1; i >= 0; i--)
+        {
+            NetworkPacket p = sw.Packets[i];
+            string dest = p.Broadcast ? "ALL" : $"Nó{p.ToNode}";
+            string drop = p.Dropped ? " [DESCARTADO]" : string.Empty;
+            pktSb.AppendLine($"#{p.Sequence} (C{p.Cycle}): Nó{p.FromNode} → {dest} dado={NumberFormatter.FormatByte(p.Payload, _base)} (0x{p.Payload:X2}){drop}");
+        }
+
+        _networkLogEdit.Text = pktSb.Length > 0 ? pktSb.ToString() : "Nenhum pacote trafegado.";
     }
 
     private void CommitInputText(int port, string text)

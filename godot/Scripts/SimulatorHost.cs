@@ -28,9 +28,13 @@ public sealed class SimulatorHost
     {
         Cpu = new WwpuCpu(new SimulatorOptions { Variant = initialVariant });
         Cpu.Gpu.CommandTable = LoadGpuCommandTable();
+        NetworkSwitch = new VirtualNetworkSwitch(nodeCount: 2) { Enabled = false };
+        NetworkSwitch.AttachCpu(0, Cpu);
     }
 
     public WwpuCpu Cpu { get; }
+
+    public VirtualNetworkSwitch NetworkSwitch { get; }
 
     public AssemblyResult? LastAssembly { get; private set; }
 
@@ -199,6 +203,46 @@ public sealed class SimulatorHost
         }
 
         Cpu.Options = Cpu.Options with { IndirectMode = mode };
+        StateChanged?.Invoke();
+    }
+
+    public void SetNetworkSwitchEnabled(bool enabled)
+    {
+        NetworkSwitch.Enabled = enabled;
+        if (enabled && Cpu.Options.Variant == CpuVariant.Network)
+        {
+            NetworkSwitch.AttachCpu(0, Cpu);
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    public void SetNetworkLoopback(bool loopback)
+    {
+        NetworkSwitch.LoopbackEnabled = loopback;
+        StateChanged?.Invoke();
+    }
+
+    public void SetNetworkAutoEcho(bool autoEcho)
+    {
+        NetworkSwitch.AutoEchoPeer = autoEcho;
+        StateChanged?.Invoke();
+    }
+
+    public void SendFromVirtualPeer(byte payload)
+    {
+        if (Cpu.Options.Variant != CpuVariant.Network || !NetworkSwitch.Enabled)
+        {
+            return;
+        }
+
+        NetworkSwitch.InjectPacket(1, 0, payload, Cpu.Cycles);
+        StateChanged?.Invoke();
+    }
+
+    public void ClearNetworkLog()
+    {
+        NetworkSwitch.ClearLog();
         StateChanged?.Invoke();
     }
 
@@ -381,6 +425,12 @@ public sealed class SimulatorHost
         {
             DisplayChanged?.Invoke();
         }
+
+        if (Cpu.Options.Variant == CpuVariant.Network && NetworkSwitch.Enabled)
+        {
+            NetworkSwitch.ProcessTrace(0, trace);
+            NetworkSwitch.PumpAutoEcho(1, trace.Cycle);
+        }
     }
 
     private void ClearDisplaysAndTraces()
@@ -389,6 +439,7 @@ public sealed class SimulatorHost
         LastTrace = null;
         _traces.Clear();
         _outHistory.Clear();
+        NetworkSwitch.Reset();
         DisplayChanged?.Invoke();
     }
 

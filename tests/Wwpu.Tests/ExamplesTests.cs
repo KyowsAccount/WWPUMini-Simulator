@@ -98,6 +98,29 @@ public sealed class ExamplesTests
     }
 
     [Fact]
+    public void Example08_NetworkSwitchLoopback_TransfersAndConsumesRxPacket()
+    {
+        AssemblyResult res = Assembler.Assemble(ReadExample("08_network_switch_loopback.asm"), CpuVariant.Network);
+        Assert.True(res.Success);
+
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = CpuVariant.Network });
+        cpu.LoadProgram(res.Words);
+        VirtualNetworkSwitch sw = new VirtualNetworkSwitch(nodeCount: 2) { LoopbackEnabled = true };
+        sw.AttachCpu(0, cpu);
+
+        for (int i = 0; i < 200 && !cpu.Halted; i++)
+        {
+            sw.ProcessTrace(0, cpu.Step());
+        }
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(42, cpu.ReadRam(5));
+        Assert.Equal(50, cpu.ReadRam(6));
+        Assert.Equal(50, cpu.GetRegister(6));
+        Assert.Equal(0, sw.GetRxQueueCount(0));
+    }
+
+    [Fact]
     public void Regressions_AuditoriaM2_D1_D2_D3()
     {
         // D1: UndefinedOpcodeActsAsNop=false mantém PC na instrução indefinida
