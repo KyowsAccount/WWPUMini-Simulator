@@ -65,6 +65,31 @@ public sealed class AssemblerTests
         Assert.Equal(Isa.EncodeIndirect(Opcode.Lodx, 3, 4), res.Words[22]);
     }
 
+    [Fact]
+    public void Assemble_FixedIsaWords_IndependentOfEncoder_AndHexExportPreservesCpuState()
+    {
+        AssemblyResult fixedWords = Assembler.Assemble("NOP\nLDI R1, 0x2A\nHLT");
+        Assert.True(fixedWords.Success);
+        Assert.Equal(new ushort[] { 0x0000, 0x892A, 0x9800 }, fixedWords.Words);
+
+        // Cenário de exportação .hex após 1 passo: PC=1 e R1=42 permanecem intactos
+        AssemblyResult program = Assembler.Assemble("LDI R1, 42\nHLT");
+        Assert.True(program.Success);
+        WwpuCpu cpu = new WwpuCpu();
+        cpu.LoadProgram(program.Words);
+        StepTrace step1 = cpu.Step();
+
+        AssemblyResult exportRes = Assembler.Assemble("LDI R1, 42\nHLT", cpu.Options.Variant);
+        Assert.True(exportRes.Success);
+        string hex = HexLoader.Export(exportRes.Words);
+
+        Assert.Equal("892A\n9800", hex);
+        Assert.True(step1.Executed);
+        Assert.Equal(1, cpu.Pc);
+        Assert.Equal(42, cpu.GetRegister(1));
+        Assert.Equal(1, cpu.Cycles);
+    }
+
     [Theory]
     [InlineData("OF", BrcCondition.Of)]
     [InlineData("NOF", BrcCondition.NotOf)]

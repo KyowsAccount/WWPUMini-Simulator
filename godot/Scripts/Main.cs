@@ -661,7 +661,7 @@ public partial class Main : Control
         string ext = Path.GetExtension(path);
         if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
         {
-            AssemblyResult res = _host.AssembleAndLoad(_editorPanel.Text);
+            AssemblyResult res = _host.AssembleOnly(_editorPanel.Text);
             if (!res.Success)
             {
                 _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");

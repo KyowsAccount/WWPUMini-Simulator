@@ -24,12 +24,26 @@ public sealed class CpuA7Tests
     [Fact] // caso 5
     public void A7_SafeMode_Saturates250Plus10()
     {
-        WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 250), T.Ldi(2, 10), T.Add(1, 2, 3), T.Hlt()));
+        WwpuCpu cpu = T.Cpu(
+            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 250), T.Ldi(2, 10), T.Add(1, 2, 3), T.Hlt());
+        cpu.Step(); // CFG SafeMode, 1
+        cpu.Step(); // LDI R1, 250
+        cpu.Step(); // LDI R2, 10
+        StepTrace addTrace = cpu.Step(); // ADD R1, R2, R3
+        cpu.Step(); // HLT
+
+        Assert.True(cpu.Halted);
         Assert.Equal(255, cpu.GetRegister(3));
         Assert.True(cpu.Flags.Of);   // flags do resultado bruto (4): OF=1, PF=0, ZF=0
         Assert.False(cpu.Flags.Pf);
         Assert.False(cpu.Flags.Zf);
+
+        Assert.NotNull(addTrace.Alu);
+        Assert.Equal(260, addTrace.Alu.RawResult);
+        Assert.Equal(4, addTrace.Alu.ByteResult);
+        Assert.Equal(255, addTrace.Alu.WrittenByte);
+        Assert.True(addTrace.Alu.Saturated);
+        Assert.True(addTrace.Alu.FlagsUpdated);
     }
 
     [Fact] // caso 6

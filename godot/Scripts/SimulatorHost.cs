@@ -64,6 +64,10 @@ public sealed class SimulatorHost
 
     public event Action<AssemblyResult>? ProgramAssembled;
 
+    /// <summary>Monta o código sem alterar memória de programa, estado da CPU ou histórico.</summary>
+    public AssemblyResult AssembleOnly(string source) =>
+        Assembler.Assemble(source, Cpu.Options.Variant);
+
     public AssemblyResult AssembleAndLoad(string source, string? filePath = null)
     {
         AssemblyResult result = Assembler.Assemble(source, Cpu.Options.Variant);
