@@ -1,0 +1,20 @@
+{
+  "provisional": true,
+  "note": "Codigos binarios 1..14 provisorios na ordem da Tabela 7 do relatorio tecnico v1.0 (Apendice B8). Edite os codigos aqui caso o hardware final defina outros valores.",
+  "commands": [
+    { "code": 1, "name": "DRW", "description": "Desenhar linha/pixels no buffer de video (Bresenham de x0,y0 a x1,y1)" },
+    { "code": 2, "name": "CHR", "description": "Definir caractere no buffer de caracteres (stub)" },
+    { "code": 3, "name": "NMB", "description": "Exibir numero no display de numero (stub)" },
+    { "code": 4, "name": "MBS", "description": "Copiar buffer de video para a tela" },
+    { "code": 5, "name": "MBC", "description": "Copiar buffer de caracteres para o display de caracteres (stub)" },
+    { "code": 6, "name": "CSC", "description": "Limpar a tela" },
+    { "code": 7, "name": "CSB", "description": "Limpar o buffer de video" },
+    { "code": 8, "name": "CCH", "description": "Limpar o display de caracteres (stub)" },
+    { "code": 9, "name": "CCB", "description": "Limpar o buffer de caracteres (stub)" },
+    { "code": 10, "name": "CNB", "description": "Limpar o display de numero (stub)" },
+    { "code": 11, "name": "PXD", "description": "Ler pixel (x0,y0) do buffer de video para IN 1" },
+    { "code": 12, "name": "NMD", "description": "Ler dados do display de numero (stub)" },
+    { "code": 13, "name": "CEV", "description": "Limpar tudo (tela, buffers e stubs da GPU)" },
+    { "code": 14, "name": "PND", "description": "Ligar um ponto (x0,y0) no buffer de video (rotulado PNT nas fotos)" }
+  ]
+}

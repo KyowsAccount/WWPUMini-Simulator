@@ -1,0 +1,21 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+
+# Godot 4
+.godot/
+.import/
+export_presets.cfg
+exports/
+*.translation
+
+# OS
+.DS_Store
+Thumbs.db
