@@ -8,7 +8,7 @@ namespace Wwpu.GodotApp;
 public partial class AssemblySyntaxHighlighter : SyntaxHighlighter
 {
     private static readonly Color DefaultColor = new Color(0.847f, 0.871f, 0.914f);
-    private static readonly Color CommentColor = new Color(0.451f, 0.502f, 0.588f);
+    private static readonly Color CommentColor = new Color(0.600f, 0.650f, 0.720f);
     private static readonly Color MnemonicColor = new Color(0.510f, 0.667f, 1.000f);
     private static readonly Color RegisterColor = new Color(0.969f, 0.549f, 0.424f);
     private static readonly Color NumberColor = new Color(0.965f, 0.757f, 0.467f);

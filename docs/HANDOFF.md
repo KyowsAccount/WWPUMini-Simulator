@@ -20,3 +20,8 @@
 ## Como abrir e exportar localmente
 1. Abra `godot/project.godot` no **Godot Engine 4.7.2 (.NET)** e pressione **F5** (consulte `README.md`).
 2. Para gerar binários desktop com templates instalados: `./scripts/export_desktop.sh Linux /caminho/para/godot`.
+
+## Sessão pós-M8: tela e acessibilidade (não verificada com build)
+- Janela não cabia no monitor (1440×900 fixo, sem stretch): agora `WindowFit` (Core) + stretch `canvas_items` 1280×720, mín. 960×600, barras com `HFlowContainer`.
+- Ctrl +/−/0 escala a UI; tema novo (grafite + âmbar, foco visível, contraste maior).
+- Pendente: rodar `dotnet test` e abrir no Godot (container sem .NET SDK).

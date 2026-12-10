@@ -69,10 +69,35 @@ public partial class Main : Control
 
         BuildUi();
         ConnectSignals();
+        FitWindowToScreen();
 
         // Monta o exemplo inicial A7 #15 para a máquina já iniciar pronta
         _host.AssembleAndLoad(_editorPanel.Text);
         RefreshAllViews(forceAllCenterTabs: true);
+    }
+
+    /// <summary>Dimensiona a janela pela área útil do monitor em uso, para caber em qualquer resolução.</summary>
+    private void FitWindowToScreen()
+    {
+        Window win = GetWindow();
+        win.ContentScaleFactor = (float)_settings.UiScale;
+        if (win.Mode != Window.ModeEnum.Windowed)
+        {
+            return;
+        }
+
+        Rect2I usable = DisplayServer.ScreenGetUsableRect(DisplayServer.WindowGetCurrentScreen());
+        WindowFit fit = WindowFit.Compute(usable.Size.X, usable.Size.Y);
+        win.MinSize = new Vector2I(fit.MinWidth, fit.MinHeight);
+        win.Size = new Vector2I(fit.Width, fit.Height);
+        win.Position = usable.Position + (usable.Size - win.Size) / 2;
+    }
+
+    private void ChangeUiScale(double next)
+    {
+        _settings.UiScale = next <= 0 ? 1.0 : Math.Clamp(Math.Round(next, 1), SimulatorSettings.MinUiScale, SimulatorSettings.MaxUiScale);
+        GetWindow().ContentScaleFactor = (float)_settings.UiScale;
+        _settings.Save();
     }
 
     public override void _Process(double delta)
@@ -181,6 +206,21 @@ public partial class Main : Control
             OnStepPressed();
             GetViewport().SetInputAsHandled();
         }
+        else if (ctrl && (keyEvent.Keycode == Key.Equal || keyEvent.Keycode == Key.Plus || keyEvent.Keycode == Key.KpAdd))
+        {
+            ChangeUiScale(_settings.UiScale + 0.1);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (ctrl && (keyEvent.Keycode == Key.Minus || keyEvent.Keycode == Key.KpSubtract))
+        {
+            ChangeUiScale(_settings.UiScale - 0.1);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (ctrl && (keyEvent.Keycode == Key.Key0 || keyEvent.Keycode == Key.Kp0))
+        {
+            ChangeUiScale(0);
+            GetViewport().SetInputAsHandled();
+        }
         else if (ctrl && keyEvent.Keycode == Key.R)
         {
             OnResetPressed();
@@ -224,7 +264,7 @@ public partial class Main : Control
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 440)
+            CustomMinimumSize = new Vector2(0, 340)
         };
         _mainVSplit.AddChild(workspaceHSplit);
 
@@ -287,8 +327,9 @@ public partial class Main : Control
         rows.AddThemeConstantOverride("separation", 6);
         bar.AddChild(rows);
 
-        HBoxContainer row1 = new HBoxContainer();
-        row1.AddThemeConstantOverride("separation", 6);
+        HFlowContainer row1 = new HFlowContainer();
+        row1.AddThemeConstantOverride("h_separation", 6);
+        row1.AddThemeConstantOverride("v_separation", 6);
 
         _runPauseButton = new Button { Text = "Executar (Espaço)" };
         _runPauseButton.Pressed += ToggleRunPause;
@@ -351,8 +392,9 @@ public partial class Main : Control
         row1.AddChild(_effectiveHzLabel);
         rows.AddChild(row1);
 
-        HBoxContainer row2 = new HBoxContainer();
-        row2.AddThemeConstantOverride("separation", 8);
+        HFlowContainer row2 = new HFlowContainer();
+        row2.AddThemeConstantOverride("h_separation", 8);
+        row2.AddThemeConstantOverride("v_separation", 6);
 
         _assembleButton = new Button { Text = "Montar + Carregar (F5)" };
         _assembleButton.Pressed += OnAssembleAndLoadPressed;
@@ -397,7 +439,6 @@ public partial class Main : Control
         row2.AddChild(variantLabel);
         row2.AddChild(_variantOption);
         row2.AddChild(_keyboardIn2Check);
-        row2.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         row2.AddChild(_fileStatusLabel);
         rows.AddChild(row2);
 

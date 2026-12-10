@@ -5,22 +5,25 @@ namespace Wwpu.GodotApp;
 /// <summary>Tema escuro com fonte monoespaçada e paleta de destaque consistente para toda a UI.</summary>
 public static class UiThemeFactory
 {
-    public static readonly Color BgWindow = new Color(0.098f, 0.106f, 0.129f);
-    public static readonly Color BgPanel = new Color(0.133f, 0.145f, 0.176f);
-    public static readonly Color BgControl = new Color(0.176f, 0.192f, 0.235f);
-    public static readonly Color BgControlHover = new Color(0.224f, 0.247f, 0.302f);
-    public static readonly Color BgControlPressed = new Color(0.141f, 0.157f, 0.196f);
-    public static readonly Color BorderSubtle = new Color(0.263f, 0.290f, 0.353f);
+    // Grafite neutro + âmbar de destaque; textos >= 7:1 e bordas de controles >= 3:1 sobre o fundo.
+    public static readonly Color BgWindow = new Color(0.075f, 0.075f, 0.080f);
+    public static readonly Color BgPanel = new Color(0.118f, 0.118f, 0.125f);
+    public static readonly Color BgControl = new Color(0.165f, 0.165f, 0.175f);
+    public static readonly Color BgControlHover = new Color(0.225f, 0.220f, 0.230f);
+    public static readonly Color BgControlPressed = new Color(0.100f, 0.100f, 0.105f);
+    public static readonly Color BorderSubtle = new Color(0.290f, 0.285f, 0.300f);
+    public static readonly Color BorderControl = new Color(0.520f, 0.510f, 0.530f);
 
-    public static readonly Color TextPrimary = new Color(0.898f, 0.914f, 0.941f);
-    public static readonly Color TextMuted = new Color(0.580f, 0.620f, 0.698f);
-    public static readonly Color AccentWriteGreen = new Color(0.329f, 0.820f, 0.478f);
-    public static readonly Color AccentReadBlue = new Color(0.361f, 0.686f, 0.961f);
-    public static readonly Color AccentWarnAmber = new Color(0.949f, 0.725f, 0.275f);
-    public static readonly Color AccentErrorRed = new Color(0.941f, 0.365f, 0.365f);
+    public static readonly Color TextPrimary = new Color(0.930f, 0.920f, 0.890f);
+    public static readonly Color TextMuted = new Color(0.700f, 0.690f, 0.660f);
+    public static readonly Color AccentWriteGreen = new Color(0.450f, 0.850f, 0.550f);
+    public static readonly Color AccentReadBlue = new Color(0.400f, 0.780f, 0.800f);
+    public static readonly Color AccentWarnAmber = new Color(0.960f, 0.720f, 0.300f);
+    public static readonly Color AccentErrorRed = new Color(0.980f, 0.450f, 0.420f);
+    public static readonly Color AccentFocus = new Color(1.000f, 0.780f, 0.300f);
 
-    public static readonly Color EditorCurrentPcLine = new Color(0.180f, 0.278f, 0.400f, 0.70f);
-    public static readonly Color EditorErrorLine = new Color(0.450f, 0.150f, 0.150f, 0.75f);
+    public static readonly Color EditorCurrentPcLine = new Color(0.330f, 0.260f, 0.090f, 0.70f);
+    public static readonly Color EditorErrorLine = new Color(0.450f, 0.150f, 0.140f, 0.75f);
 
     public static Theme CreateDarkMonospaceTheme()
     {
@@ -41,13 +44,13 @@ public static class UiThemeFactory
         };
 
         theme.DefaultFont = monoFont;
-        theme.DefaultFontSize = 13;
+        theme.DefaultFontSize = 14;
 
-        StyleBoxFlat panelStyle = CreateFlatStyle(BgPanel, BorderSubtle, 1, 4, 8);
-        StyleBoxFlat btnNormal = CreateFlatStyle(BgControl, BorderSubtle, 1, 4, 6);
-        StyleBoxFlat btnHover = CreateFlatStyle(BgControlHover, AccentReadBlue, 1, 4, 6);
-        StyleBoxFlat btnPressed = CreateFlatStyle(BgControlPressed, AccentWriteGreen, 1, 4, 6);
-        StyleBoxFlat btnDisabled = CreateFlatStyle(new Color(0.14f, 0.15f, 0.18f), new Color(0.20f, 0.22f, 0.26f), 1, 4, 6);
+        StyleBoxFlat panelStyle = CreateFlatStyle(BgPanel, BorderSubtle, 1, 2, 8);
+        StyleBoxFlat btnNormal = CreateFlatStyle(BgControl, BorderControl, 1, 2, 7);
+        StyleBoxFlat btnHover = CreateFlatStyle(BgControlHover, TextPrimary, 1, 2, 7);
+        StyleBoxFlat btnPressed = CreateFlatStyle(BgControlPressed, AccentWarnAmber, 1, 2, 7);
+        StyleBoxFlat btnDisabled = CreateFlatStyle(BgPanel, BorderSubtle, 1, 2, 7);
 
         theme.SetStylebox("panel", "PanelContainer", panelStyle);
         theme.SetStylebox("normal", "Button", btnNormal);
@@ -57,12 +60,20 @@ public static class UiThemeFactory
         theme.SetStylebox("normal", "OptionButton", btnNormal);
         theme.SetStylebox("hover", "OptionButton", btnHover);
         theme.SetStylebox("pressed", "OptionButton", btnPressed);
-        theme.SetStylebox("normal", "LineEdit", CreateFlatStyle(BgWindow, BorderSubtle, 1, 4, 5));
-        theme.SetStylebox("focus", "LineEdit", CreateFlatStyle(BgWindow, AccentReadBlue, 1, 4, 5));
+        theme.SetStylebox("normal", "LineEdit", CreateFlatStyle(BgWindow, BorderControl, 1, 2, 6));
+        theme.SetStylebox("focus", "LineEdit", CreateFlatStyle(BgWindow, AccentFocus, 2, 2, 6));
         theme.SetStylebox("panel", "TabContainer", panelStyle);
-        theme.SetStylebox("tab_selected", "TabContainer", CreateFlatStyle(BgControlHover, AccentReadBlue, 1, 4, 6));
-        theme.SetStylebox("tab_unselected", "TabContainer", CreateFlatStyle(BgPanel, BorderSubtle, 1, 4, 6));
-        theme.SetStylebox("normal", "CodeEdit", CreateFlatStyle(new Color(0.082f, 0.090f, 0.110f), BorderSubtle, 1, 4, 6));
+        theme.SetStylebox("tab_selected", "TabContainer", CreateFlatStyle(BgControlHover, AccentFocus, 1, 2, 7));
+        theme.SetStylebox("tab_unselected", "TabContainer", CreateFlatStyle(BgPanel, BorderSubtle, 1, 2, 7));
+        theme.SetStylebox("normal", "CodeEdit", CreateFlatStyle(new Color(0.060f, 0.060f, 0.064f), BorderSubtle, 1, 2, 6));
+
+        // Anel de foco visível para navegação por teclado (Tab / setas).
+        StyleBoxFlat focus = CreateFlatStyle(new Color(0, 0, 0, 0), AccentFocus, 2, 2, 7);
+        foreach (string type in new[] { "Button", "OptionButton", "CheckBox", "TabContainer", "SpinBox", "HSlider" })
+        {
+            theme.SetStylebox("focus", type, focus);
+        }
+        theme.SetStylebox("hover_pressed", "Button", btnPressed);
 
         theme.SetColor("font_color", "Label", TextPrimary);
         theme.SetColor("font_color", "Button", TextPrimary);
