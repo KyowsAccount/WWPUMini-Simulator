@@ -60,3 +60,7 @@ Para abrir e executar o simulador visual:
    ./scripts/export_desktop.sh "Windows Desktop" /caminho/para/godot
    ```
    O script valida os testes, gera o executável em `exports/` e copia `textures/` e `gpu_commands.json` para a pasta de saída.
+
+## Baixar o executável (Windows)
+Em [Releases](../../releases) baixe `WWPUMiniSimulator-windows.zip`, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`.
+Os releases são gerados pelo workflow `Release Windows` (Actions → Run workflow, ou `git tag v1.0.0 && git push origin v1.0.0`).

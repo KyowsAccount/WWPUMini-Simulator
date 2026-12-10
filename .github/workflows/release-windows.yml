@@ -1,0 +1,57 @@
+name: Release Windows
+
+# Gera o .exe do Windows e publica em Releases. Rode em Actions -> "Release Windows" -> Run workflow,
+# ou envie uma tag: git tag v1.0.0 && git push origin v1.0.0
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v1.0.0)"
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Testes
+        run: dotnet test WwpuMiniSimulator.sln --nologo -v q
+
+      - name: Instalar Godot .NET e templates
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz"
+          unzip -q godot.zip -d godot-bin
+          tpl="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$tpl" && unzip -q templates.tpz -d tpl-tmp && mv tpl-tmp/templates/* "$tpl/"
+          bin=$(find godot-bin -type f -name 'Godot_v*mono_linux.x86_64' | head -1)
+          chmod +x "$bin" && echo "GODOT_BIN=$PWD/$bin" >> "$GITHUB_ENV"
+
+      - name: Exportar Windows
+        run: |
+          cp godot/export_presets.cfg.example godot/export_presets.cfg
+          dotnet build godot/Wwpu.Godot.csproj -c Release --nologo -v q
+          mkdir -p exports/windows
+          "$GODOT_BIN" --headless --path godot --export-release "Windows Desktop" ../exports/windows/WWPUMiniSimulator.exe
+          cp godot/gpu_commands.json exports/windows/
+          mkdir -p exports/windows/textures && cp godot/textures/*.png exports/windows/textures/
+          cd exports/windows && zip -qr ../../WWPUMiniSimulator-windows.zip .
+
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe (mantenha a pasta data_* ao lado do .exe)." --target "${{ github.sha }}"
