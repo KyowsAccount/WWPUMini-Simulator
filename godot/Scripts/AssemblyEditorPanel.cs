@@ -21,6 +21,9 @@ public partial class AssemblyEditorPanel : PanelContainer
     private Label _statusLabel = null!;
     private ItemList _diagnosticsList = null!;
     private int? _pcLineZeroBased;
+    private bool _suppressCaretSignal;
+
+    public event Action<int>? CaretLineChanged;
 
     public string Text
     {
@@ -29,6 +32,21 @@ public partial class AssemblyEditorPanel : PanelContainer
     }
 
     public bool HasEditorFocus() => _codeEdit.HasFocus();
+
+    public void FocusSourceLine(int line1Based)
+    {
+        int zeroLine = Math.Clamp(line1Based - 1, 0, Math.Max(0, _codeEdit.GetLineCount() - 1));
+        _suppressCaretSignal = true;
+        try
+        {
+            _codeEdit.SetCaretLine(zeroLine);
+            _codeEdit.CenterViewportToCaret();
+        }
+        finally
+        {
+            _suppressCaretSignal = false;
+        }
+    }
 
     public void Initialize()
     {
@@ -59,6 +77,13 @@ public partial class AssemblyEditorPanel : PanelContainer
             Text = DefaultSampleProgram
         };
         _codeEdit.TextChanged += () => _statusLabel.Text = "Modificado (Ctrl+S / F5 para montar)";
+        _codeEdit.CaretChanged += () =>
+        {
+            if (!_suppressCaretSignal)
+            {
+                CaretLineChanged?.Invoke(_codeEdit.GetCaretLine(0) + 1);
+            }
+        };
         root.AddChild(_codeEdit);
 
         _diagnosticsList = new ItemList

@@ -45,3 +45,9 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 15. **Mapeamento opcional `Teclado → IN 2`:** quando habilitado e nenhum campo de texto está em foco, as teclas `W, A, S, D, T, Y, J, K` correspondem aos bits `0..7` de `IN 2` (`W=bit 0`, `A=bit 1`, `S=bit 2`, `D=bit 3`, `T=bit 4`, `Y=bit 5`, `J=bit 6`, `K=bit 7`), seguindo a convenção de controles do BatPU-2 citada no Prompt Mestre.
 16. **Ordem de busca das texturas de lâmpada:** `LampTextureProvider` procura `lamp_off.png` e `lamp_on.png` nesta ordem: `<pasta_do_executável>/textures/`, `res://textures/` (disco), `user://textures/`, `ResourceLoader` e fallback procedural `16×16` em memória; qualquer PNG do usuário substitui os padrão sem recompilar.
 17. **Persistência (`user://settings.cfg`):** `SimulatorSettings` salva escala (`1×1`/`2×2`), tamanho da lâmpada (`8..32`), grade, brilho, visibilidade do buffer, clock (`0,142857..2000 Hz`), variante, modo teclado e estado do painel de trace.
+
+## Decisões de implementação do M4 (Inspetor, Trace CSV e Datapath)
+
+18. **Desempenho em execução contínua:** durante `Executar`, apenas a aba central ativa é atualizada por lote de quadro (para não degradar o clock de até 2000 Hz); ao pausar, dar `Passo`, reiniciar ou trocar de aba, todas as abas são atualizadas.
+19. **Modo bancada e edição direta:** o modo bancada de `CFG` (bits `0..6`; bit 7 permanece reservado e bloqueado) só pode ser editado com a CPU pausada; edições por duplo clique na RAM escrevem diretamente na célula via `WwpuCpu.WriteRam`.
+20. **Exportação CSV e `Estado completo`:** a exportação do trace gera CSV RFC 4180 das até 1000 linhas do buffer circular; `Estado completo` copia os valores atuais (dec/hex/bin/status) em TSV para a área de transferência via `DisplayServer.ClipboardSet`.

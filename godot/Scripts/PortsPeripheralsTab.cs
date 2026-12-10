@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Godot;
+using Wwpu.Core;
+
+namespace Wwpu.GodotApp;
+
+/// <summary>
+/// Aba "Portas &amp; Perif.": IN 1–5 editáveis (numérico + 8 chaves de bit),
+/// OUT 1–6 com histórico de escritas, estado GPU (4BAGP) e estado Rede (só na variante Network).
+/// </summary>
+public partial class PortsPeripheralsTab : ScrollContainer
+{
+    private SimulatorHost _host = null!;
+    private NumberBase _base = NumberBase.Hexadecimal;
+    private bool _updatingUi;
+
+    private readonly LineEdit[] _inEdits = new LineEdit[WwpuCpu.InputPortCount + 1];
+    private readonly Button[,] _inBitButtons = new Button[WwpuCpu.InputPortCount + 1, 8];
+    private readonly Label[] _inTitleLabels = new Label[WwpuCpu.InputPortCount + 1];
+
+    private readonly Label[] _outTitleLabels = new Label[WwpuCpu.OutputPortCount + 1];
+    private readonly Label[] _outValueLabels = new Label[WwpuCpu.OutputPortCount + 1];
+    private TextEdit _outHistoryEdit = null!;
+
+    private Label _gpuStateLabel = null!;
+    private VBoxContainer _networkSection = null!;
+    private Label _networkStateLabel = null!;
+
+    private readonly Dictionary<int, string> _gpuCommandNames = new Dictionary<int, string>();
+
+    public void Initialize(SimulatorHost host)
+    {
+        _host = host;
+        Name = "Portas & Perif.";
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        SizeFlagsVertical = SizeFlags.ExpandFill;
+
+        LoadGpuCommandNames();
+
+        VBoxContainer root = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        root.AddThemeConstantOverride("separation", 8);
+        AddChild(root);
+
+        root.AddChild(BuildInputsSection());
+        root.AddChild(BuildOutputsSection());
+        root.AddChild(BuildGpuSection());
+        root.AddChild(BuildNetworkSection());
+    }
+
+    public void RefreshView(NumberBase numberBase)
+    {
+        _base = numberBase;
+        CpuSnapshot snap = _host.Cpu.Snapshot();
+        PortAccess? lastPort = _host.LastTrace?.Port;
+
+        _updatingUi = true;
+        try
+        {
+            for (int p = 1; p <= WwpuCpu.InputPortCount; p++)
+            {
+                byte val = snap.Inputs[p];
+                bool isRead = lastPort is { Direction: PortDirection.Input, Valid: true } lp && lp.Port == p;
+                _inTitleLabels[p].AddThemeColorOverride("font_color", isRead ? UiThemeFactory.AccentReadBlue : UiThemeFactory.TextPrimary);
+
+                if (!_inEdits[p].HasFocus())
+                {
+                    _inEdits[p].Text = NumberFormatter.FormatByte(val, _base);
+                }
+
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    bool on = (val & (1 << bit)) != 0;
+                    Button btn = _inBitButtons[p, bit];
+                    btn.ButtonPressed = on;
+                    btn.Text = on ? "1" : "0";
+                    btn.AddThemeColorOverride("font_color", on ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
+                }
+            }
+        }
+        finally
+        {
+            _updatingUi = false;
+        }
+
+        for (int p = 1; p <= WwpuCpu.OutputPortCount; p++)
+        {
+            byte val = snap.Outputs[p];
+            bool isWritten = lastPort is { Direction: PortDirection.Output, Valid: true } lp && lp.Port == p;
+            Color color = isWritten ? UiThemeFactory.AccentWriteGreen : UiThemeFactory.TextPrimary;
+            _outTitleLabels[p].AddThemeColorOverride("font_color", color);
+            _outValueLabels[p].AddThemeColorOverride("font_color", color);
+            _outValueLabels[p].Text = $"{NumberFormatter.FormatByte(val, _base)}  (0x{val:X2} | {NumberFormatter.FormatBinary8(val)})";
+        }
+
+        StringBuilder hist = new StringBuilder();
+        foreach (OutHistoryEntry entry in _host.OutHistory)
+        {
+            hist.AppendLine($"#{entry.Cycle,4}  PC:0x{entry.Pc:X2}  OUT{entry.Port} ← {NumberFormatter.FormatByte(entry.Value, _base)} (0x{entry.Value:X2})");
+        }
+
+        _outHistoryEdit.Text = hist.Length > 0 ? hist.ToString() : "Nenhuma escrita em OUT ainda.";
+
+        RefreshGpuSection(snap);
+        RefreshNetworkSection(snap);
+    }
+
+    private VBoxContainer BuildInputsSection()
+    {
+        VBoxContainer body = CreateSection("Portas de Entrada (IN 1–5)", UiThemeFactory.AccentReadBlue, out VBoxContainer container);
+        for (int p = 1; p <= WwpuCpu.InputPortCount; p++)
+        {
+            int port = p;
+            HBoxContainer row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 4);
+
+            Label nameLbl = new Label { Text = $"IN {port}", CustomMinimumSize = new Vector2(44, 0) };
+            LineEdit edit = new LineEdit { CustomMinimumSize = new Vector2(88, 0), PlaceholderText = "0x00" };
+            edit.TextSubmitted += text => CommitInputText(port, text);
+            edit.FocusExited += () => CommitInputText(port, edit.Text);
+
+            row.AddChild(nameLbl);
+            row.AddChild(edit);
+            _inTitleLabels[port] = nameLbl;
+            _inEdits[port] = edit;
+
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                int capturedBit = bit;
+                Button bitBtn = new Button
+                {
+                    Text = "0",
+                    ToggleMode = true,
+                    CustomMinimumSize = new Vector2(24, 0),
+                    TooltipText = $"Bit {capturedBit} de IN {port}"
+                };
+                bitBtn.AddThemeFontSizeOverride("font_size", 11);
+                bitBtn.Toggled += pressed =>
+                {
+                    if (_updatingUi)
+                    {
+                        return;
+                    }
+
+                    byte cur = _host.Cpu.GetInput(port);
+                    byte next = pressed ? (byte)(cur | (1 << capturedBit)) : (byte)(cur & ~(1 << capturedBit));
+                    _host.SetInputPort(port, next);
+                };
+                row.AddChild(bitBtn);
+                _inBitButtons[port, capturedBit] = bitBtn;
+            }
+
+            body.AddChild(row);
+        }
+
+        return container;
+    }
+
+    private VBoxContainer BuildOutputsSection()
+    {
+        VBoxContainer body = CreateSection("Portas de Saída (OUT 1–6) e Histórico", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
+        for (int p = 1; p <= WwpuCpu.OutputPortCount; p++)
+        {
+            HBoxContainer row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            Label title = new Label { Text = $"OUT {p}", CustomMinimumSize = new Vector2(48, 0) };
+            Label val = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            row.AddChild(title);
+            row.AddChild(val);
+            body.AddChild(row);
+            _outTitleLabels[p] = title;
+            _outValueLabels[p] = val;
+        }
+
+        Label histTitle = new Label { Text = "Últimas escritas:" };
+        histTitle.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        histTitle.AddThemeFontSizeOverride("font_size", 11);
+        body.AddChild(histTitle);
+
+        _outHistoryEdit = new TextEdit
+        {
+            Editable = false,
+            CustomMinimumSize = new Vector2(0, 95),
+            WrapMode = TextEdit.LineWrappingMode.None
+        };
+        body.AddChild(_outHistoryEdit);
+        return container;
+    }
+
+    private VBoxContainer BuildGpuSection()
+    {
+        VBoxContainer body = CreateSection("GPU 4BAGP (portas mapeadas)", UiThemeFactory.AccentWarnAmber, out VBoxContainer container);
+        _gpuStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        body.AddChild(_gpuStateLabel);
+        return container;
+    }
+
+    private VBoxContainer BuildNetworkSection()
+    {
+        VBoxContainer body = CreateSection("Rede (variante Network)", UiThemeFactory.AccentReadBlue, out _networkSection);
+        _networkStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        body.AddChild(_networkStateLabel);
+        return _networkSection;
+    }
+
+    private void RefreshGpuSection(CpuSnapshot snap)
+    {
+        byte x1 = (byte)(snap.Outputs[2] & 0xF);
+        byte x0 = (byte)(snap.Outputs[3] & 0xF);
+        byte y1 = (byte)(snap.Outputs[4] & 0xF);
+        byte y0 = (byte)(snap.Outputs[5] & 0xF);
+        byte cmd = (byte)(snap.Outputs[6] & 0xF);
+        string cmdName = _gpuCommandNames.TryGetValue(cmd, out string? name) ? name : (cmd == 0 ? "Nenhum" : $"Desconhecido({cmd})");
+        byte ret = snap.Inputs[1];
+
+        int screenLit = CountLit(_host.ScreenPixels);
+        int bufferLit = CountLit(_host.VideoBufferPixels);
+        string activeTag = _host.Cpu.Options.Variant == CpuVariant.Gpu ? "Ativa" : $"Inativa (variante {_host.Cpu.Options.Variant})";
+
+        _gpuStateLabel.Text =
+            $"Status: {activeTag} | Comando atual (OUT 6): {cmd} ({cmdName})\n" +
+            $"Coordenadas: x0={x0} (OUT 3)  y0={y0} (OUT 5)  |  x1={x1} (OUT 2)  y1={y1} (OUT 4)\n" +
+            $"Retorno (IN 1): {NumberFormatter.FormatByte(ret, _base)} | Pixels acesos: Tela={screenLit}/256, Buffer={bufferLit}/256";
+    }
+
+    private void RefreshNetworkSection(CpuSnapshot snap)
+    {
+        bool isNet = _host.Cpu.Options.Variant == CpuVariant.Network;
+        _networkSection.Visible = isNet;
+        if (!isNet)
+        {
+            return;
+        }
+
+        byte out6 = snap.Outputs[6];
+        byte masked = (byte)(out6 & 0x7F);
+        RamAccess? lastInd = _host.LastTrace?.Ram is { Indirect: true } r ? r : null;
+        string lastText = lastInd is not null
+            ? $"{lastInd.Kind} RAM[0x{lastInd.Address:X2}] = {NumberFormatter.FormatByte(lastInd.ValueOut, _base)}"
+            : "nenhum ainda";
+
+        _networkStateLabel.Text =
+            $"Modo indireto: {_host.Cpu.Options.IndirectMode} | Índice de RAM em OUT 6: {out6} (mascarado & 0x7F = {masked} / 0x{masked:X2})\n" +
+            $"Último STRX/LODX: {lastText}\n" +
+            "Switch virtual de rede: pendente do Marco M6.";
+    }
+
+    private void CommitInputText(int port, string text)
+    {
+        if (_updatingUi)
+        {
+            return;
+        }
+
+        if (NumberFormatter.TryParseByte(text, out byte value))
+        {
+            _host.SetInputPort(port, value);
+        }
+        else
+        {
+            RefreshView(_base);
+        }
+    }
+
+    private void LoadGpuCommandNames()
+    {
+        try
+        {
+            string path = ProjectSettings.GlobalizePath("res://gpu_commands.json");
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+            if (doc.RootElement.TryGetProperty("commands", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in arr.EnumerateArray())
+                {
+                    if (item.TryGetProperty("code", out JsonElement codeEl)
+                        && item.TryGetProperty("name", out JsonElement nameEl)
+                        && codeEl.TryGetInt32(out int code))
+                    {
+                        string? name = nameEl.GetString();
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            _gpuCommandNames[code] = name;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Mantém nomes vazios caso o JSON externo esteja malformado.
+        }
+    }
+
+    private static int CountLit(ReadOnlySpan<bool> pixels)
+    {
+        int count = 0;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i]) count++;
+        }
+
+        return count;
+    }
+
+    private static VBoxContainer CreateSection(string title, Color color, out VBoxContainer container)
+    {
+        container = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        PanelContainer frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        VBoxContainer col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 6);
+        frame.AddChild(col);
+
+        Button toggle = new Button { Text = $"▼ {title}", Alignment = HorizontalAlignment.Left };
+        toggle.AddThemeColorOverride("font_color", color);
+        col.AddChild(toggle);
+
+        VBoxContainer body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 4);
+        col.AddChild(body);
+
+        toggle.Pressed += () =>
+        {
+            body.Visible = !body.Visible;
+            toggle.Text = (body.Visible ? "▼ " : "▶ ") + title;
+        };
+
+        container.AddChild(frame);
+        return body;
+    }
+}

@@ -9,8 +9,8 @@ using Wwpu.Core;
 namespace Wwpu.GodotApp;
 
 /// <summary>
-/// Janela principal do Simulador WWPU Mini: controles, grade de lâmpadas, painel de estado,
-/// editor assembly e log de execução recolhível.
+/// Janela principal do Simulador WWPU Mini: controles, grade de lâmpadas, inspetor completo,
+/// datapath conceitual, editor assembly e log de execução recolhível.
 /// </summary>
 public partial class Main : Control
 {
@@ -38,13 +38,17 @@ public partial class Main : Control
     private Label _fileStatusLabel = null!;
 
     private LampPanel _lampPanel = null!;
+    private OptionButton _baseOption = null!;
     private TabContainer _centerTabs = null!;
-    private RichTextLabel _summaryText = null!;
-    private AssemblyEditorPanel _editorPanel = null!;
+    private CpuRegsInspectorTab _cpuRegsTab = null!;
+    private RamInspectorTab _ramTab = null!;
+    private ProgramMemoryTab _pmTab = null!;
+    private PortsPeripheralsTab _portsTab = null!;
+    private FullStateTab _fullStateTab = null!;
+    private DatapathPanel _datapathPanel = null!;
 
-    private Button _traceToggleButton = null!;
-    private Label _traceCountLabel = null!;
-    private TextEdit _traceLogEdit = null!;
+    private AssemblyEditorPanel _editorPanel = null!;
+    private TraceBottomPanel _traceBottomPanel = null!;
     private VSplitContainer _mainVSplit = null!;
 
     private FileDialog _openDialog = null!;
@@ -56,7 +60,6 @@ public partial class Main : Control
     private long _hzWindowSteps;
     private double _effectiveHz;
     private byte _keyboardIn2Mask;
-    private readonly StringBuilder _traceBuffer = new StringBuilder();
 
     public override void _Ready()
     {
@@ -69,7 +72,7 @@ public partial class Main : Control
 
         // Monta o exemplo inicial A7 #15 para a máquina já iniciar pronta
         _host.AssembleAndLoad(_editorPanel.Text);
-        RefreshAllViews();
+        RefreshAllViews(forceAllCenterTabs: true);
     }
 
     public override void _Process(double delta)
@@ -82,7 +85,7 @@ public partial class Main : Control
         if (_host.Cpu.Halted || _host.Cpu.IsCfgOn(CfgMode.Debug))
         {
             SetRunning(false);
-            RefreshAllViews();
+            RefreshAllViews(forceAllCenterTabs: true);
             return;
         }
 
@@ -93,14 +96,13 @@ public partial class Main : Control
             _stepAccumulator -= due;
             List<StepTrace> executed = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
             _hzWindowSteps += executed.Count;
-            AppendTraces(executed);
+            _traceBottomPanel.AppendTraces(executed);
 
             if (_host.Cpu.Halted || _host.Cpu.IsCfgOn(CfgMode.Debug) || _host.Breakpoints.Contains(_host.Cpu.Pc))
             {
                 SetRunning(false);
+                RefreshAllViews(forceAllCenterTabs: true);
             }
-
-            RefreshAllViews();
         }
 
         _hzWindowElapsed += delta;
@@ -110,6 +112,10 @@ public partial class Main : Control
             _hzWindowSteps = 0;
             _hzWindowElapsed = 0.0;
             UpdateEffectiveHzLabel();
+            if (_centerTabs.GetCurrentTabControl() == _cpuRegsTab)
+            {
+                _cpuRegsTab.RefreshView(_settings.DisplayBase, _running, _effectiveHz);
+            }
         }
     }
 
@@ -134,8 +140,7 @@ public partial class Main : Control
                 if (nextMask != _keyboardIn2Mask)
                 {
                     _keyboardIn2Mask = nextMask;
-                    _host.Cpu.SetInput(2, _keyboardIn2Mask);
-                    RefreshCpuSummary();
+                    _host.SetInputPort(2, _keyboardIn2Mask);
                 }
             }
         }
@@ -170,10 +175,7 @@ public partial class Main : Control
 
     private void BuildUi()
     {
-        ColorRect bg = new ColorRect
-        {
-            Color = UiThemeFactory.BgWindow
-        };
+        ColorRect bg = new ColorRect { Color = UiThemeFactory.BgWindow };
         bg.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(bg);
 
@@ -202,17 +204,16 @@ public partial class Main : Control
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 460)
+            CustomMinimumSize = new Vector2(0, 440)
         };
         _mainVSplit.AddChild(workspaceHSplit);
 
         // Esquerda: Grade de lâmpadas
-        _lampPanel = new LampPanel();
-        _lampPanel.CustomMinimumSize = new Vector2(440, 0);
+        _lampPanel = new LampPanel { CustomMinimumSize = new Vector2(420, 0) };
         _lampPanel.Initialize(_settings);
         workspaceHSplit.AddChild(_lampPanel);
 
-        // Centro + Direita num segundo HSplit para dividir igualmente
+        // Centro + Direita
         HSplitContainer centerRightSplit = new HSplitContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -220,17 +221,18 @@ public partial class Main : Control
         };
         workspaceHSplit.AddChild(centerRightSplit);
 
-        // Centro: Painéis de estado (M3 base + espaço para M4)
-        _centerTabs = BuildCenterTabs();
-        centerRightSplit.AddChild(_centerTabs);
+        // Centro: Inspetor completo (seletor global de base + 6 abas)
+        centerRightSplit.AddChild(BuildCenterInspectorPanel());
 
         // Direita: Editor assembly
-        _editorPanel = new AssemblyEditorPanel { CustomMinimumSize = new Vector2(360, 0) };
+        _editorPanel = new AssemblyEditorPanel { CustomMinimumSize = new Vector2(340, 0) };
         _editorPanel.Initialize();
         centerRightSplit.AddChild(_editorPanel);
 
-        // Embaixo: Trace recolhível
-        _mainVSplit.AddChild(BuildBottomTracePanel());
+        // Embaixo: Trace circular (1000 linhas + CSV)
+        _traceBottomPanel = new TraceBottomPanel();
+        _traceBottomPanel.Initialize(_host, _settings);
+        _mainVSplit.AddChild(_traceBottomPanel);
 
         // Diálogos de arquivo
         _openDialog = new FileDialog
@@ -265,7 +267,6 @@ public partial class Main : Control
         rows.AddThemeConstantOverride("separation", 6);
         bar.AddChild(rows);
 
-        // Linha 1: Execução e clock
         HBoxContainer row1 = new HBoxContainer();
         row1.AddThemeConstantOverride("separation", 6);
 
@@ -330,7 +331,6 @@ public partial class Main : Control
         row1.AddChild(_effectiveHzLabel);
         rows.AddChild(row1);
 
-        // Linha 2: Arquivo, montagem, variante e opções
         HBoxContainer row2 = new HBoxContainer();
         row2.AddThemeConstantOverride("separation", 8);
 
@@ -363,8 +363,7 @@ public partial class Main : Control
             if (!pressed)
             {
                 _keyboardIn2Mask = 0;
-                _host.Cpu.SetInput(2, 0);
-                RefreshCpuSummary();
+                _host.SetInputPort(2, 0);
             }
         };
 
@@ -386,94 +385,76 @@ public partial class Main : Control
         return bar;
     }
 
-    private TabContainer BuildCenterTabs()
+    private PanelContainer BuildCenterInspectorPanel()
     {
-        TabContainer tabs = new TabContainer
+        PanelContainer wrapper = new PanelContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(360, 0)
+            CustomMinimumSize = new Vector2(440, 0)
         };
 
-        VBoxContainer summaryTab = new VBoxContainer { Name = "Resumo CPU" };
-        _summaryText = new RichTextLabel
+        VBoxContainer col = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        col.AddThemeConstantOverride("separation", 6);
+        wrapper.AddChild(col);
+
+        HBoxContainer topRow = new HBoxContainer();
+        topRow.AddThemeConstantOverride("separation", 8);
+        Label title = new Label { Text = "ESTADO DA CPU" };
+        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
+
+        Label baseLbl = new Label { Text = "Base global:" };
+        _baseOption = new OptionButton();
+        _baseOption.AddItem("Decimal", (int)NumberBase.Decimal);
+        _baseOption.AddItem("Hexadecimal", (int)NumberBase.Hexadecimal);
+        _baseOption.AddItem("Binário", (int)NumberBase.Binary);
+        _baseOption.AddItem("Com sinal", (int)NumberBase.Signed);
+        _baseOption.Selected = (int)_settings.DisplayBase;
+        _baseOption.ItemSelected += index =>
         {
-            BbcodeEnabled = true,
-            SelectionEnabled = true,
+            _settings.DisplayBase = (NumberBase)(int)_baseOption.GetItemId((int)index);
+            _settings.Save();
+            RefreshCenterInspector(forceAll: true);
+        };
+
+        topRow.AddChild(title);
+        topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        topRow.AddChild(baseLbl);
+        topRow.AddChild(_baseOption);
+        col.AddChild(topRow);
+
+        _centerTabs = new TabContainer
+        {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        summaryTab.AddChild(_summaryText);
-        tabs.AddChild(summaryTab);
+        col.AddChild(_centerTabs);
 
-        VBoxContainer m4Tab = new VBoxContainer { Name = "Inspetor (M4)" };
-        m4Tab.AddThemeConstantOverride("separation", 6);
-        Label info = new Label
-        {
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            Text =
-                "Painéis detalhados previstos para o Marco M4:\n" +
-                "• Flags (LEDs + última ALU)\n" +
-                "• Registradores R0–R7 (marcas Ra/Rb/Rd)\n" +
-                "• CPU interna e CFG (modo bancada)\n" +
-                "• RAM 16×8 hex + ASCII (edição duplo clique)\n" +
-                "• Memória de Programa (breakpoints e ligação endereço ↔ linha)\n" +
-                "• Portas IN 1–5 / OUT 1–6\n" +
-                "• GPU / Rede / Estado completo / Datapath conceitual"
-        };
-        info.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        m4Tab.AddChild(info);
-        tabs.AddChild(m4Tab);
+        _cpuRegsTab = new CpuRegsInspectorTab();
+        _cpuRegsTab.Initialize(_host);
+        _centerTabs.AddChild(_cpuRegsTab);
 
-        return tabs;
-    }
+        _ramTab = new RamInspectorTab();
+        _ramTab.Initialize(_host);
+        _centerTabs.AddChild(_ramTab);
 
-    private PanelContainer BuildBottomTracePanel()
-    {
-        PanelContainer panel = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(0, 150)
-        };
-        VBoxContainer box = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        box.AddThemeConstantOverride("separation", 4);
-        panel.AddChild(box);
+        _pmTab = new ProgramMemoryTab();
+        _pmTab.Initialize(_host);
+        _centerTabs.AddChild(_pmTab);
 
-        HBoxContainer header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 8);
-        Label title = new Label { Text = "LOG DE EXECUÇÃO (TRACE)" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentWriteGreen);
+        _portsTab = new PortsPeripheralsTab();
+        _portsTab.Initialize(_host);
+        _centerTabs.AddChild(_portsTab);
 
-        _traceCountLabel = new Label { Text = "0/1000 linhas" };
-        _traceCountLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        _fullStateTab = new FullStateTab();
+        _fullStateTab.Initialize(_host);
+        _centerTabs.AddChild(_fullStateTab);
 
-        _traceToggleButton = new Button
-        {
-            Text = _settings.TraceExpanded ? "Recolher" : "Expandir"
-        };
-        _traceToggleButton.Pressed += OnToggleTrace;
+        _datapathPanel = new DatapathPanel();
+        _datapathPanel.Initialize(_host);
+        _centerTabs.AddChild(_datapathPanel);
 
-        header.AddChild(title);
-        header.AddChild(_traceCountLabel);
-        header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        header.AddChild(_traceToggleButton);
-        box.AddChild(header);
-
-        _traceLogEdit = new TextEdit
-        {
-            Editable = false,
-            Visible = _settings.TraceExpanded,
-            WrapMode = TextEdit.LineWrappingMode.None,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 110)
-        };
-        box.AddChild(_traceLogEdit);
-        if (!_settings.TraceExpanded)
-        {
-            panel.CustomMinimumSize = new Vector2(0, 42);
-        }
-
-        return panel;
+        return wrapper;
     }
 
     private void ConnectSignals()
@@ -493,14 +474,20 @@ public partial class Main : Control
             _editorPanel.ApplyAssemblyResult(result);
             if (result.Success)
             {
-                RebuildTraceLog();
+                _traceBottomPanel.Rebuild();
             }
         };
+
+        _host.StateChanged += () => RefreshAllViews(forceAllCenterTabs: !_running);
 
         _host.DisplayChanged += () =>
         {
             _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         };
+
+        _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
+        _pmTab.SourceLineRequested += line => _editorPanel.FocusSourceLine(line);
+        _editorPanel.CaretLineChanged += line => _pmTab.HighlightSourceLine(line);
 
         Window? win = GetWindow();
         if (win is not null)
@@ -513,17 +500,18 @@ public partial class Main : Control
     {
         if (!_running && _host.Cpu.IsCfgOn(CfgMode.Debug))
         {
-            AppendTraceNote("Modo Debug ligado: avance pelo botão Passo (F10).");
+            _traceBottomPanel.AppendNote("Modo Debug ligado: avance pelo botão Passo (F10).");
             return;
         }
 
         if (!_running && _host.Cpu.Halted)
         {
-            AppendTraceNote("CPU em HLT: use Reiniciar (Ctrl+R) para executar novamente.");
+            _traceBottomPanel.AppendNote("CPU em HLT: use Reiniciar (Ctrl+R) para executar novamente.");
             return;
         }
 
         SetRunning(!_running);
+        RefreshCenterInspector(forceAll: true);
     }
 
     private void SetRunning(bool running)
@@ -545,8 +533,7 @@ public partial class Main : Control
     {
         SetRunning(false);
         StepTrace trace = _host.Step();
-        AppendTraces(new[] { trace });
-        RefreshAllViews();
+        _traceBottomPanel.AppendTraces(new[] { trace });
     }
 
     private void OnRunNCyclesPressed()
@@ -554,29 +541,28 @@ public partial class Main : Control
         SetRunning(false);
         int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
         List<StepTrace> executed = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false);
-        AppendTraces(executed);
-        RefreshAllViews();
+        _traceBottomPanel.AppendTraces(executed);
+        RefreshAllViews(forceAllCenterTabs: true);
     }
 
     private void OnRunUntilHltPressed()
     {
         SetRunning(false);
         List<StepTrace> executed = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: false);
-        AppendTraces(executed);
+        _traceBottomPanel.AppendTraces(executed);
         if (!_host.Cpu.Halted && executed.Count >= MaxCyclesUntilHalt)
         {
-            AppendTraceNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
+            _traceBottomPanel.AppendNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
         }
 
-        RefreshAllViews();
+        RefreshAllViews(forceAllCenterTabs: true);
     }
 
     private void OnResetPressed()
     {
         SetRunning(false);
         _host.Reset();
-        RebuildTraceLog();
-        RefreshAllViews();
+        _traceBottomPanel.Rebuild();
     }
 
     private void OnClockSliderChanged(double value)
@@ -598,7 +584,7 @@ public partial class Main : Control
     {
         SetRunning(false);
         _host.AssembleAndLoad(_editorPanel.Text);
-        RefreshAllViews();
+        RefreshAllViews(forceAllCenterTabs: true);
     }
 
     private void OnSaveAssembleAndLoad()
@@ -613,7 +599,7 @@ public partial class Main : Control
             }
             catch (Exception ex)
             {
-                AppendTraceNote($"Erro ao salvar '{_host.CurrentFilePath}': {ex.Message}");
+                _traceBottomPanel.AppendNote($"Erro ao salvar '{_host.CurrentFilePath}': {ex.Message}");
             }
         }
 
@@ -626,19 +612,6 @@ public partial class Main : Control
         _settings.Variant = variant;
         _settings.Save();
         _host.SetVariant(variant);
-        RefreshAllViews();
-    }
-
-    private void OnToggleTrace()
-    {
-        _settings.TraceExpanded = !_settings.TraceExpanded;
-        _settings.Save();
-        _traceLogEdit.Visible = _settings.TraceExpanded;
-        _traceToggleButton.Text = _settings.TraceExpanded ? "Recolher" : "Expandir";
-        if (_traceLogEdit.GetParent()?.GetParent() is Control panel)
-        {
-            panel.CustomMinimumSize = new Vector2(0, _settings.TraceExpanded ? 150 : 42);
-        }
     }
 
     private void OnOpenFileSelected(string path) => LoadFileFromPath(path);
@@ -667,19 +640,19 @@ public partial class Main : Control
             if (res.Success)
             {
                 _editorPanel.Text = disasm;
-                RebuildTraceLog();
+                _traceBottomPanel.Rebuild();
             }
 
             _editorPanel.ShowHexLoadStatus(res);
             UpdateFileStatusLabel(path);
-            RefreshAllViews();
+            RefreshAllViews(forceAllCenterTabs: true);
             return;
         }
 
         _editorPanel.Text = content;
         _host.AssembleAndLoad(content, path);
         UpdateFileStatusLabel(path);
-        RefreshAllViews();
+        RefreshAllViews(forceAllCenterTabs: true);
     }
 
     private void OnSaveFileSelected(string path)
@@ -690,7 +663,7 @@ public partial class Main : Control
             AssemblyResult res = _host.AssembleAndLoad(_editorPanel.Text);
             if (!res.Success)
             {
-                AppendTraceNote("Não foi possível exportar .hex: corrija os erros de montagem.");
+                _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");
                 return;
             }
 
@@ -727,190 +700,47 @@ public partial class Main : Control
             : string.Format(CultureInfo.InvariantCulture, "Efetivo: {0:0.0} Hz", _effectiveHz);
     }
 
-    private void RefreshAllViews()
+    private void RefreshAllViews(bool forceAllCenterTabs)
     {
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
-        RefreshCpuSummary();
+        RefreshCenterInspector(forceAllCenterTabs);
     }
 
-    private void RefreshCpuSummary()
+    private void RefreshCenterInspector(bool forceAll)
     {
-        CpuSnapshot snap = _host.Cpu.Snapshot();
-        StepTrace? last = _host.LastTrace;
-        ushort currentWord = snap.ProgramMemory[snap.Pc];
-        string disasm = Disassembler.Disassemble(currentWord);
+        NumberBase numberBase = _settings.DisplayBase;
+        Control? active = _centerTabs.GetCurrentTabControl();
 
-        string greenHex = "#54d17a";
-        string blueHex = "#5caff5";
-        string mutedHex = "#949eb2";
-        string warnHex = "#f2b946";
-
-        StringBuilder sb = new StringBuilder();
-        sb.AppendLine($"[b]Variante:[/b] {_host.Cpu.Options.Variant}    [b]Estado:[/b] {(snap.Halted ? $"[color={warnHex}]HLT (parada)[/color]" : "Pronta/Rodando")}");
-        sb.AppendLine($"[b]PC:[/b] {snap.Pc} (0x{snap.Pc:X2})    [b]Ciclos:[/b] {snap.Cycles}    [b]Instruções:[/b] {snap.Instructions}");
-        sb.AppendLine($"[b]Palavra atual:[/b] 0x{currentWord:X4} ({Convert.ToString(currentWord, 2).PadLeft(16, '0')})  →  [b]{disasm}[/b]");
-        sb.AppendLine();
-
-        string lockNote = CfgBits.IsOn(snap.Cfg, CfgMode.FlagsLock) ? $" [color={warnHex}](FlagsLock ATIVO)[/color]" : string.Empty;
-        sb.AppendLine($"[b]Flags:[/b] OF={(snap.Flags.Of ? 1 : 0)}  !OF={(snap.Flags.NotOf ? 1 : 0)}  ZF={(snap.Flags.Zf ? 1 : 0)}  !ZF={(snap.Flags.NotZf ? 1 : 0)}  PF={(snap.Flags.Pf ? 1 : 0)}  NF={(snap.Flags.Nf ? 1 : 0)}{lockNote}");
-        if (last?.Alu is AluTrace alu)
+        if (forceAll || active == _cpuRegsTab)
         {
-            sb.AppendLine($"[color={mutedHex}]Última ALU: {alu.Operation} A={alu.InputA} B={alu.InputB} q={Convert.ToString(alu.RawResult, 2).PadLeft(9, '0')} r={alu.ByteResult} gravado={alu.WrittenByte}[/color]");
+            _cpuRegsTab.RefreshView(numberBase, _running, _effectiveHz);
         }
 
-        sb.AppendLine();
-        sb.AppendLine("[b]Registradores:[/b]");
-        for (int r = 0; r < WwpuCpu.RegisterCount; r++)
+        if (forceAll || active == _ramTab)
         {
-            byte val = snap.Registers[r];
-            bool wasWritten = last?.RegisterWrite is { Index: var wi, Applied: true } && wi == r;
-            bool wasRead = false;
-            if (last is not null)
-            {
-                foreach (RegisterRead rr in last.RegisterReads)
-                {
-                    if (rr.Index == r)
-                    {
-                        wasRead = true;
-                        break;
-                    }
-                }
-            }
-
-            string tag = r == 0 && CfgBits.IsOn(snap.Cfg, CfgMode.ZeroReg) ? " (ZeroReg)" : string.Empty;
-            string line = $"  R{r}: {val,3} (0x{val:X2}){tag}";
-            if (wasWritten)
-            {
-                sb.AppendLine($"[color={greenHex}]{line}  ← escrito[/color]");
-            }
-            else if (wasRead)
-            {
-                sb.AppendLine($"[color={blueHex}]{line}  ← lido[/color]");
-            }
-            else
-            {
-                sb.AppendLine(line);
-            }
+            _ramTab.RefreshView(numberBase);
         }
 
-        sb.AppendLine();
-        sb.Append("[b]CFG:[/b] ");
-        for (int bit = 0; bit < 7; bit++)
+        if (forceAll || active == _pmTab)
         {
-            CfgMode mode = (CfgMode)bit;
-            bool on = CfgBits.IsOn(snap.Cfg, mode);
-            sb.Append(on ? $"[color={warnHex}]{mode}=1[/color] " : $"{mode}=0 ");
+            _pmTab.RefreshView(numberBase);
         }
 
-        sb.AppendLine();
-        sb.AppendLine();
-        sb.Append("[b]IN 1..5:[/b] ");
-        for (int p = 1; p <= WwpuCpu.InputPortCount; p++)
+        if (forceAll || active == _portsTab)
         {
-            sb.Append($"IN{p}=0x{snap.Inputs[p]:X2} ");
+            _portsTab.RefreshView(numberBase);
         }
 
-        sb.AppendLine();
-        sb.Append("[b]OUT 1..6:[/b] ");
-        for (int p = 1; p <= WwpuCpu.OutputPortCount; p++)
+        if (forceAll || active == _fullStateTab)
         {
-            sb.Append($"OUT{p}=0x{snap.Outputs[p]:X2} ");
+            _fullStateTab.RefreshView();
         }
 
-        _summaryText.Text = sb.ToString();
-    }
-
-    private void AppendTraces(IReadOnlyList<StepTrace> traces)
-    {
-        if (traces.Count == 0)
+        if (forceAll || active == _datapathPanel)
         {
-            return;
+            _datapathPanel.RefreshView(numberBase);
         }
-
-        // Reconstrói se passou do limite circular, senão apenas acrescenta
-        if (_host.Traces.Count >= SimulatorHost.MaxTraceLines)
-        {
-            RebuildTraceLog();
-            return;
-        }
-
-        foreach (StepTrace trace in traces)
-        {
-            _traceBuffer.AppendLine(FormatTraceLine(trace));
-        }
-
-        _traceLogEdit.Text = _traceBuffer.ToString();
-        _traceLogEdit.SetCaretLine(Math.Max(0, _traceLogEdit.GetLineCount() - 1));
-        _traceCountLabel.Text = $"{_host.Traces.Count}/{SimulatorHost.MaxTraceLines} linhas";
-    }
-
-    private void RebuildTraceLog()
-    {
-        _traceBuffer.Clear();
-        foreach (StepTrace trace in _host.Traces)
-        {
-            _traceBuffer.AppendLine(FormatTraceLine(trace));
-        }
-
-        _traceLogEdit.Text = _traceBuffer.ToString();
-        _traceLogEdit.SetCaretLine(Math.Max(0, _traceLogEdit.GetLineCount() - 1));
-        _traceCountLabel.Text = $"{_host.Traces.Count}/{SimulatorHost.MaxTraceLines} linhas";
-    }
-
-    private void AppendTraceNote(string message)
-    {
-        _traceBuffer.AppendLine($"[aviso] {message}");
-        _traceLogEdit.Text = _traceBuffer.ToString();
-        _traceLogEdit.SetCaretLine(Math.Max(0, _traceLogEdit.GetLineCount() - 1));
-    }
-
-    private static string FormatTraceLine(StepTrace t)
-    {
-        string disasm = Disassembler.Disassemble(t.Decoded);
-        List<string> changes = new List<string>();
-        if (t.RegisterWrite is { Applied: true } rw)
-        {
-            changes.Add($"R{rw.Index}={rw.Value}(0x{rw.Value:X2})");
-        }
-
-        if (t.Alu is { FlagsUpdated: true })
-        {
-            changes.Add($"F[OF={(t.FlagsAfter.Of ? 1 : 0)},ZF={(t.FlagsAfter.Zf ? 1 : 0)},PF={(t.FlagsAfter.Pf ? 1 : 0)},NF={(t.FlagsAfter.Nf ? 1 : 0)}]");
-        }
-
-        if (t.Ram is { Kind: RamAccessKind.Write, Applied: true } ramW)
-        {
-            changes.Add($"RAM[{ramW.Address}]=0x{ramW.ValueOut:X2}");
-        }
-        else if (t.Ram is { Kind: RamAccessKind.Read } ramR)
-        {
-            changes.Add($"RAM[{ramR.Address}]->0x{ramR.ValueOut:X2}");
-        }
-
-        if (t.Port is { Valid: true } port)
-        {
-            string dir = port.Direction == PortDirection.Input ? "IN" : "OUT";
-            changes.Add($"{dir}{port.Port}=0x{port.Value:X2}");
-        }
-
-        if (t.BranchTaken)
-        {
-            changes.Add($"PC->{t.PcAfter}");
-        }
-
-        if (t.HaltedAfter)
-        {
-            changes.Add("HLT");
-        }
-
-        foreach (string w in t.Warnings)
-        {
-            changes.Add($"AVISO:{w}");
-        }
-
-        string suffix = changes.Count > 0 ? string.Join(" ", changes) : "-";
-        return $"#{t.Cycle,4}  PC:{t.PcBefore:X2}  {t.Word:X4}  {disasm,-18} | {suffix}";
     }
 
     private bool IsTextInputFocused()

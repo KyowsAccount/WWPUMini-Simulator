@@ -21,6 +21,7 @@ public sealed class SimulatorSettings
     public bool KeyboardToIn2 { get; set; } = false;
     public int RunNCycles { get; set; } = 10;
     public bool TraceExpanded { get; set; } = true;
+    public NumberBase DisplayBase { get; set; } = NumberBase.Hexadecimal;
 
     public static double SliderToHz(double normalized)
     {
@@ -61,6 +62,8 @@ public sealed class SimulatorSettings
         settings.RunNCycles = Math.Clamp(cfg.GetValue("cpu", "n_cycles", settings.RunNCycles).AsInt32(), 1, 10000);
 
         settings.TraceExpanded = cfg.GetValue("ui", "trace_expanded", settings.TraceExpanded).AsBool();
+        int rawBase = cfg.GetValue("ui", "display_base", (int)settings.DisplayBase).AsInt32();
+        settings.DisplayBase = Enum.IsDefined(typeof(NumberBase), rawBase) ? (NumberBase)rawBase : NumberBase.Hexadecimal;
         return settings;
     }
 
@@ -77,6 +80,7 @@ public sealed class SimulatorSettings
         cfg.SetValue("cpu", "keyboard_to_in2", KeyboardToIn2);
         cfg.SetValue("cpu", "n_cycles", RunNCycles);
         cfg.SetValue("ui", "trace_expanded", TraceExpanded);
+        cfg.SetValue("ui", "display_base", (int)DisplayBase);
         cfg.Save(SettingsPath);
     }
 }
