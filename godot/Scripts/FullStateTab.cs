@@ -165,7 +165,8 @@ public partial class FullStateTab : VBoxContainer
             _currentRows.Add(ByteRow("GPU y0 (OUT5&F)", (byte)(snap.Outputs[5] & 0xF), "-", null));
             _currentRows.Add(ByteRow("GPU x1 (OUT2&F)", (byte)(snap.Outputs[2] & 0xF), "-", null));
             _currentRows.Add(ByteRow("GPU y1 (OUT4&F)", (byte)(snap.Outputs[4] & 0xF), "-", null));
-            _currentRows.Add(ByteRow("GPU cmd (OUT6&F)", (byte)(snap.Outputs[6] & 0xF), "-", null));
+            _currentRows.Add(ByteRow("GPU cmd (OUT6&F)", (byte)(snap.Outputs[6] & 0xF), _host.Cpu.Gpu.LastEvent?.Name ?? "-", last?.Gpu is not null ? UiThemeFactory.AccentWriteGreen : null));
+            _currentRows.Add(ByteRow("GPU ret (IN1)", snap.Inputs[1], "-", last?.Gpu?.ReturnValue.HasValue == true ? UiThemeFactory.AccentWriteGreen : null));
         }
         else if (_host.Cpu.Options.Variant == CpuVariant.Network)
         {

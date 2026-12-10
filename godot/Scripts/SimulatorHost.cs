@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using Godot;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -18,8 +20,6 @@ public sealed class SimulatorHost
     public const int MaxTraceLines = 1000;
     public const int MaxOutHistory = 64;
 
-    private readonly bool[] _screenPixels = new bool[PixelCount];
-    private readonly bool[] _videoBufferPixels = new bool[PixelCount];
     private readonly List<StepTrace> _traces = new List<StepTrace>();
     private readonly List<OutHistoryEntry> _outHistory = new List<OutHistoryEntry>();
     private readonly HashSet<byte> _breakpoints = new HashSet<byte>();
@@ -27,6 +27,7 @@ public sealed class SimulatorHost
     public SimulatorHost(CpuVariant initialVariant)
     {
         Cpu = new WwpuCpu(new SimulatorOptions { Variant = initialVariant });
+        Cpu.Gpu.CommandTable = LoadGpuCommandTable();
     }
 
     public WwpuCpu Cpu { get; }
@@ -47,9 +48,9 @@ public sealed class SimulatorHost
 
     public IReadOnlySet<byte> Breakpoints => _breakpoints;
 
-    public ReadOnlySpan<bool> ScreenPixels => _screenPixels;
+    public ReadOnlySpan<bool> ScreenPixels => Cpu.Gpu.ScreenPixels;
 
-    public ReadOnlySpan<bool> VideoBufferPixels => _videoBufferPixels;
+    public ReadOnlySpan<bool> VideoBufferPixels => Cpu.Gpu.VideoBufferPixels;
 
     public event Action<StepTrace>? Stepped;
 
@@ -283,6 +284,12 @@ public sealed class SimulatorHost
             changes.Add($"{dir}{port.Port}=0x{port.Value:X2}");
         }
 
+        if (t.Gpu is GpuEvent gpu)
+        {
+            string ret = gpu.ReturnValue.HasValue ? $"->{gpu.ReturnValue.Value}" : string.Empty;
+            changes.Add($"GPU:{gpu.Name}{ret}");
+        }
+
         if (t.BranchTaken)
         {
             changes.Add($"PC->{t.PcAfter}");
@@ -358,6 +365,11 @@ public sealed class SimulatorHost
 
             _outHistory.Insert(0, new OutHistoryEntry(trace.Cycle, p.Port, p.Value, trace.PcBefore));
         }
+
+        if (trace.Gpu is not null)
+        {
+            DisplayChanged?.Invoke();
+        }
     }
 
     private void ClearDisplaysAndTraces()
@@ -366,8 +378,35 @@ public sealed class SimulatorHost
         LastTrace = null;
         _traces.Clear();
         _outHistory.Clear();
-        Array.Clear(_screenPixels);
-        Array.Clear(_videoBufferPixels);
         DisplayChanged?.Invoke();
+    }
+
+    private static GpuCommandTable LoadGpuCommandTable()
+    {
+        string exeDir = OS.GetExecutablePath().GetBaseDir();
+        string[] candidates = new string[]
+        {
+            Path.Combine(exeDir, "gpu_commands.json"),
+            ProjectSettings.GlobalizePath("res://gpu_commands.json")
+        };
+
+        foreach (string path in candidates)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                return GpuCommandTable.LoadFromJson(File.ReadAllText(path, Encoding.UTF8));
+            }
+            catch
+            {
+                // Se o JSON estiver inválido, cai para o próximo candidato ou tabela padrão.
+            }
+        }
+
+        return GpuCommandTable.Default;
     }
 }

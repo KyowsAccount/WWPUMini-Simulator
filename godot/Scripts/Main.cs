@@ -483,6 +483,7 @@ public partial class Main : Control
         _host.DisplayChanged += () =>
         {
             _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
+            _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         };
 
         _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
@@ -703,6 +704,7 @@ public partial class Main : Control
     private void RefreshAllViews(bool forceAllCenterTabs)
     {
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
+        _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
         RefreshCenterInspector(forceAllCenterTabs);
     }

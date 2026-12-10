@@ -34,6 +34,9 @@ public sealed class WwpuCpu
         Options = options ?? new SimulatorOptions();
     }
 
+    /// <summary>Subsistema gráfico 4BAGP conectado às portas na variante <see cref="CpuVariant.Gpu"/>.</summary>
+    public Gpu4Bagp Gpu { get; } = new Gpu4Bagp();
+
     /// <summary>Opções/hipóteses ativas. Podem ser trocadas entre passos (ex.: variante).</summary>
     public SimulatorOptions Options { get; set; }
 
@@ -52,7 +55,7 @@ public sealed class WwpuCpu
     public bool IsCfgOn(CfgMode mode) => CfgBits.IsOn(_cfg, mode);
 
     /// <summary>
-    /// Reset (B3): zera PC, registradores, RAM, flags, CFG, portas, contadores e halt.
+    /// Reset (B3): zera PC, registradores, RAM, flags, CFG, portas, GPU, contadores e halt.
     /// A memória de programa é preservada.
     /// </summary>
     public void Reset()
@@ -67,6 +70,7 @@ public sealed class WwpuCpu
         Array.Clear(_ram);
         Array.Clear(_inputs);
         Array.Clear(_outputs);
+        Gpu.Reset();
     }
 
     /// <summary>Limpa a memória de programa e carrega as palavras a partir do endereço 0. Não faz Reset.</summary>
@@ -142,6 +146,7 @@ public sealed class WwpuCpu
         public AluTrace? Alu;
         public RamAccess? Ram;
         public PortAccess? Port;
+        public GpuEvent? Gpu;
         public bool BranchTaken;
         public byte NextPc;
     }
@@ -196,6 +201,7 @@ public sealed class WwpuCpu
             RegisterWrite = ctx.RegisterWrite,
             Ram = ctx.Ram,
             Port = ctx.Port,
+            Gpu = ctx.Gpu,
             BranchTaken = ctx.BranchTaken,
             FlagsBefore = flagsBefore,
             FlagsAfter = _flags,
@@ -289,6 +295,25 @@ public sealed class WwpuCpu
                 if (valid)
                 {
                     _outputs[port] = value;
+                    if (port == 6 && Options.Variant == CpuVariant.Gpu)
+                    {
+                        GpuExecutionResult gpuRes = Gpu.Execute(
+                            rawCommand: (byte)(value & 0x0F),
+                            rawX0: (byte)(_outputs[3] & 0x0F),
+                            rawY0: (byte)(_outputs[5] & 0x0F),
+                            rawX1: (byte)(_outputs[2] & 0x0F),
+                            rawY1: (byte)(_outputs[4] & 0x0F));
+                        ctx.Gpu = gpuRes.Event;
+                        if (gpuRes.Event.ReturnValue.HasValue)
+                        {
+                            _inputs[1] = gpuRes.Event.ReturnValue.Value;
+                        }
+
+                        if (!string.IsNullOrEmpty(gpuRes.Warning))
+                        {
+                            ctx.Warnings.Add(gpuRes.Warning);
+                        }
+                    }
                 }
                 else
                 {

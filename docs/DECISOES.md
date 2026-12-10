@@ -51,3 +51,9 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 18. **Desempenho em execução contínua:** durante `Executar`, apenas a aba central ativa é atualizada por lote de quadro (para não degradar o clock de até 2000 Hz); ao pausar, dar `Passo`, reiniciar ou trocar de aba, todas as abas são atualizadas.
 19. **Modo bancada e edição direta:** o modo bancada de `CFG` (bits `0..6`; bit 7 permanece reservado e bloqueado) só pode ser editado com a CPU pausada; edições por duplo clique na RAM escrevem diretamente na célula via `WwpuCpu.WriteRam`.
 20. **Exportação CSV e `Estado completo`:** a exportação do trace gera CSV RFC 4180 das até 1000 linhas do buffer circular; `Estado completo` copia os valores atuais (dec/hex/bin/status) em TSV para a área de transferência via `DisplayServer.ClipboardSet`.
+
+## Decisões de implementação do M5 (GPU 4BAGP)
+
+21. **Tabela `gpu_commands.json` e alias `PNT`:** `GpuCommandTable.LoadFromJson` carrega os códigos editáveis de `godot/gpu_commands.json` (com fallback para os códigos provisórios `1..14` da Tabela 7) e aceita `"PNT"` (das fotos de construção) como alias de `Pnd`.
+22. **Comandos de pixel e retorno em `IN 1`:** na variante `CpuVariant.Gpu`, escrever em `OUT 6` dispara sincronamente `Gpu4Bagp.Execute` usando `OUT 2..5 & 0xF` (`x1,x0,y1,y0`). `PXD` escreve `1`/`0` em `IN 1` conforme o pixel `(x0,y0)` do **buffer de vídeo**; fora da variante `Gpu`, `OUT 6` nunca dispara a GPU nem altera `IN 1`.
+23. **Stubs de caractere e número (`CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD`):** registram `IsStub = true` e emitem aviso explícito no `StepTrace` (Apêndice B8), mantendo estado mínimo para atualizar os stubs de display abaixo da grade de lâmpadas até especificação final.

@@ -179,6 +179,12 @@ public partial class LampPanel : PanelContainer
         _bufferMatrix.SetPixels(videoBufferPixels);
     }
 
+    public void UpdateStubDisplays(string charDisplay, int? numberValue)
+    {
+        _charDisplayStubLabel.Text = string.IsNullOrEmpty(charDisplay) ? "----------------" : charDisplay;
+        _numberDisplayStubLabel.Text = numberValue.HasValue ? $"{numberValue.Value:D3}" : "000";
+    }
+
     private PanelContainer CreateStubPanel(string caption, string initialText, out Label valueLabel)
     {
         PanelContainer box = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };

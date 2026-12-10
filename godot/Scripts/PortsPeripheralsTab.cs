@@ -1,8 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
-using System.Text.Json;
 using Godot;
 using Wwpu.Core;
 
@@ -30,16 +27,12 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private VBoxContainer _networkSection = null!;
     private Label _networkStateLabel = null!;
 
-    private readonly Dictionary<int, string> _gpuCommandNames = new Dictionary<int, string>();
-
     public void Initialize(SimulatorHost host)
     {
         _host = host;
         Name = "Portas & Perif.";
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-
-        LoadGpuCommandNames();
 
         VBoxContainer root = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         root.AddThemeConstantOverride("separation", 8);
@@ -213,15 +206,23 @@ public partial class PortsPeripheralsTab : ScrollContainer
         byte y1 = (byte)(snap.Outputs[4] & 0xF);
         byte y0 = (byte)(snap.Outputs[5] & 0xF);
         byte cmd = (byte)(snap.Outputs[6] & 0xF);
-        string cmdName = _gpuCommandNames.TryGetValue(cmd, out string? name) ? name : (cmd == 0 ? "Nenhum" : $"Desconhecido({cmd})");
-        byte ret = snap.Inputs[1];
+        (_, string cmdName) = _host.Cpu.Gpu.CommandTable.Resolve(cmd);
+        if (cmd == 0)
+        {
+            cmdName = "Nenhum";
+        }
 
+        byte ret = snap.Inputs[1];
         int screenLit = CountLit(_host.ScreenPixels);
         int bufferLit = CountLit(_host.VideoBufferPixels);
         string activeTag = _host.Cpu.Options.Variant == CpuVariant.Gpu ? "Ativa" : $"Inativa (variante {_host.Cpu.Options.Variant})";
+        GpuEvent? ev = _host.Cpu.Gpu.LastEvent;
+        string lastCmd = ev is not null
+            ? $"{ev.Name}({ev.Command}) @ ({ev.X0},{ev.Y0})→({ev.X1},{ev.Y1}){(ev.IsStub ? " [stub]" : string.Empty)}"
+            : "nenhum";
 
         _gpuStateLabel.Text =
-            $"Status: {activeTag} | Comando atual (OUT 6): {cmd} ({cmdName})\n" +
+            $"Status: {activeTag} | Porta OUT 6: {cmd} ({cmdName}) | Último disparo: {lastCmd}\n" +
             $"Coordenadas: x0={x0} (OUT 3)  y0={y0} (OUT 5)  |  x1={x1} (OUT 2)  y1={y1} (OUT 4)\n" +
             $"Retorno (IN 1): {NumberFormatter.FormatByte(ret, _base)} | Pixels acesos: Tela={screenLit}/256, Buffer={bufferLit}/256";
     }
@@ -262,40 +263,6 @@ public partial class PortsPeripheralsTab : ScrollContainer
         else
         {
             RefreshView(_base);
-        }
-    }
-
-    private void LoadGpuCommandNames()
-    {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath("res://gpu_commands.json");
-            if (!File.Exists(path))
-            {
-                return;
-            }
-
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
-            if (doc.RootElement.TryGetProperty("commands", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
-            {
-                foreach (JsonElement item in arr.EnumerateArray())
-                {
-                    if (item.TryGetProperty("code", out JsonElement codeEl)
-                        && item.TryGetProperty("name", out JsonElement nameEl)
-                        && codeEl.TryGetInt32(out int code))
-                    {
-                        string? name = nameEl.GetString();
-                        if (!string.IsNullOrEmpty(name))
-                        {
-                            _gpuCommandNames[code] = name;
-                        }
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Mantém nomes vazios caso o JSON externo esteja malformado.
         }
     }
 

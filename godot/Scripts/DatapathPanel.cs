@@ -168,7 +168,9 @@ public partial class DatapathPanel : VBoxContainer
             DrawBlock(font, rIo, "Portas E/S", ioInfo, usedIo, trace?.Port?.Direction == PortDirection.Output ? cActiveData : cActiveRead);
 
             Color gpuAccent = gpuVariant ? cActiveCtrl : UiThemeFactory.TextMuted;
-            string gpuInfo = gpuVariant ? $"OUT6={snap.Outputs[6] & 0xF}" : "Só variante GPU";
+            string gpuInfo = !gpuVariant
+                ? "Só variante GPU"
+                : (trace?.Gpu is GpuEvent g ? $"{g.Name} ({g.X0},{g.Y0})→({g.X1},{g.Y1})" : $"OUT6={snap.Outputs[6] & 0xF}");
             DrawBlock(font, rGpu, "4BAGP (GPU)", gpuInfo, usedGpu, gpuAccent, dimmed: !gpuVariant);
 
             // Rótulo obrigatório marcando que o diagrama é conceitual

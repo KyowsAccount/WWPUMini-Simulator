@@ -47,8 +47,17 @@ public sealed record AluTrace(
     bool Saturated,
     bool FlagsUpdated);
 
-/// <summary>Comando da GPU disparado pela instrução (preenchido a partir do M5).</summary>
-public sealed record GpuEvent(byte Command, byte X0, byte Y0, byte X1, byte Y1);
+/// <summary>Comando da GPU 4BAGP disparado pela instrução (preenchido na variante GPU).</summary>
+public sealed record GpuEvent(
+    byte Command,
+    GpuCommandKind Kind,
+    string Name,
+    byte X0,
+    byte Y0,
+    byte X1,
+    byte Y1,
+    bool IsStub = false,
+    byte? ReturnValue = null);
 
 /// <summary>Registro imutável do que mudou em uma chamada de <see cref="WwpuCpu.Step"/>.</summary>
 public sealed record StepTrace
