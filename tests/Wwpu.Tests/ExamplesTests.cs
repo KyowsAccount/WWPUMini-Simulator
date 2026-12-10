@@ -143,6 +143,57 @@ public sealed class ExamplesTests
         Assert.Contains(badDefine.Errors, e => e.Line == 1);
     }
 
+    [Fact]
+    public void Integration_CollatzSequence_ProducesExpectedOutputs()
+    {
+        const string source = """
+            IN  R1, 1
+            LDI R7, 1
+        loop:
+            OUT R1, 1
+            SUB R1, R7, R2
+            BRC ZF, fim
+            AND R1, R7, R2
+            BRC ZF, par
+            ADD R1, R1, R2
+            ADD R2, R1, R1
+            ADI R1, 1
+            JMP loop
+        par:
+            LDI R2, 0
+        div2:
+            SUI R1, 2
+            ADI R2, 1
+            AND R1, R1, R1
+            BRC NZF, div2
+            MOV R2, R1
+            JMP loop
+        fim:
+            HLT
+        """;
+
+        AssemblyResult res = Assembler.Assemble(source, CpuVariant.Normal);
+        Assert.True(res.Success);
+        Assert.Empty(res.Warnings);
+
+        WwpuCpu cpu = new WwpuCpu();
+        cpu.LoadProgram(res.Words);
+        cpu.SetInput(1, 6);
+
+        System.Collections.Generic.List<byte> outputs = new System.Collections.Generic.List<byte>();
+        for (int i = 0; i < 500 && !cpu.Halted; i++)
+        {
+            StepTrace trace = cpu.Step();
+            if (trace.Port is { Direction: PortDirection.Output, Port: 1, Valid: true } p)
+            {
+                outputs.Add(p.Value);
+            }
+        }
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(new byte[] { 6, 3, 10, 5, 16, 8, 4, 2, 1 }, outputs);
+    }
+
     private static WwpuCpu AssembleAndRun(string fileName, CpuVariant variant = CpuVariant.Normal)
     {
         AssemblyResult res = Assembler.Assemble(ReadExample(fileName), variant);

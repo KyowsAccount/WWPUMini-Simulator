@@ -23,6 +23,7 @@ public partial class LampMatrixControl : Control
     {
         TextureFilter = TextureFilterEnum.Nearest;
         MouseFilter = MouseFilterEnum.Ignore;
+        ClipContents = true;
         RefreshMinimumSize();
     }
 

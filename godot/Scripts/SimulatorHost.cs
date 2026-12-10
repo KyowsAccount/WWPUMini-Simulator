@@ -42,6 +42,8 @@ public sealed class SimulatorHost
 
     public StepTrace? LastTrace { get; private set; }
 
+    public StepTrace? LastAluTrace { get; private set; }
+
     public CpuSnapshot? PreviousSnapshot { get; private set; }
 
     public string? CurrentFilePath { get; set; }
@@ -314,10 +316,11 @@ public sealed class SimulatorHost
     public static string FormatTraceChanges(StepTrace t)
     {
         List<string> changes = new List<string>();
-        if (t.RegisterWrite is { Index: var wIdx, Value: var wVal, Applied: var wApplied })
+        if (t.RegisterWrite is { Index: var wIdx, Value: var wVal, Applied: var wApplied, R0Latched: var r0Latched })
         {
+            string latchTag = r0Latched ? "+R0" : string.Empty;
             changes.Add(wApplied
-                ? $"R{wIdx}={wVal}(0x{wVal:X2})"
+                ? $"R{wIdx}{latchTag}={wVal}(0x{wVal:X2})"
                 : $"R{wIdx}<-{wVal}(ZeroReg)");
         }
 
@@ -425,6 +428,11 @@ public sealed class SimulatorHost
             _outHistory.Insert(0, new OutHistoryEntry(trace.Cycle, p.Port, p.Value, trace.PcBefore));
         }
 
+        if (trace.Alu is not null)
+        {
+            LastAluTrace = trace;
+        }
+
         if (trace.Gpu is not null)
         {
             DisplayChanged?.Invoke();
@@ -441,6 +449,7 @@ public sealed class SimulatorHost
     {
         PreviousSnapshot = null;
         LastTrace = null;
+        LastAluTrace = null;
         _traces.Clear();
         _outHistory.Clear();
         NetworkSwitch.Reset();

@@ -130,7 +130,8 @@ public partial class FullStateTab : VBoxContainer
         // Registradores R0..R7
         for (int r = 0; r < WwpuCpu.RegisterCount; r++)
         {
-            bool written = last?.RegisterWrite is { Index: var wi, Applied: true } && wi == r;
+            bool written = last?.RegisterWrite is { Index: var wi, Applied: true, R0Latched: var r0L }
+                && (wi == r || (r == 0 && r0L));
             bool read = false;
             if (last is not null)
             {

@@ -76,7 +76,11 @@ public partial class AssemblyEditorPanel : PanelContainer
             SyntaxHighlighter = new AssemblySyntaxHighlighter(),
             Text = DefaultSampleProgram
         };
-        _codeEdit.TextChanged += () => _statusLabel.Text = "Modificado (Ctrl+S / F5 para montar)";
+        _codeEdit.TextChanged += () =>
+        {
+            _statusLabel.Text = "Modificado (Ctrl+S / F5 para montar)";
+            _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        };
         _codeEdit.CaretChanged += () =>
         {
             if (!_suppressCaretSignal)

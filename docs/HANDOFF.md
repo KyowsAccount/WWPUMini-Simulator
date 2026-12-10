@@ -9,11 +9,11 @@
 
 ## Verificação mais recente
 - `dotnet build WwpuMiniSimulator.sln --nologo -v q`: **0 erros, 0 avisos**.
-- `dotnet test WwpuMiniSimulator.sln --no-build --nologo -v q`: **202/202** testes passando.
+- `dotnet test WwpuMiniSimulator.sln --no-build --nologo -v q`: **204/204** testes passando.
 
 ## Arquivos principais
 - `src/Wwpu.Core/`: núcleo determinístico sem Godot (`WwpuCpu`, `Isa`, `Alu`, `Assembler`, `Gpu4Bagp`, `VirtualNetworkSwitch`, etc.).
-- `tests/Wwpu.Tests/`: 202 testes xUnit cobrindo A7, B1–B10, assembler/hex, GPU, Network e exemplos.
+- `tests/Wwpu.Tests/`: 204 testes xUnit cobrindo A7, B1–B10, assembler/hex, GPU, Network, exemplos e Collatz.
 - `godot/`: `project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, `gpu_commands.json`, `textures/`, `export_presets.cfg.example`.
 - `docs/`: `AUDITORIA_FINAL.md`, `AUDITORIA_M2.md`, `SPEC.md`, `DECISOES.md`.
 

@@ -221,7 +221,14 @@ public partial class TraceBottomPanel : PanelContainer
             path += ".csv";
         }
 
-        File.WriteAllText(path, _host.ExportTracesCsv(), Encoding.UTF8);
-        AppendNote($"Trace exportado para {Path.GetFileName(path)} ({_host.Traces.Count} linhas).");
+        try
+        {
+            File.WriteAllText(path, _host.ExportTracesCsv(), Encoding.UTF8);
+            AppendNote($"Trace exportado para {Path.GetFileName(path)} ({_host.Traces.Count} linhas).");
+        }
+        catch (Exception ex)
+        {
+            AppendNote($"Erro ao exportar CSV: {ex.Message}");
+        }
     }
 }

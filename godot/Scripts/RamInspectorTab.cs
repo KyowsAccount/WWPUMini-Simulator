@@ -92,7 +92,7 @@ public partial class RamInspectorTab : VBoxContainer
             _rows[r] = item;
         }
 
-        _tree.ItemSelected += OnCellSelected;
+        _tree.CellSelected += OnCellSelected;
         _tree.ItemActivated += OnCellActivated;
         AddChild(_tree);
 

@@ -100,6 +100,18 @@ public partial class Main : Control
 
             if (_host.Cpu.Halted || _host.Cpu.IsCfgOn(CfgMode.Debug) || _host.Breakpoints.Contains(_host.Cpu.Pc))
             {
+                if (!_host.Cpu.Halted)
+                {
+                    if (_host.Cpu.IsCfgOn(CfgMode.Debug))
+                    {
+                        _traceBottomPanel.AppendNote("Pausado: modo CFG Debug ativado.");
+                    }
+                    else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
+                    {
+                        _traceBottomPanel.AppendNote($"Pausado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
+                    }
+                }
+
                 SetRunning(false);
                 RefreshAllViews(forceAllCenterTabs: true);
             }
@@ -127,21 +139,29 @@ public partial class Main : Control
         }
 
         bool editorFocused = IsTextInputFocused();
+        bool hasModifier = keyEvent.IsCommandOrControlPressed() || keyEvent.AltPressed;
 
-        // Teclado -> IN 2 opcional (WASD + T Y J K => bits 0..7) quando o editor não tem foco
-        if (_settings.KeyboardToIn2 && !editorFocused && !keyEvent.Echo)
+        // Teclado -> IN 2 opcional (WASD + T Y J K => bits 0..7) quando o editor não tem foco e sem Ctrl/Alt
+        if (_settings.KeyboardToIn2 && !keyEvent.Echo && TryMapGamepadKey(keyEvent.Keycode, out int bit))
         {
-            if (TryMapGamepadKey(keyEvent.Keycode, out int bit))
+            byte nextMask = _keyboardIn2Mask;
+            if (keyEvent.Pressed)
             {
-                byte nextMask = keyEvent.Pressed
-                    ? (byte)(_keyboardIn2Mask | (1 << bit))
-                    : (byte)(_keyboardIn2Mask & ~(1 << bit));
-
-                if (nextMask != _keyboardIn2Mask)
+                if (!editorFocused && !hasModifier)
                 {
-                    _keyboardIn2Mask = nextMask;
-                    _host.SetInputPort(2, _keyboardIn2Mask);
+                    nextMask = (byte)(_keyboardIn2Mask | (1 << bit));
                 }
+            }
+            else
+            {
+                // Sempre libera o bit ao soltar a tecla para evitar tecla presa se o foco mudou
+                nextMask = (byte)(_keyboardIn2Mask & ~(1 << bit));
+            }
+
+            if (nextMask != _keyboardIn2Mask)
+            {
+                _keyboardIn2Mask = nextMask;
+                _host.SetInputPort(2, _keyboardIn2Mask);
             }
         }
 
@@ -549,11 +569,22 @@ public partial class Main : Control
     private void OnRunUntilHltPressed()
     {
         SetRunning(false);
-        List<StepTrace> executed = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: false);
+        List<StepTrace> executed = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: true);
         _traceBottomPanel.AppendTraces(executed);
-        if (!_host.Cpu.Halted && executed.Count >= MaxCyclesUntilHalt)
+        if (!_host.Cpu.Halted)
         {
-            _traceBottomPanel.AppendNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
+            if (_host.Cpu.IsCfgOn(CfgMode.Debug))
+            {
+                _traceBottomPanel.AppendNote("Parado: modo CFG Debug ativado.");
+            }
+            else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
+            {
+                _traceBottomPanel.AppendNote($"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
+            }
+            else if (executed.Count >= MaxCyclesUntilHalt)
+            {
+                _traceBottomPanel.AppendNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
+            }
         }
 
         RefreshAllViews(forceAllCenterTabs: true);
@@ -562,6 +593,7 @@ public partial class Main : Control
     private void OnResetPressed()
     {
         SetRunning(false);
+        _keyboardIn2Mask = 0;
         _host.Reset();
         _traceBottomPanel.Rebuild();
     }
@@ -584,6 +616,7 @@ public partial class Main : Control
     private void OnAssembleAndLoadPressed()
     {
         SetRunning(false);
+        _keyboardIn2Mask = 0;
         _host.AssembleAndLoad(_editorPanel.Text);
         RefreshAllViews(forceAllCenterTabs: true);
     }
@@ -633,6 +666,7 @@ public partial class Main : Control
         }
 
         SetRunning(false);
+        _keyboardIn2Mask = 0;
         string content = File.ReadAllText(path, Encoding.UTF8);
         string ext = Path.GetExtension(path);
         if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
@@ -642,10 +676,10 @@ public partial class Main : Control
             {
                 _editorPanel.Text = disasm;
                 _traceBottomPanel.Rebuild();
+                UpdateFileStatusLabel(path);
             }
 
             _editorPanel.ShowHexLoadStatus(res);
-            UpdateFileStatusLabel(path);
             RefreshAllViews(forceAllCenterTabs: true);
             return;
         }
@@ -659,27 +693,34 @@ public partial class Main : Control
     private void OnSaveFileSelected(string path)
     {
         string ext = Path.GetExtension(path);
-        if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
+        try
         {
-            AssemblyResult res = _host.AssembleOnly(_editorPanel.Text);
-            if (!res.Success)
+            if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
             {
-                _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");
-                return;
-            }
+                AssemblyResult res = _host.AssembleOnly(_editorPanel.Text);
+                if (!res.Success)
+                {
+                    _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");
+                    return;
+                }
 
-            File.WriteAllText(path, HexLoader.Export(res.Words) + "\n", Encoding.UTF8);
+                File.WriteAllText(path, HexLoader.Export(res.Words) + "\n", Encoding.UTF8);
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(ext))
+                {
+                    path += ".asm";
+                }
+
+                File.WriteAllText(path, _editorPanel.Text, Encoding.UTF8);
+                _host.CurrentFilePath = path;
+                UpdateFileStatusLabel(path);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            if (string.IsNullOrEmpty(ext))
-            {
-                path += ".asm";
-            }
-
-            File.WriteAllText(path, _editorPanel.Text, Encoding.UTF8);
-            _host.CurrentFilePath = path;
-            UpdateFileStatusLabel(path);
+            _traceBottomPanel.AppendNote($"Erro ao salvar '{Path.GetFileName(path)}': {ex.Message}");
         }
     }
 

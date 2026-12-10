@@ -12,7 +12,7 @@ Simulador completo da CPU **WWPU Mini** (*Whiskworks Processing Unit*, 8 bits, a
 - `godot/`: projeto Godot 4.7 .NET (`project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, texturas 16×16 em `godot/textures/` e tabela editável `godot/gpu_commands.json`).
 - `examples/`: programas prontos em assembly WWPU Mini (contador, overflow/SafeMode, loop BRC, modos CFG, portas, GPU 4BAGP, Network indireto e switch virtual).
 - `scripts/`: gerador de texturas (`generate_lamp_textures.py`) e exportador desktop (`export_desktop.sh`).
-- `docs/`: especificação normativa ([SPEC.md](docs/SPEC.md)), hipóteses e decisões ([DECISOES.md](docs/DECISOES.md)), relatório técnico ([WWPU_Mini_Technical_Report.md](docs/WWPU_Mini_Technical_Report.md)), auditoria M2 ([AUDITORIA_M2.md](docs/AUDITORIA_M2.md)) e guia de agentes ([AGENTS.md](AGENTS.md)).
+- `docs/`: especificação normativa ([SPEC.md](docs/SPEC.md)), hipóteses e decisões ([DECISOES.md](docs/DECISOES.md)), relatório técnico ([WWPU_Mini_Technical_Report.md](docs/WWPU_Mini_Technical_Report.md)), auditorias ([AUDITORIA_M2.md](docs/AUDITORIA_M2.md), [AUDITORIA_FINAL.md](docs/AUDITORIA_FINAL.md)) e guia de agentes ([AGENTS.md](AGENTS.md)).
 
 ## Como Compilar, Testar e Rodar
 ```bash

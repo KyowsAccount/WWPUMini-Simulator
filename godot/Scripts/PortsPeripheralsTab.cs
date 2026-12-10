@@ -30,6 +30,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private CheckBox _switchLoopbackCheck = null!;
     private CheckBox _switchAutoEchoCheck = null!;
     private LineEdit _peerInjectInput = null!;
+    private Button _sendPeerButton = null!;
     private TextEdit _networkLogEdit = null!;
     private Label _networkStateLabel = null!;
 
@@ -241,8 +242,8 @@ public partial class PortsPeripheralsTab : ScrollContainer
         injectRow.AddThemeConstantOverride("separation", 6);
         injectRow.AddChild(new Label { Text = "Enviar Nó 1 → Nó 0:" });
         _peerInjectInput = new LineEdit { Text = "0x2A", CustomMinimumSize = new Vector2(72, 0) };
-        Button sendPeerBtn = new Button { Text = "Enviar pacote" };
-        sendPeerBtn.Pressed += () =>
+        _sendPeerButton = new Button { Text = "Enviar pacote" };
+        _sendPeerButton.Pressed += () =>
         {
             if (NumberFormatter.TryParseByte(_peerInjectInput.Text, out byte payload))
             {
@@ -252,7 +253,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
         Button clearNetBtn = new Button { Text = "Limpar log" };
         clearNetBtn.Pressed += () => _host.ClearNetworkLog();
         injectRow.AddChild(_peerInjectInput);
-        injectRow.AddChild(sendPeerBtn);
+        injectRow.AddChild(_sendPeerButton);
         injectRow.AddChild(clearNetBtn);
         body.AddChild(injectRow);
 
@@ -308,11 +309,18 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
         VirtualNetworkSwitch sw = _host.NetworkSwitch;
         _updatingUi = true;
-        _indirectModeOption.Selected = (int)_host.Cpu.Options.IndirectMode;
-        _switchEnabledCheck.ButtonPressed = sw.Enabled;
-        _switchLoopbackCheck.ButtonPressed = sw.LoopbackEnabled;
-        _switchAutoEchoCheck.ButtonPressed = sw.AutoEchoPeer;
-        _updatingUi = false;
+        try
+        {
+            _indirectModeOption.Selected = (int)_host.Cpu.Options.IndirectMode;
+            _switchEnabledCheck.ButtonPressed = sw.Enabled;
+            _switchLoopbackCheck.ButtonPressed = sw.LoopbackEnabled;
+            _switchAutoEchoCheck.ButtonPressed = sw.AutoEchoPeer;
+            _sendPeerButton.Disabled = !sw.Enabled;
+        }
+        finally
+        {
+            _updatingUi = false;
+        }
 
         byte out6 = snap.Outputs[6];
         byte masked = (byte)(out6 & 0x7F);

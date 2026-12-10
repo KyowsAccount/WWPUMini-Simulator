@@ -317,14 +317,15 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
         _flagsLockWarnLabel.Visible = CfgBits.IsOn(snap.Cfg, CfgMode.FlagsLock);
 
-        if (last?.Alu is AluTrace alu)
+        StepTrace? aluStep = _host.LastAluTrace;
+        if (aluStep?.Alu is AluTrace alu)
         {
-            string destText = last.RegisterWrite is { Index: var idx, Applied: var applied }
+            string destText = aluStep.RegisterWrite is { Index: var idx, Applied: var applied }
                 ? (applied ? $"R{idx}" : $"R{idx} (ignorado por ZeroReg)")
                 : "-";
             string satText = alu.Saturated ? " [SATURADO SafeMode]" : string.Empty;
             _aluDetailLabel.Text =
-                $"Última ALU ({alu.Operation}): A={NumberFormatter.FormatByte(alu.InputA, _base)}, " +
+                $"Última ALU (#{aluStep.Cycle} {alu.Operation}): A={NumberFormatter.FormatByte(alu.InputA, _base)}, " +
                 $"B={NumberFormatter.FormatByte(alu.InputB, _base)}, " +
                 $"q(9b)={NumberFormatter.FormatBinary9(alu.RawResult)}, " +
                 $"r={NumberFormatter.FormatByte(alu.ByteResult, _base)}, " +
@@ -359,7 +360,8 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             if (rd == r) roles += "[Rd]";
             _regRoleLabels[r].Text = roles;
 
-            bool isWritten = last?.RegisterWrite is { Index: var wi, Applied: var wa } && wi == r && wa;
+            bool isWritten = last?.RegisterWrite is { Index: var wi, Applied: var wa, R0Latched: var r0L }
+                && ((wi == r && wa) || (r == 0 && r0L));
             bool isWriteBlocked = last?.RegisterWrite is { Index: var wbi, Applied: false } && wbi == r;
             bool isRead = false;
             if (last is not null)

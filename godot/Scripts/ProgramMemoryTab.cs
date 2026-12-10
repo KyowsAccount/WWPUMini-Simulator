@@ -89,7 +89,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             _rows[addr] = item;
         }
 
-        _tree.ItemSelected += OnItemSelected;
+        _tree.ItemMouseSelected += OnItemMouseSelected;
         AddChild(_tree);
 
         Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor." };
@@ -179,8 +179,13 @@ public partial class ProgramMemoryTab : VBoxContainer
         }
 
         _linkedAddress = nextLinked;
+        if (!Visible)
+        {
+            return;
+        }
+
         RefreshView(_base);
-        if (nextLinked.HasValue && Visible)
+        if (nextLinked.HasValue)
         {
             _suppressSelectionSignal = true;
             try
@@ -194,21 +199,26 @@ public partial class ProgramMemoryTab : VBoxContainer
         }
     }
 
-    private void OnItemSelected()
+    private void OnItemMouseSelected(Vector2 mousePosition, long mouseButtonIndex)
     {
-        if (_suppressSelectionSignal)
+        if (_suppressSelectionSignal || mouseButtonIndex != (long)MouseButton.Left)
         {
             return;
         }
 
-        TreeItem? selected = _tree.GetSelected();
-        int col = _tree.GetSelectedColumn();
-        if (selected is null)
+        TreeItem? clicked = _tree.GetItemAtPosition(mousePosition) ?? _tree.GetSelected();
+        int col = _tree.GetColumnAtPosition(mousePosition);
+        if (col < 0)
+        {
+            col = _tree.GetSelectedColumn();
+        }
+
+        if (clicked is null)
         {
             return;
         }
 
-        int addr = FindAddress(selected);
+        int addr = FindAddress(clicked);
         if (addr < 0)
         {
             return;
