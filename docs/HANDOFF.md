@@ -1,27 +1,24 @@
-# HANDOFF — Projeto Concluído (M0 a M8 Finalizados)
+# HANDOFF — Ciclo de melhoria (dez/2026)
 
-## Estado final
-- **M0–M2R:** solução `.sln` (`net8.0`), documentação normativa (`SPEC.md`, `DECISOES.md`, `AGENTS.md`), núcleo puro `Wwpu.Core` (`Isa`, `Alu`, `CpuFlags`, `CfgMode`, `StepTrace`, `WwpuCpu`, `Assembler`, `Disassembler`, `HexLoader`) e auditoria M2R (D1–D4 e D5a corrigidos).
-- **M3–M5 (`godot/`, `scripts/`):** interface Godot 4.7.2 .NET PT-BR — grade de lâmpadas `_Draw()` (`1×1`/`2×2`, zoom `8..32`, `lamp_off.png`/`lamp_on.png`), inspetor completo (6 abas + base global + `Estado completo` + `Datapath` Figura 1), trace 1000 linhas + CSV e GPU 4BAGP (`gpu_commands.json`, `PND`, `DRW` Bresenham, `MBS`, `CSC`, `CSB`, `CEV`, `PXD` → `IN 1`, stubs).
-- **M6 (`VirtualNetworkSwitch.cs`):** switch virtual desacoplado fora de `WwpuCpu` (`OUT 1=TX`, `OUT 2=dest`, `IN 1=RX`, `IN 2=status`, preservando `OUT 6` para `STRX`/`LODX`), loopback, eco Nó 1 e painel Rede.
-- **M7 (`examples/`, `README.md`, `scripts/`):** 8 exemplos (`01_contador.asm`..`08_network_switch_loopback.asm`), `README.md` final, `godot/export_presets.cfg.example` e `scripts/export_desktop.sh`.
-- **M8 (`docs/AUDITORIA_FINAL.md`):** auditoria final **somente leitura** concluída — veredito **APROVADO — PRONTO PARA ENTREGA** (**0** críticas, **0** médias, **3** observações baixas `O1`–`O3`).
+## Ficha aprovada pelo ZeroFlagged (12/12/2026)
+- **Objetivo:** auditar contra a especificação do autor, corrigir fidelidade (teste vermelho antes), melhorar o uso, dar visual próprio (estilo BatPU-2) e separar melhor núcleo e UI. Tipo: programação + app desktop. Escrita humana: não.
+- **Agentes:** Sonnet 5.5 executa. `advisor` (Opus, só leitura) antes da troca de codificação / separação núcleo-UI e na auditoria final. `pesquisa` (Haiku) para buscas e resumo de testes.
+- **Skills:** `architect`; `tdd-bugfix` (+ `blast-radius` na troca da codificação, `systematic-debugging` no bug de tela); `ponytail`; `unslop` (+ `design:accessibility-review` no fim); `mattpocock-skills:code-review` por etapa; `superpowers:verification-before-completion`.
+- **Plugins autorizados:** Context7, Parallel, Firecrawl, Graphify (índice em `cda01c3`, 2 commits atrás).
+- **Pronto quando:** toda a especificação do autor tem teste passando; build 0 avisos e testes verdes; app sem corte em 1024×768, 1280×720, 1366×768 e 1920×1080; o que não dá para testar aqui listado com passo a passo.
 
-## Verificação mais recente
-- `dotnet build WwpuMiniSimulator.sln --nologo -v q`: **0 erros, 0 avisos**.
-- `dotnet test WwpuMiniSimulator.sln --no-build --nologo -v q`: **204/204** testes passando.
+## Decisões do autor (12/12/2026) — normativas; onde divergirem, SPEC.md está desatualizado
+1. Palavra de 16 bits (bit 0 = LSB): opcode [4:0]; A/porta/flag [7:5]; B [10:8]; escrita [13:11]; imediato, alvo do PC ou endereço da RAM [15:8].
+2. BRC: 1=PF, 2=NF, 3=ZF, 4=!ZF, 5=!OF, 6=OF (0 e 7 nunca desviam).
+3. NF = MSB AND NOT 9º bit.
+4. 9º bit sempre ligado em SUB, SUI, NAND, NOR e XNOR (no ADD/ADI continua o carry real).
+5. ZeroReg desligado: R0 captura todo resultado escrito no banco de registradores. Ligado: R0 bloqueado (não lê nem escreve).
+6. Assembly na ordem dos campos, de baixo para cima: `OUT io regB`, `BRC flag addr`, `JMP addr`.
+7. Rede: vale o documento oficial (saída 1 controle, 2 dado, 3 IP, 6 índice; entrada 1 usuário, 2 rede; 255 na saída 1 limpa entradas; mensagem até 16 bytes terminada em 250).
+8. RAM: 128 endereços = 7 bits.
 
-## Arquivos principais
-- `src/Wwpu.Core/`: núcleo determinístico sem Godot (`WwpuCpu`, `Isa`, `Alu`, `Assembler`, `Gpu4Bagp`, `VirtualNetworkSwitch`, etc.).
-- `tests/Wwpu.Tests/`: 204 testes xUnit cobrindo A7, B1–B10, assembler/hex, GPU, Network, exemplos e Collatz.
-- `godot/`: `project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, `gpu_commands.json`, `textures/`, `export_presets.cfg.example`.
-- `docs/`: `AUDITORIA_FINAL.md`, `AUDITORIA_M2.md`, `SPEC.md`, `DECISOES.md`.
-
-## Como abrir e exportar localmente
-1. Abra `godot/project.godot` no **Godot Engine 4.7.2 (.NET)** e pressione **F5** (consulte `README.md`).
-2. Para gerar binários desktop com templates instalados: `./scripts/export_desktop.sh Linux /caminho/para/godot`.
-
-## Sessão pós-M8: tela e acessibilidade (não verificada com build)
-- Janela não cabia no monitor (1440×900 fixo, sem stretch): agora `WindowFit` (Core) + stretch `canvas_items` 1280×720, mín. 960×600, barras com `HFlowContainer`.
-- Ctrl +/−/0 escala a UI; tema novo (grafite + âmbar, foco visível, contraste maior).
-- Pendente: rodar `dotnet test` e abrir no Godot (container sem .NET SDK).
+## Estado
+- **Verificado:** build 0 erros e 0 avisos; 209/209 testes; app abre em tela virtual e a janela continua cortada em 4 resoluções.
+- **Ambiente:** .NET 8 em `/root/.dotnet` e Godot 4.7.2 mono no scratchpad (fora do repositório). Rodar com `PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet`.
+- **Etapa 1 (Auditoria):** entregue em `docs/AUDITORIA_INICIAL.md`. Aguardando respostas P1–P9 e o ok do autor.
+- **Próximo:** etapa 2 (Fidelidade), começando pela tela que não cabe, em commit pequeno à parte.
