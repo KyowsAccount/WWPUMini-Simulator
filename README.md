@@ -26,8 +26,12 @@ dotnet test WwpuMiniSimulator.sln --nologo -v q
 dotnet build godot/Wwpu.Godot.csproj --nologo -v q
 godot --headless --path godot -s ../scripts/check_ui_min_size.gd
 
-# Teste de fumaça da interface: erro com coluna, breakpoint na margem, Ctrl+S, abrir/salvar, tela inteira, "Até HLT/BP"
+# Teste de fumaça da interface: erro com coluna, breakpoint (margem e F9), Ctrl+S, abrir/salvar, tela inteira,
+# "Até HLT/BP", janela F1 e nomes acessíveis dos controles
 godot --headless --path godot -s ../scripts/ui_smoke.gd
+
+# Contraste do tema: texto >= 4,5:1; bordas de controles, campos e trilho do slider >= 3:1
+godot --headless --path godot -s ../scripts/check_ui_contrast.gd
 ```
 
 Para abrir e executar o simulador visual:
@@ -36,7 +40,8 @@ Para abrir e executar o simulador visual:
 3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **F5** para montar e carregar (grava antes, se já houver arquivo). **Ctrl+S** salva (abre "Salvar" quando ainda não há arquivo) e monta. Erros aparecem na lista abaixo do editor com linha, coluna e, quando dá, "Quis dizer…?"; clicar num erro leva o cursor ao trecho. Clique na margem do editor para marcar um breakpoint (vale só em linhas com instrução e acompanha a aba Programa).
 
 ## Atalhos e Recursos da Interface
-- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
+- **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo) e a aba "Como escrever" (regras, flags, modos `CFG`, programa completo). `Esc` ou `F1` fecham.
+- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
 - **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, busca e edição por duplo clique), `Programa (PM)` (256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Rede (portas oficiais)), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
 - **Trace:** log circular de 1000 linhas recolhível embaixo com exportação em `.csv`.
@@ -44,7 +49,7 @@ Para abrir e executar o simulador visual:
 
 ## Sintaxe do Assembly (ordem dos campos da instrução)
 `ADD r1, r2, r3` (A, B, escrita) · `LDI r1, 127` · `STR r1, [5]` / `LOD r1, [5]` · `IN porta, rd` · `OUT porta, rb` · `JMP alvo` · `BRC flag, alvo` (flag `1..6` ou `PF`, `NF`, `ZF`, `NZF`, `NOF`, `OF`) · `CFG modo, estado`.
-Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem.
+Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem. Compilador de linguagem de alto nível → assembly: apenas o projeto, em [docs/COMPILADOR.md](docs/COMPILADOR.md).
 
 ## Programas de Exemplo (`examples/`)
 | Arquivo | Variante | O que demonstra |

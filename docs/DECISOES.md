@@ -65,6 +65,17 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 24. **Switch virtual da variante `Network` (`VirtualNetworkSwitch`):** implementado em `src/Wwpu.Core/VirtualNetworkSwitch.cs` **fora** de `WwpuCpu` (conforme Anexo A6 / `SPEC §1`), interagindo exclusivamente via `StepTrace` e `SetInput`. Como o relatório técnico (§9.2) declara que o protocolo de pacotes não foi definido no hardware, adota-se protocolo provisório e desacoplado: `OUT 2` = nó destino (`0..N-1` ou `0xFF` broadcast), `OUT 1` = transmite byte, `IN 1` = lê/consome cabeça da fila FIFO RX (até 16 bytes/nó), `IN 2` = status RX (`bit 0=pronto`, `bits 1..2=nó origem`, `bits 4..7=quantidade`). `OUT 6` permanece reservada ao endereço indireto de `STRX`/`LODX`. Na UI, o switch inicia desligado para não sobrescrever `IN 1`/`IN 2` até o usuário ativá-lo na aba `Portas & Perif.`.
 25. **Exportação desktop:** `export_presets.cfg` fica fora do controle de versão (`.gitignore`); o modelo `godot/export_presets.cfg.example` e o script `scripts/export_desktop.sh` documentam e automatizam a geração dos pacotes Linux/Windows com `textures/` e `gpu_commands.json` editáveis ao lado do executável.
 
+## Decisões de implementação do ciclo de melhorias (etapas 3 e 4, 12–13/12/2026)
+
+26. **Núcleo × interface (etapa 4a):** toda a lógica de sessão saiu de `godot/` para `Wwpu.Core` (`SimulatorHost`, `NumberFormatter`/`NumberBase`, `ClockScale`, `LampFit`, `GpuCommandTable.LoadFirstExisting`). A UI só desenha. `Main` virou classe parcial (`Main.cs`, `.Layout`, `.Run`, `.Files`) sem mudar comportamento. Motivo: poder testar tudo com xUnit e, no futuro, reaproveitar o núcleo na V1.
+27. **`RunBatch` e `StopReason`:** a execução em lote devolve o porquê de parar (`Halted` > `DebugMode` > `Breakpoint` > `CycleLimit`); um breakpoint no PC inicial não interrompe o lote (senão "Executar" não sairia do lugar).
+28. **Trace de 1000 linhas:** só as últimas 1000 linhas de um lote viram linhas de UI; "Até HLT/BP" num laço infinito volta em ~0,25 s em vez de ~2 s.
+29. **Diagnósticos com coluna e sugestão:** `AssemblyDiagnostic` ganhou `Column`; "Quis dizer 'X'?" usa distância de edição (limite 1 para ≤ 4 letras, senão 2). Clicar no erro leva o cursor ao trecho.
+30. **Identidade visual (etapa 4b):** paleta e variações de tema em `UiThemeFactory` (fundo carvão azulado; acento vermelho-redstone `#ff6b5e`; âmbar `#ffb938` só nas lâmpadas). Rótulos em sem-serifa, dados em monoespaçada. Registradores como linhas de 8 lâmpadas ficou **adiado** (aguarda aval).
+31. **Janela de referência (`F1`) e `InstructionCatalog`:** a documentação das instruções vive no núcleo (testada), não em texto solto na UI. As entradas `STRX`/`LODX` dizem "Variante Network (rede)".
+32. **Acessibilidade verificável:** `check_ui_contrast.gd` lê a paleta do próprio tema (tipo `Palette`) e falha abaixo de 4,5:1 (texto) ou 3:1 (bordas). A moldura decorativa da tela de lâmpadas (1,67:1) está fora do requisito: não é um controle.
+33. **Compilador:** só projeto (`docs/COMPILADOR.md`); nada implementado. Decisões que dependem do autor estão listadas lá.
+
 ## Decisões do autor (12/12/2026) — normativas
 
 | # | Decisão | Substitui |
