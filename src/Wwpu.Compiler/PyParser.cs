@@ -320,17 +320,27 @@ internal sealed class PyParser : ParserBase
         }
 
         ForStmt loop = new ForStmt().At<ForStmt>(t.Line, t.Col);
-        loop.Init.Add(new AssignStmt { Target = new NameRef(var.Text).At<NameRef>(var.Line, var.Col), Value = start }.At<AssignStmt>(t.Line, t.Col));
         Expr stopRef;
         if (stop is IntLit)
         {
             stopRef = stop;
+            loop.Init.Add(AssignTo(var.Text, start, var, t));
         }
         else
         {
+            // Python avalia início e fim antes de dar o primeiro valor à variável (range(i) com i = 3 roda 0, 1, 2)
+            Expr startValue = start;
+            if (start is not IntLit)
+            {
+                string hiddenStart = $"$start{_hidden++}";
+                loop.Init.Add(AssignTo(hiddenStart, start, var, t));
+                startValue = new NameRef(hiddenStart).At<NameRef>(fn.Line, fn.Col);
+            }
+
             string hidden = $"$stop{_hidden++}";
-            loop.Init.Add(new AssignStmt { Target = new NameRef(hidden).At<NameRef>(fn.Line, fn.Col), Value = stop }.At<AssignStmt>(t.Line, t.Col));
+            loop.Init.Add(AssignTo(hidden, stop, var, t));
             stopRef = new NameRef(hidden).At<NameRef>(fn.Line, fn.Col);
+            loop.Init.Add(AssignTo(var.Text, startValue, var, t));
         }
 
         Expr counter = new NameRef(var.Text).At<NameRef>(var.Line, var.Col);
@@ -364,6 +374,9 @@ internal sealed class PyParser : ParserBase
         loop.Body = ParseSuite();
         return loop;
     }
+
+    private static AssignStmt AssignTo(string name, Expr value, Token at, Token stmt) =>
+        new AssignStmt { Target = new NameRef(name).At<NameRef>(at.Line, at.Col), Value = value }.At<AssignStmt>(stmt.Line, stmt.Col);
 
     private static Expr CloneStop(Expr stop) => stop switch
     {

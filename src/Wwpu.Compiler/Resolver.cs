@@ -288,6 +288,23 @@ internal sealed class Resolver
         {
             _globals.Names[name] = NewVar(name, null, line, isArray);
         }
+
+        // "global x" em qualquer função cria x mesmo que o módulo nunca o atribua (e vale para funções definidas antes)
+        foreach (FuncDecl f in _program.Funcs)
+        {
+            HashSet<string> declared = new();
+            CollectGlobalDecls(f.Body, declared);
+            Dictionary<string, (bool Array, int Line)> inFunction = new();
+            CollectAssigned(f.Body, inFunction);
+            foreach (string name in declared)
+            {
+                if (!_globals.Names.ContainsKey(name))
+                {
+                    bool isArray = inFunction.TryGetValue(name, out (bool Array, int Line) info) && info.Array;
+                    _globals.Names[name] = NewVar(name, null, f.Line, isArray);
+                }
+            }
+        }
     }
 
     // ---------------- ligação de nomes ----------------
@@ -672,6 +689,14 @@ internal sealed class Resolver
             _program.UsesSafeMode = true;
         }
 
+        if (call.Name == "cfg" && call.Args.Count == 2 && call.Args[0] is IntLit { Value: 1 or 3 or 4 or 5 } cfgMode
+            && call.Args[1] is not IntLit { Value: 0 })
+        {
+            string[] names = { "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode" };
+            _diag.Warning(call.Line, call.Col,
+                $"O modo {cfgMode.Value} ({names[cfgMode.Value]}) quebra o que o compilador assume (flags, RAM ou desvios): o programa gerado pode não funcionar.");
+        }
+
         if (Builtins.Contains(call.Name))
         {
             return call;
@@ -866,9 +891,9 @@ internal sealed class Resolver
                     return null;
                 }
 
-                if (b.Op == "+" && _program.UsesSafeMode)
+                if (b.Op is "+" or "*" or "<<" && _program.UsesSafeMode)
                 {
-                    return null; // com SafeMode a soma satura em 255: só a máquina sabe o resultado
+                    return null; // com SafeMode ADD satura em 255 (e *, << usam ADD): só a máquina sabe o resultado
                 }
 
                 int? folded = ConstMath.Apply(b.Op, l.Value, r.Value);

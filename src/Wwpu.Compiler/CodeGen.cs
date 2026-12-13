@@ -376,6 +376,12 @@ internal sealed class CodeGen
             value = new BinaryExpr(a.Op, current, a.Value).At<BinaryExpr>(a.Line, a.Col);
         }
 
+        if (a.Op is not null && a.Target is IndexRef { Var: { } cv, Index: not IntLit } cix && HasCall(cix.Index))
+        {
+            GenCompoundOnce(a, cix, cv);
+            return;
+        }
+
         switch (a.Target)
         {
             case NameRef { Var: { } v } target:
@@ -396,6 +402,29 @@ internal sealed class CodeGen
                 GenIndexWrite(ix, av, value, a);
                 break;
         }
+    }
+
+    /// <summary>Valor já calculado (um registrador que não pode ser consumido), usado para não repetir uma expressão com chamada.</summary>
+    private sealed class PreEvaluated : Expr
+    {
+        public PreEvaluated(int register) { Register = register; }
+
+        public int Register { get; }
+    }
+
+    /// <summary><c>v[f()] op= x</c>: o índice (que chama função ou lê porta) é calculado uma vez só.</summary>
+    private void GenCompoundOnce(AssignStmt a, IndexRef ix, Var v)
+    {
+        int mark = _top;
+        Op idx = GenReg(ix.Index);
+        Op shared = Op.R(idx.Reg, false); // quem usar o índice copia antes de mexer
+        int current = AllocTemp(ix);
+        ReadElement(ix, v, current, shared);
+        PreEvaluated old = new PreEvaluated(current);
+        BinaryExpr combined = new BinaryExpr(a.Op!, old, a.Value).At<BinaryExpr>(a.Line, a.Col);
+        Op val = GenReg(combined);
+        WriteElement(ix, v, val, shared);
+        _top = mark;
     }
 
     private static IndexRef CloneIndex(IndexRef ix) =>
@@ -837,6 +866,8 @@ internal sealed class CodeGen
                 return GenName(n, dest);
             case IndexRef ix:
                 return GenIndexRead(ix, dest);
+            case PreEvaluated pre:
+                return Op.R(pre.Register, false);
             case UnaryExpr u:
                 return GenUnary(u, dest);
             case BinaryExpr b:
@@ -1024,7 +1055,12 @@ internal sealed class CodeGen
         (Op a, Op c) = GenOperands(b.Left, b.Right);
         if (a.IsImm && c.IsImm)
         {
-            return Op.Imm(ConstMath.Apply("*", a.Value, c.Value) ?? 0);
+            if (!_program.UsesSafeMode)
+            {
+                return Op.Imm(ConstMath.Apply("*", a.Value, c.Value) ?? 0);
+            }
+
+            a = Op.R(CopyToTemp(a, b), true); // com SafeMode quem soma satura é a máquina
         }
 
         if (a.IsImm)
@@ -1272,6 +1308,13 @@ internal sealed class CodeGen
 
         int result = AllocTemp(ix);
         Op idx = GenReg(ix.Index);
+        ReadElement(ix, v, result, idx);
+        return Op.R(result, true);
+    }
+
+    /// <summary>Lê v[idx] (índice variável, já em registrador) para o registrador <paramref name="result"/>.</summary>
+    private void ReadElement(IndexRef ix, Var v, int result, Op idx)
+    {
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
@@ -1282,7 +1325,7 @@ internal sealed class CodeGen
 
             Emit($"OUT 6, {R(addr)}");
             Emit($"LODX {R(result)}, [R0]");
-            return Op.R(result, true);
+            return;
         }
 
         // sem endereçamento indireto: sequência de comparações; o último elemento não precisa de teste
@@ -1315,7 +1358,6 @@ internal sealed class CodeGen
         }
 
         Label(end);
-        return Op.R(result, true);
     }
 
     private void GenIndexWrite(IndexRef ix, Var v, Expr value, Node at)
@@ -1330,7 +1372,19 @@ internal sealed class CodeGen
         }
 
         Op val = GenReg(value);
+        if (!val.IsTemp && HasCall(ix.Index))
+        {
+            val = Op.R(CopyToTemp(val, ix), true); // a chamada do índice pode mudar a variável; vale o valor lido antes
+        }
+
         Op idx = GenReg(ix.Index);
+        WriteElement(ix, v, val, idx);
+        _top = mark;
+    }
+
+    /// <summary>Grava o registrador <paramref name="val"/> em v[idx] (índice variável, já em registrador).</summary>
+    private void WriteElement(IndexRef ix, Var v, Op val, Op idx)
+    {
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
@@ -1341,7 +1395,6 @@ internal sealed class CodeGen
 
             Emit($"OUT 6, {R(addr)}");
             Emit($"STRX {R(val.Reg)}, [R0]");
-            _top = mark;
             return;
         }
 
@@ -1373,7 +1426,6 @@ internal sealed class CodeGen
         }
 
         Label(end);
-        _top = mark;
     }
 
     // ---------------- chamadas ----------------
@@ -1502,6 +1554,7 @@ internal sealed class CodeGen
         }
 
         int mark = _top;
+        int callerLine = _curLine;
         List<Op> values = new();
         for (int i = 0; i < args.Count; i++)
         {
@@ -1569,6 +1622,7 @@ internal sealed class CodeGen
         _loops.Pop();
         _inlining.Pop();
         _returns.Pop();
+        _curLine = callerLine; // o resto do comando que chamou continua sendo da linha de quem chamou
 
         // um "return" no fim do corpo não precisa pular para a linha seguinte
         if (target.Uses > 0 && _lines.Count > labelBefore && _lines[^1].Text == $"    JMP {target.Label}")
