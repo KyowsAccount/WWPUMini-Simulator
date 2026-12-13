@@ -144,15 +144,10 @@ public sealed class CompilerDifferentialTests
         new[] { 0, 0, 0 }, new[] { 255, 255, 255 }, new[] { 200, 100, 7 }, new[] { 127, 128, 129 }, new[] { 1, 2, 3 }, new[] { 13, 0, 250 }
     };
 
+    public static IEnumerable<object[]> Seeds() => Enumerable.Range(1, 30).Select(seed => new object[] { seed });
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    [InlineData(7)]
-    [InlineData(8)]
+    [MemberData(nameof(Seeds))]
     public void RandomExpressions_MatchTheReference_InCAndPython(int seed)
     {
         Random rng = new(seed);
