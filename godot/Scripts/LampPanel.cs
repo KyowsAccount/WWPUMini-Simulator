@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
 
@@ -19,6 +20,7 @@ public partial class LampPanel : PanelContainer
     private CheckBox _bloomCheck = null!;
     private CheckBox _bufferCheck = null!;
     private Label _textureSourceLabel = null!;
+    private ScrollContainer _screenScroll = null!;
     private Label _charDisplayStubLabel = null!;
     private Label _numberDisplayStubLabel = null!;
 
@@ -125,6 +127,8 @@ public partial class LampPanel : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
+        _screenScroll = screenScroll;
+        _screenScroll.Resized += () => ApplyDisplaySettings(emitSignal: false);
         CenterContainer screenCenter = new CenterContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -207,10 +211,17 @@ public partial class LampPanel : PanelContainer
         return box;
     }
 
+    /// <summary>O tamanho escolhido vale como máximo: a tela 16×16 inteira tem que caber no espaço disponível.</summary>
+    private int FitLampSize(int chosen) => LampFit.Size(
+        Math.Min(_screenScroll.Size.X, _screenScroll.Size.Y) - 4f,
+        LampMatrixControl.LogicalSide * SelectedPixelScale,
+        chosen);
+
     private void ApplyDisplaySettings(bool emitSignal = true)
     {
-        int lampSize = Math.Clamp((int)_zoomSlider.Value, 8, 32);
-        _zoomValueLabel.Text = $"{lampSize} px";
+        int chosen = Math.Clamp((int)_zoomSlider.Value, 8, 32);
+        int lampSize = FitLampSize(chosen);
+        _zoomValueLabel.Text = lampSize == chosen ? $"{chosen} px" : $"{chosen} px (ajustado: {lampSize})";
         _screenMatrix.Configure(SelectedPixelScale, lampSize, ShowGridLines, BloomEnabled);
         _bufferMatrix.Configure(1, 8, ShowGridLines, BloomEnabled);
         _bufferSection.Visible = ShowVideoBuffer;
