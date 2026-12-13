@@ -24,6 +24,8 @@ internal static class SourceHighlighters
 
     private static readonly string[] Builtins = { "inp", "out", "halt", "cfg", "len", "ord" };
 
+    private static readonly string[] CfgModes = { "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode", "Bit7" };
+
     public static SyntaxHighlighter Create(SourceLanguage language)
     {
         if (language == SourceLanguage.Assembly)
@@ -56,6 +58,11 @@ internal static class SourceHighlighters
         foreach (string name in Builtins)
         {
             highlighter.AddKeywordColor(name, AssemblySyntaxHighlighter.MnemonicColor);
+        }
+
+        foreach (string mode in CfgModes)
+        {
+            highlighter.AddKeywordColor(mode, AssemblySyntaxHighlighter.RegisterColor);
         }
 
         if (python)

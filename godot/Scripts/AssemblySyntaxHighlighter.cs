@@ -27,7 +27,7 @@ public partial class AssemblySyntaxHighlighter : SyntaxHighlighter
     private static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "OF", "NOF", "!OF", "ZF", "NZF", "!ZF", "PF", "NF",
-        "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode"
+        "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode", "Bit7"
     };
 
     public override Godot.Collections.Dictionary _GetLineSyntaxHighlighting(int line)

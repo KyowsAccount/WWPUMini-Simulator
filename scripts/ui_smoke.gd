@@ -240,14 +240,14 @@ func _init() -> void:
 		_check(_label_with(scene, "erro(s) na compilação"), "o status fala em compilação, não em montagem")
 
 		# modos do CFG que o compilador não suporta ligados: erro com o nome do modo e o caminho para o assembly
-		code.text = "void main() {\n    cfg(3, 1);\n}\n"
+		code.text = "void main() {\n    cfg(RomMode);\n}\n"
 		await _key(KEY_F5)
 		var cfg_diag: ItemList = null
 		for l in _all(scene, "ItemList", []):
 			if (l as ItemList).item_count > 0 and (l as ItemList).get_item_text(0).begins_with("[Erro"):
 				cfg_diag = l
 		_check(cfg_diag != null and cfg_diag.get_item_text(0).contains("RomMode") and cfg_diag.get_item_text(0).contains("assembly"),
-			"cfg(3, 1) em C é erro e diz que o modo só vale em assembly")
+			"cfg(RomMode) em C é erro e diz que o modo só vale em assembly")
 
 		# Python
 		lang_option.select(2)
@@ -274,6 +274,21 @@ func _init() -> void:
 		lang_option.item_selected.emit(0)
 		await create_timer(0.2).timeout
 		_check(_button(scene, "Montar + Carregar") != null, "voltar para Assembly restaura o botão Montar + Carregar")
+
+	# 6c) CFG no modo bancada: os 8 bits (o bit 7 inclusive) podem ser ligados à mão com a CPU pausada
+	var bench: CheckBox = null
+	var bit7: CheckBox = null
+	for cb in _all(scene, "CheckBox", []):
+		if (cb as CheckBox).text.begins_with("Modo bancada"):
+			bench = cb
+		if (cb as CheckBox).text.begins_with("7: Bit7"):
+			bit7 = cb
+	_check(bench != null and bit7 != null, "o painel do CFG mostra o modo bancada e o bit 7")
+	if bench != null and bit7 != null:
+		bench.button_pressed = true
+		await create_timer(0.2).timeout
+		_check(not bit7.disabled, "no modo bancada o bit 7 do CFG também pode ser ligado")
+		bench.button_pressed = false
 
 	# 7) controles sem rótulo próprio têm nome acessível e dica (leitor de tela, mouse parado)
 	for pair in [["SpinBox", "Executar N"], ["HSlider", "Clock"], ["OptionButton", "Variante"]]:

@@ -212,7 +212,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             "4: IgnoreJMPs",
             "5: RCWCRAM",
             "6: SafeMode",
-            "7: Reserved"
+            "7: Bit7 (sem função)"
         };
 
         for (int bit = 0; bit < 8; bit++)
@@ -223,18 +223,15 @@ public partial class CpuRegsInspectorTab : ScrollContainer
                 Text = labels[bit],
                 Disabled = true
             };
-            if (capturedBit < 7)
+            cb.Toggled += pressed =>
             {
-                cb.Toggled += pressed =>
+                if (_updatingCfgUi)
                 {
-                    if (_updatingCfgUi)
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    _host.SetBenchCfg((CfgMode)capturedBit, pressed);
-                };
-            }
+                _host.SetBenchCfg((CfgMode)capturedBit, pressed);
+            };
 
             grid.AddChild(cb);
             _cfgChecks[bit] = cb;
@@ -380,12 +377,10 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     private void RefreshCfgEditability()
     {
         bool editable = _benchModeCheck.ButtonPressed && !_isRunning;
-        for (int bit = 0; bit < 7; bit++)
+        for (int bit = 0; bit < 8; bit++)
         {
             _cfgChecks[bit].Disabled = !editable;
         }
-
-        _cfgChecks[7].Disabled = true; // bit 7 sempre reservado
     }
 
     private static (int? Ra, int? Rb, int? Rd) GetInstructionRoles(StepTrace? last)

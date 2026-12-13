@@ -249,11 +249,11 @@ public partial class ReferenceWindow : Window
         }
 
         sb.Append("[/table]\n\n");
-        sb.Append("[b]Modos do CFG[/b]  [color=").Append(muted).Append("]CFG modo, 1 liga e CFG modo, 0 desliga[/color]\n\n");
+        sb.Append("[b]Modos do CFG[/b]  [color=").Append(muted).Append("]o CFG é um imediato de 8 bits: cada bit liga um modo e o valor substitui todos de uma vez (CFG ZeroReg|SafeMode = 0x41; CFG 0 desliga todos)[/color]\n\n");
         sb.Append("[table=3]");
         foreach (ModeInfo mode in InstructionCatalog.Modes)
         {
-            sb.Append("[cell][code]").Append(mode.Bit).Append("[/code]    [/cell]");
+            sb.Append("[cell][code]bit ").Append(mode.Bit).Append(" = 0x").Append((1 << mode.Bit).ToString("X2")).Append("[/code]    [/cell]");
             sb.Append("[cell][code]").Append(mode.Name).Append("[/code]    [/cell]");
             sb.Append("[cell]").Append(mode.Effect).Append("[/cell]");
         }
