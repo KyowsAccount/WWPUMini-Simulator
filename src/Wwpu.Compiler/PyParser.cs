@@ -6,7 +6,6 @@ namespace Wwpu.Compiler;
 internal sealed class PyParser : ParserBase
 {
     private int _hidden;
-    private bool _inFunction;
 
     private PyParser(List<Token> tokens, DiagnosticBag diag) : base(tokens, diag, python: true)
     {
@@ -78,10 +77,7 @@ internal sealed class PyParser : ParserBase
         }
 
         ExpectOp(":", "depois do cabeçalho da função");
-        bool previous = _inFunction;
-        _inFunction = true;
         func.Body = ParseSuite();
-        _inFunction = previous;
         func.ReturnsValue = ReturnsValue(func.Body);
         return func;
     }

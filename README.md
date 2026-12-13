@@ -34,13 +34,19 @@ godot --headless --path godot -s ../scripts/ui_smoke.gd
 godot --headless --path godot -s ../scripts/check_ui_contrast.gd
 ```
 
+Para conferir a interface em várias resoluções e escalas (precisa de Xvfb e do Godot; ver `docs/HANDOFF.md`):
+```bash
+GODOT=/caminho/do/godot bash scripts/check_ui_resolutions.sh   # 13 resoluções × 4 escalas; falha se algo ficar cortado ou inalcançável
+```
+
 Para abrir e executar o simulador visual:
 1. Abra o **Godot 4.7.2 (.NET)** e importe `godot/project.godot`.
 2. Pressione **F5** no Godot para iniciar a janela principal.
 3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **F5** para montar e carregar (grava antes, se já houver arquivo). **Ctrl+S** salva (abre "Salvar" quando ainda não há arquivo) e monta. Erros aparecem na lista abaixo do editor com linha, coluna e, quando dá, "Quis dizer…?"; clicar num erro leva o cursor ao trecho. Clique na margem do editor para marcar um breakpoint (vale só em linhas com instrução e acompanha a aba Programa).
 
 ## Atalhos e Recursos da Interface
-- **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo) e a aba "Como escrever" (regras, flags, modos `CFG`, programa completo). `Esc` ou `F1` fecham.
+- **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo), a aba "Como escrever" (regras, flags, modos `CFG`, programa completo) e a aba "C e Python" (o que o compilador aceita). `Esc` ou `F1` fecham.
+- **C e Python:** em "Linguagem", no editor, escolha C ou Python (ou abra um `.c` / `.py`) e aperte `F5`: o compilador gera o assembly, monta e carrega. "Ver assembly gerado" mostra o resultado (dá para copiar ou editar como assembly). Erros, linha do PC e breakpoints são os do seu código. Veja `docs/COMPILADOR.md` e `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`.
 - **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
 - **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, busca e edição por duplo clique), `Programa (PM)` (256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Rede (portas oficiais)), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
@@ -49,7 +55,7 @@ Para abrir e executar o simulador visual:
 
 ## Sintaxe do Assembly (ordem dos campos da instrução)
 `ADD r1, r2, r3` (A, B, escrita) · `LDI r1, 127` · `STR r1, [5]` / `LOD r1, [5]` · `IN porta, rd` · `OUT porta, rb` · `JMP alvo` · `BRC flag, alvo` (flag `1..6` ou `PF`, `NF`, `ZF`, `NZF`, `NOF`, `OF`) · `CFG modo, estado`.
-Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem. Compilador de linguagem de alto nível → assembly: apenas o projeto, em [docs/COMPILADOR.md](docs/COMPILADOR.md).
+Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem. Compilador de C e Python → assembly: [docs/COMPILADOR.md](docs/COMPILADOR.md).
 
 ## Programas de Exemplo (`examples/`)
 | Arquivo | Variante | O que demonstra |
@@ -62,6 +68,9 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 | `06_gpu_4bagp_demo.asm` | GPU | Linha Bresenham (`DRW`), ponto (`PND`), `MBS` e consulta (`PXD` → `IN 1`) |
 | `07_network_indireto.asm` | Network | Acesso indireto à RAM com `OUT 6`, `STRX` e `LODX` |
 | `08_busca_binaria.asm` | Network | Busca binária numa tabela ordenada de 16 bytes (`IN 1` = valor, `OUT 1` = índice ou 255); compara com `SUB` + `PF`/`ZF` |
+| `09_fibonacci.c` | Normal | Fibonacci em C (selecione a linguagem C) |
+| `10_primos.py` | Normal | Primos menores que 50 em Python, com função e laço `while` |
+| `11_ordenacao.c` | Normal / Network | Ordenação por bolhas em C com índice de vetor variável |
 
 ## Customização (Texturas e Comandos GPU)
 - **Texturas das lâmpadas:** gere novamente os padrões com `python3 scripts/generate_lamp_textures.py` ou substitua `lamp_off.png` e `lamp_on.png` em `godot/textures/` (ou em `textures/` ao lado do executável exportado).

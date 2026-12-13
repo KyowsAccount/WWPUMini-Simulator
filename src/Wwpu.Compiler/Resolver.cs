@@ -464,7 +464,7 @@ internal sealed class Resolver
         {
             case NameRef n:
             {
-                Var? v = LookupVar(n.Name, n.Line, n.Col, write: true);
+                Var? v = LookupVar(n.Name, n.Line, n.Col);
                 n.Var = v;
                 if (v is not null)
                 {
@@ -492,7 +492,7 @@ internal sealed class Resolver
             case IndexRef ix:
             {
                 ix.Index = BindExpr(ix.Index);
-                Var? v = LookupVar(ix.Name, ix.Line, ix.Col, write: true);
+                Var? v = LookupVar(ix.Name, ix.Line, ix.Col);
                 ix.Var = v;
                 if (v is not null)
                 {
@@ -518,7 +518,7 @@ internal sealed class Resolver
     private bool IsDirectChild(AssignStmt a) =>
         (_current is null ? _program.Entry : _current.Body).Contains(a);
 
-    private Var? LookupVar(string name, int line, int col, bool write)
+    private Var? LookupVar(string name, int line, int col)
     {
         Var? v;
         if (_python && _current is not null && _globalDecls.Contains(name))
@@ -596,7 +596,7 @@ internal sealed class Resolver
                 return lit;
             case NameRef n:
             {
-                Var? v = LookupVar(n.Name, n.Line, n.Col, write: false);
+                Var? v = LookupVar(n.Name, n.Line, n.Col);
                 n.Var = v;
                 if (v is not null)
                 {
@@ -609,7 +609,7 @@ internal sealed class Resolver
             case IndexRef ix:
             {
                 ix.Index = BindExpr(ix.Index);
-                ix.Var = LookupVar(ix.Name, ix.Line, ix.Col, write: false);
+                ix.Var = LookupVar(ix.Name, ix.Line, ix.Col);
                 if (ix.Var is not null)
                 {
                     if (!ix.Var.IsArray)
@@ -652,7 +652,7 @@ internal sealed class Resolver
                 return call;
             }
 
-            Var? v = LookupVar(arr.Name, arr.Line, arr.Col, write: false);
+            Var? v = LookupVar(arr.Name, arr.Line, arr.Col);
             arr.Var = v;
             if (v is not null && !v.IsArray)
             {

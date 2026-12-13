@@ -76,6 +76,15 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 32. **Acessibilidade verificável:** `check_ui_contrast.gd` lê a paleta do próprio tema (tipo `Palette`) e falha abaixo de 4,5:1 (texto) ou 3:1 (bordas). A moldura decorativa da tela de lâmpadas (1,67:1) está fora do requisito: não é um controle.
 33. **Compilador:** só projeto (`docs/COMPILADOR.md`); nada implementado. Decisões que dependem do autor estão listadas lá.
 
+## Decisões do compilador de C e Python (13/12/2026)
+
+34. **Linguagens e tipo:** C e Python para a mesma AST; só `u8` (0..255), aritmética sempre de 8 bits (constantes dobradas com a mesma regra). `int` vira `u8` com aviso.
+35. **Comparações por carry:** `a > b` é o carry (`OF`) de `a + ~b` (`NAND; ADD; BRC OF`); igualdade por `SUB` + `ZF`. A técnica antiga do `docs/COMPILADOR.md` (XOR + SUB + PF) foi trocada: o carry do `ADD` é real (A4).
+36. **Registradores:** R0 nunca é usado e nenhum modo do `CFG` é ligado sem `cfg(modo, estado)` explícito. Variáveis mais usadas ficam em R7..; o resto na RAM. Com `cfg` do modo 6 (SafeMode) somas constantes não são dobradas.
+37. **Funções expandidas no lugar** (sem pilha, sem recursão); divisão por zero em tempo de execução dá `/` = 255 e `%` = dividendo (a máquina não tem trap); divisor constante zero é erro.
+38. **Vetor com índice variável:** cadeia de comparações (4 instruções/elemento) em Normal/GPU; `OUT 6` + `STRX`/`LODX` na Network. Índice fora do vetor é indefinido (cai no último elemento).
+39. **Interface:** o `AssemblyResult` que a interface vê tem `AddressToLine`/`LineToAddress` em linhas do código-fonte (`ProgramBuilder`); o assembly gerado fica em `SimulatorHost.GeneratedAssembly`.
+
 ## Decisões do autor (12/12/2026) — normativas
 
 | # | Decisão | Substitui |

@@ -9,6 +9,7 @@
 - `src/Wwpu.Core/`: biblioteca C# pura (`net8.0`, `Nullable=enable`, tipos explícitos, determinística, **ZERO** referência ao Godot).
 - Toda a lógica vive em `Wwpu.Core`: a CPU (`Step()` devolve `StepTrace`, registro imutável), o montador e a **sessão** (`SimulatorHost`: programa montado, traces, histórico de OUT, breakpoints, `RunBatch` com `StopReason`), formatação numérica (`NumberFormatter`), escala do clock (`ClockScale`), ajuste da tela (`LampFit`) e a referência das instruções da janela F1 (`InstructionCatalog`). A UI só desenha e liga eventos; não decide regra nenhuma.
 - Na UI, `Main` é uma classe parcial dividida por responsabilidade: `Main.cs` (ciclo de vida, laço por quadro, atalhos), `Main.Layout.cs`, `Main.Run.cs`, `Main.Files.cs`.
+- `src/Wwpu.Compiler/`: compilador de C e Python para assembly (`net8.0`, só depende de `Wwpu.Core`). `ProgramBuilder` entrega o programa montado com linhas do código-fonte; `docs/COMPILADOR.md` descreve decisões e limites.
 - `tests/Wwpu.Tests/`: testes automatizados em xUnit (`net8.0`).
 - `godot/`: projeto Godot 4.7.2 .NET (`Wwpu.Godot.csproj`), sem addons externos, consumindo `Wwpu.Core`.
 - Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.

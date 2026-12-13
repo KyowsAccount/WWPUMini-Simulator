@@ -1125,7 +1125,7 @@ internal sealed class CodeGen
         {
             if (n == 0)
             {
-                return GenExprInnerOperand(b.Left);
+                return GenExpr(b.Left);
             }
 
             BinaryExpr div = new BinaryExpr("/", b.Left, new IntLit(1 << n).At<IntLit>(b.Line, b.Col)).At<BinaryExpr>(b.Line, b.Col);
@@ -1151,8 +1151,6 @@ internal sealed class CodeGen
 
         return Op.R(acc, true);
     }
-
-    private Op GenExprInnerOperand(Expr e) => GenExpr(e);
 
     private Op GenDivMod(BinaryExpr b, int dest)
     {
