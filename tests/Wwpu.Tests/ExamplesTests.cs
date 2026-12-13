@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Wwpu.Core;
 using Xunit;
 
@@ -95,6 +96,29 @@ public sealed class ExamplesTests
         Assert.Equal(21, cpu.ReadRam(10));
         Assert.Equal(34, cpu.ReadRam(11));
         Assert.Equal(55, cpu.GetRegister(5));
+    }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(31, 5)]
+    [InlineData(58, 9)]
+    [InlineData(100, 15)]
+    [InlineData(0, 255)]     // menor que todos
+    [InlineData(4, 255)]     // entre dois valores
+    [InlineData(101, 255)]   // maior que todos
+    [InlineData(127, 255)]
+    public void Example08_BinarySearch_FindsIndexOrReports255(int target, int expectedOutput)
+    {
+        AssemblyResult res = Assembler.Assemble(ReadExample("08_busca_binaria.asm"), CpuVariant.Network);
+        Assert.True(res.Success, string.Join("; ", res.Errors.Select(e => $"L{e.Line}: {e.Message}")));
+
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = CpuVariant.Network });
+        cpu.LoadProgram(res.Words);
+        cpu.SetInput(1, (byte)target);
+        T.RunToHalt(cpu, maxSteps: 2000);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(expectedOutput, cpu.GetOutput(1));
     }
 
     [Fact]
