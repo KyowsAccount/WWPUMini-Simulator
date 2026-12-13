@@ -131,7 +131,9 @@ public partial class Main
             MinValue = 1,
             MaxValue = 10000,
             Value = _settings.RunNCycles,
-            CustomMinimumSize = new Vector2(82, 0)
+            CustomMinimumSize = new Vector2(82, 0),
+            AccessibilityName = "Quantidade de ciclos de Executar N",
+            TooltipText = "Quantos ciclos o botão \"Executar N\" roda de uma vez (1 a 10000)."
         };
         _nCyclesSpin.ValueChanged += value =>
         {
@@ -139,7 +141,7 @@ public partial class Main
             _settings.Save();
         };
 
-        _runNButton = new Button { Text = "Executar N" };
+        _runNButton = new Button { Text = "Executar N", TooltipText = "Roda a quantidade de ciclos escolhida ao lado e pausa." };
         _runNButton.Pressed += OnRunNCyclesPressed;
 
         _runUntilButton = new Button { Text = "Até HLT/BP" };
@@ -156,12 +158,14 @@ public partial class Main
             Step = 0.005,
             Value = ClockScale.HzToSlider(_settings.ClockHz),
             CustomMinimumSize = new Vector2(110, 20),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            AccessibilityName = "Clock (Hz)",
+            TooltipText = "Velocidade do clock, em escala logarítmica de 0,14 a 2000 Hz."
         };
         _clockSlider.ValueChanged += OnClockSliderChanged;
 
         _clockValueLabel = new Label { CustomMinimumSize = new Vector2(86, 0) };
-        _realTimeButton = new Button { Text = "Tempo real (7 s)" };
+        _realTimeButton = new Button { Text = "Tempo real (7 s)", TooltipText = "Ajusta o clock para o do hardware: uma instrução a cada 7 segundos (1/7 Hz)." };
         _realTimeButton.Pressed += OnRealTimePressed;
 
         _effectiveHzLabel = new Label { Text = "Efetivo: 0 Hz" };
@@ -208,7 +212,7 @@ public partial class Main
         _referenceButton.Pressed += ShowReference;
 
         Label variantLabel = new Label { Text = "Variante:" };
-        _variantOption = new OptionButton();
+        _variantOption = new OptionButton { AccessibilityName = "Variante da CPU", TooltipText = "Normal, GPU (4BAGP) ou Network: muda o mapa de portas." };
         _variantOption.AddItem("Normal", (int)CpuVariant.Normal);
         _variantOption.AddItem("GPU", (int)CpuVariant.Gpu);
         _variantOption.AddItem("Network", (int)CpuVariant.Network);
@@ -270,7 +274,7 @@ public partial class Main
         Label title = new Label { Text = "Estado da CPU", ThemeTypeVariation = UiThemeFactory.PanelTitle };
 
         Label baseLbl = new Label { Text = "Base global:" };
-        _baseOption = new OptionButton();
+        _baseOption = new OptionButton { AccessibilityName = "Base numérica global", TooltipText = "Como os valores aparecem em todas as abas." };
         _baseOption.AddItem("Decimal", (int)NumberBase.Decimal);
         _baseOption.AddItem("Hexadecimal", (int)NumberBase.Hexadecimal);
         _baseOption.AddItem("Binário", (int)NumberBase.Binary);

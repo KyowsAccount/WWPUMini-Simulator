@@ -64,7 +64,7 @@ public partial class LampPanel : PanelContainer
         toolbar.AddThemeConstantOverride("h_separation", 8);
 
         Label scaleLabel = new Label { Text = "Escala:" };
-        _scaleOption = new OptionButton();
+        _scaleOption = new OptionButton { AccessibilityName = "Escala da tela", TooltipText = "Cada pixel da tela da CPU vira 1×1 ou 2×2 lâmpadas." };
         _scaleOption.AddItem("1×1 (16×16)", 1);
         _scaleOption.AddItem("2×2 (32×32)", 2);
         _scaleOption.Selected = settings.PixelScale == 2 ? 1 : 0;
@@ -78,7 +78,9 @@ public partial class LampPanel : PanelContainer
             Step = 8,
             Value = settings.LampSizePx,
             CustomMinimumSize = new Vector2(96, 20),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            AccessibilityName = "Tamanho da lâmpada (px)",
+            TooltipText = "Tamanho das lâmpadas; se não couber, a tela se ajusta sozinha."
         };
         _zoomValueLabel = new Label { Text = $"{settings.LampSizePx} px", CustomMinimumSize = new Vector2(44, 0) };
         _zoomSlider.ValueChanged += _ => ApplyDisplaySettings();

@@ -179,4 +179,15 @@ func _init() -> void:
 		await create_timer(0.2).timeout
 		_check(not reference.visible, "Esc fecha a janela")
 
+	# 7) controles sem rótulo próprio têm nome acessível e dica (leitor de tela, mouse parado)
+	for pair in [["SpinBox", "Executar N"], ["HSlider", "Clock"], ["OptionButton", "Variante"]]:
+		var unnamed := 0
+		for c in _all(scene, pair[0], []):
+			var ctrl := c as Control
+			if ctrl.accessibility_name == "" or ctrl.tooltip_text == "":
+				unnamed += 1
+		_check(unnamed == 0, "todo %s tem nome acessível e dica (sem nome: %d)" % [pair[0], unnamed])
+	_check(_button(scene, "Tempo real").tooltip_text != "", "botão 'Tempo real' tem dica")
+	_check(_button(scene, "Executar N").tooltip_text != "", "botão 'Executar N' tem dica")
+
 	quit(1 if _failed else 0)

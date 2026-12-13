@@ -198,7 +198,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
         HBoxContainer modeRow = new HBoxContainer();
         modeRow.AddThemeConstantOverride("separation", 6);
         modeRow.AddChild(new Label { Text = "Modo indireto:" });
-        _indirectModeOption = new OptionButton();
+        _indirectModeOption = new OptionButton { AccessibilityName = "Modo de endereço indireto", TooltipText = "Como STRX/LODX recebem o endereço: pela porta OUT 6 (hardware) ou por um registrador." };
         _indirectModeOption.AddItem("OUT 6 (padrão hardware)", (int)IndirectAddressMode.Port6);
         _indirectModeOption.AddItem("Registrador Rj (relatório)", (int)IndirectAddressMode.Register);
         _indirectModeOption.ItemSelected += index =>
