@@ -1,15 +1,15 @@
 # HANDOFF — WWPU Mini Simulator
 
-Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 13/12/2026, ciclo de melhoria concluído (etapas 1 a 4) mais a rodada de correções pós-auditoria (seção 11).
+Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 13/12/2026 — ciclo de melhoria concluído (etapas 1 a 4), compilador de C e Python, revisão geral e análise de resoluções e acessibilidade.
 
-## 1. Em 10 linhas
+## 1. Em 12 linhas
 - **O que é:** simulador da **WWPU Mini** (CPU de 8 bits, Harvard, sem pipeline, construída em redstone no Minecraft por **ZeroFlagged**), no estilo do simulador da BatPU-2 do mattbatwings. C# (`net8.0`) + Godot 4.7.2 .NET. Repositório `KyowsAccount/WWPUMini-Simulator`.
 - **Branch de trabalho:** `claude/project-thread-cnpzvf` (tudo commitado e enviado; nenhum PR aberto — só abrir se o autor pedir).
-- **Estado:** build com 0 avisos; **388 testes** passando; verificações de interface: layout 6/6, fumaça 25/25, contraste 14/14. Telas conferidas por captura em 1024×768, 1280×720, 1366×768 e 1920×1080.
-- **Feito neste ciclo:** auditoria contra a especificação do autor → correções de fidelidade (cada uma com teste que falhava antes) → usabilidade → separação núcleo/UI → visual próprio → janela de instruções (F1) → projeto do compilador (`docs/COMPILADOR.md`, só desenho).
-- **Não feito (de propósito):** compilador (só projeto), V1 da CPU, entrega de pacotes na rede, registradores como fileiras de lâmpadas, montagem ao digitar. Ver seção 11.
-- **Antes de mexer:** rode os comandos da seção 4 e confira que está tudo verde.
+- **Estado verificado:** build 0 avisos; **531 testes**; layout 6/6; fumaça 40/40; contraste 14/14; **52/52** combinações de resolução × escala sem nada cortado (seção 4).
+- **Novo neste ciclo (13/12):** **compilador de C e Python** para o assembly da Mini (`src/Wwpu.Compiler`, `docs/COMPILADOR.md`), seletor de linguagem no editor, "Ver assembly gerado", aba "C e Python" na janela F1, exemplos `09`–`11`, F9 = breakpoint, log recolhido por padrão, acessibilidade (contraste, nomes, dicas), checagem automática de resoluções.
+- **Antes de mexer:** rode a seção 4 e confira que está tudo verde. **Exporte o ambiente do .NET** (seção 3) ou o Godot dá `signal 11`.
 - **Regra de ouro do autor:** o que ele definiu de propósito não se "corrige" (OF = 9º bit, PF = bit 7, etc.). Seção 7.
+- **Não feito (de propósito):** V1 da CPU, entrega de pacotes na rede, registradores como fileiras de lâmpadas, montagem ao digitar, inteiros de 16 bits no compilador. Seção 11.
 
 ## 2. Pessoas e regras de trabalho
 - **Usuário:** ZeroFlagged, criador da WWPU. Fala português; respostas em português. Prefere respostas curtas (até 10 linhas por tarefa), sem despejar arquivos no chat.
@@ -20,8 +20,8 @@ Documento vivo. Quem chega sem contexto deve conseguir continuar só com este ar
   - "Pronto" = você rodou e viu funcionando. O que não dá para testar precisa ser listado com o passo a passo do usuário (seção 9).
   - Edição mínima (ponytail): nada de abstração ou opção que ninguém pediu.
   - Atualizar este arquivo ao fim de cada etapa.
-  - Leia só `docs/SPEC.md` (+ `docs/DECISOES.md`). Nunca o relatório técnico nem `PROMPT_MESTRE.md` inteiros: parte deles está **superada** pelas decisões do autor.
-- **Subagentes** (`.claude/agents/`): `advisor` (Opus, só leitura; só para arquitetura ou auditoria final — foi consultado na troca de codificação e na separação núcleo/UI) e `pesquisa` (Haiku; buscas e resumo de testes).
+  - Leia só `docs/SPEC.md` (+ `docs/DECISOES.md`; `docs/COMPILADOR.md` se for mexer no compilador). Nunca o relatório técnico nem `PROMPT_MESTRE.md` inteiros: parte deles está **superada** pelas decisões do autor.
+- **Subagentes** (`.claude/agents/`): `advisor` (Opus, só leitura; arquitetura e auditoria final — usado na troca de codificação, na separação núcleo/UI, na auditoria da etapa 4 e na do compilador) e `pesquisa` (Haiku; buscas e resumo de testes). O advisor não roda código: confira cada achado dele reproduzindo com um teste antes de corrigir.
 - **Plugins autorizados:** Context7, Parallel, Firecrawl, Graphify (índice no commit `cda01c3`, desatualizado). Skills usadas: `ponytail`, `tdd-bugfix`, `blast-radius`, `superpowers:systematic-debugging`, `architect`, `unslop`, `design:accessibility-review`, `mattpocock-skills:code-review`, `superpowers:verification-before-completion`.
 
 ## 3. Ambiente (container Linux; nada disso vive no repositório)
@@ -38,44 +38,49 @@ curl -fsSL -o godot.zip https://github.com/godotengine/godot-builds/releases/dow
 unzip -q godot.zip   # o binário fica em Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
 ```
 
-- **Sempre exporte antes de qualquer comando:** `export PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1`. Scripts rodados com `nohup` perdem o PATH: exporte dentro deles (isso já gerou capturas em branco).
+- **Sempre, em CADA comando (cada chamada de shell começa do zero):** `export PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1`. Sem isso o Godot **dá `signal 11`** ao carregar a cena (no log com `--verbose`: "Failed to load hostfxr"). Já custou uma hora de investigação falsa nesta rodada. `scripts/check_ui_resolutions.sh` exporta sozinho.
 - Nesta sessão o Godot estava em `/tmp/claude-0/s/318994540742/scratchpad/godot-dl/bin/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64` (pasta temporária, some). Abaixo, `$GODOT` é esse binário.
-- **Capturas de tela** (sem monitor): `Xvfb :N -screen 0 1280x720x24 &`, depois `DISPLAY=:N $GODOT --path godot --rendering-driver opengl3 &`, esperar ~20 s e `DISPLAY=:N import -window root arquivo.png` (ImageMagick). Repetir com 1024x768, 1366x768 e 1920x1080. Matar o Godot e o Xvfb depois (não deixar processo para trás).
-- **Dirigir a interface por script:** um `SceneTree` em `scripts/*.gd` que instancia `res://Scenes/Main.tscn` e manda `InputEventKey` por `Input.parse_input_event`. Clique do mouse: `Viewport.push_input` com **coordenadas de janela** = `root.get_final_transform() * posição_no_canvas` (o stretch `canvas_items` muda a escala). Os scripts do repositório (`ui_smoke.gd`, `check_ui_*.gd`) mostram o padrão.
-- **Higiene do Git:** o Godot cria arquivos `.uid`/`.import` não rastreados quando roda. O autor não aprovou commitá-los; confira `git status --short` depois de rodar o Godot e apague só o que foi gerado.
+- **Script com `-s` fora do headless:** use caminho **absoluto** (`-s /caminho/scripts/x.gd`); com `../scripts/x.gd` o Godot janelado já falhou. No `--headless` o caminho relativo `../scripts/x.gd` funciona.
+- **Janela de verdade sem monitor:** `Xvfb :N -screen 0 1280x720x24 &`, depois `DISPLAY=:N $GODOT --path godot --rendering-driver opengl3 ...`. Captura: `DISPLAY=:N import -window root arquivo.png` (ImageMagick). Matar o Godot e o Xvfb depois. O `--headless` **não** serve para medir layout (a janela vira 64×64).
+- **Configuração limpa do app:** rode com `HOME=$(mktemp -d)`. O app salva `user://settings.cfg` (inclusive se o log está recolhido); sem isso testes e capturas herdam o estado de execuções antigas.
+- **Dirigir a interface por script:** um `SceneTree` em `scripts/*.gd` que instancia `res://Scenes/Main.tscn` e manda `InputEventKey` por `Input.parse_input_event`. Clique do mouse: `Viewport.push_input` com **coordenadas de janela** = `root.get_final_transform() * posição_no_canvas`. Os scripts do repositório mostram o padrão.
+- **Higiene do Git:** o Godot cria `.uid`/`.import` não rastreados quando roda. O autor não aprovou commitá-los; confira `git status --short` depois de rodar o Godot e apague só o que foi gerado.
 
 ## 4. Verificação (rodar tudo antes de dizer "pronto")
 ```bash
-dotnet build WwpuMiniSimulator.sln --nologo -v q            # 0 avisos, 0 erros
-dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 388 testes
-dotnet build godot/Wwpu.Godot.csproj --nologo -v q          # necessário antes dos scripts Godot
-$GODOT --headless --path godot -s ../scripts/check_ui_min_size.gd   # 6 OK: mínimo da UI 1244x666 <= 1280x720 em cada aba
-$GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 25 OK, 0 FALHA
+dotnet build WwpuMiniSimulator.sln --nologo -v q            # 0 avisos, 0 erros (inclui o Godot e o compilador)
+dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 531 testes
+$GODOT --headless --path godot -s ../scripts/check_ui_min_size.gd   # 6 OK: mínimo da UI 1244x547 <= 1280x720 em cada aba
+$GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 40 OK, 0 FALHA
 $GODOT --headless --path godot -s ../scripts/check_ui_contrast.gd   # 14 OK: texto >= 4,5:1, bordas >= 3:1
+GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 resoluções × 4 escalas); ~25 min; precisa de Xvfb
 ```
-- Cada script sai com código 1 se algo falhar. `ui_smoke.gd` cobre: erro do montador com coluna e sugestão, cursor indo ao erro, breakpoint por clique na margem e por **F9**, rótulo não vira breakpoint, Ctrl+S sem arquivo, salvar/abrir, abrir arquivo inexistente, matriz de lâmpadas cabendo, "Até HLT/BP" em laço infinito (< 1,5 s), janela F1 (23 instruções, busca, Esc) e nomes acessíveis/dicas dos controles.
-- `check_ui_contrast.gd` lê a paleta publicada pelo próprio tema (tipo `Palette` em `UiThemeFactory.CreateTheme()`). Foi validado com uma mutação (cor de texto ruim → exit 1).
-- Resultado medido do `check_ui_min_size`: 1244×666 em todas as abas (a janela é medida em lógico 1280×720; abaixo disso a tela rola).
+- Os scripts `.gd` saem com código 1 se algo falhar. `ui_smoke.gd` cobre: erro do montador com coluna e sugestão, cursor indo ao erro, breakpoint por clique na margem e por **F9**, Ctrl+S, salvar/abrir, "Até HLT/BP" em laço infinito (< 1,5 s), janela F1, nomes acessíveis/dicas, **seletor de linguagem, F5 compilando C e Python, assembly gerado (e Esc fechando), erro de compilação com linha/coluna, breakpoint por linha do C, abrir `.py`**.
+- `check_ui_contrast.gd` lê a paleta publicada pelo próprio tema (tipo `Palette`) e confere também a borda do `CodeEdit`, do `LineEdit` e do trilho do slider (≥ 3:1). Validado com mutação.
+- `check_ui_fit.gd` (chamado pelo `.sh`): numa janela real, se o conteúdo cabe nenhum controle visível pode sair da área; se não cabe, a rolagem precisa estar visível nos eixos em que falta espaço. Validado com mutação (um controle fora da área → FALHA, exit 1). Resultado: 52/52 OK, de 800×600 a 3840×2160 (e 3440×1440) com escalas 100%, 150%, 200% e 70%.
+- Resultado típico do layout: janela = 92% da área útil (mínimo 960×600), conteúdo mínimo 1244×547 lógico; a 150% de escala em telas pequenas a interface rola em vez de cortar.
 
 ## 5. Mapa do código
-**`src/Wwpu.Core`** (C# puro, **sem Godot**; é onde mora toda regra):
-- `Isa.cs`: opcodes, codificação/decodificação, `BrcCondition`, `FieldSpans` (faixas de bits coloridas pela UI).
-- `Alu.cs`: ALU e flags (`q` de 9 bits). `WwpuCpu.cs`: CPU, `Step()` → `StepTrace`. `SimulatorOptions.cs`: hipóteses em aberto isoladas. `CfgMode.cs`, `CpuFlags.cs`, `CpuVariant.cs`, `StepTrace.cs`.
-- `Assembler.cs` (diagnósticos com coluna e "Quis dizer…?"), `Disassembler.cs`, `HexLoader.cs`.
-- `Gpu4Bagp.cs` (+ `GpuCommandTable`), `SimulatorHost.cs` (sessão: programa, traces, histórico de OUT, breakpoints, `RunBatch` → `StopReason`).
-- `NumberBase.cs` (`NumberFormatter`), `ClockScale.cs`, `LampFit.cs`, `WindowFit.cs`, `InstructionCatalog.cs` (dados da janela F1).
+**`src/Wwpu.Core`** (C# puro, **sem Godot**; é onde mora toda regra da CPU):
+- `Isa.cs`, `Alu.cs`, `WwpuCpu.cs`, `SimulatorOptions.cs`, `CfgMode.cs`, `CpuFlags.cs`, `CpuVariant.cs`, `StepTrace.cs`.
+- `Assembler.cs` (diagnósticos com coluna e "Quis dizer…?"), `Disassembler.cs`, `HexLoader.cs`, `Gpu4Bagp.cs`.
+- `SimulatorHost.cs`: sessão (programa, traces, OUT, breakpoints, `RunBatch` → `StopReason`); **`LoadAssembled(AssemblyResult, generatedAssembly)`** carrega um programa já montado e guarda o assembly gerado (`GeneratedAssembly`).
+- `NumberBase.cs`, `ClockScale.cs` (inclui `TakeDueSteps`), `LampFit.cs`, `WindowFit.cs`, `InstructionCatalog.cs`.
 
-**`godot/`** (só desenha e liga eventos; nenhuma regra aqui):
-- `Scripts/Main.cs` (ciclo de vida, `_Process`, `_Input`: F1, F5, F9, F10, Ctrl+S/R/±/0, Espaço) + `Main.Layout.cs` (monta a UI), `Main.Run.cs` (execução), `Main.Files.cs` (abrir/salvar/drag-and-drop).
-- `UiThemeFactory.cs` (paleta e variações de tema), `FieldColors.cs`, `InspectorSection.cs`, `PulseLamp.cs`, `ReferenceWindow.cs` (F1).
-- Painéis: `LampPanel`, `LampMatrixControl`, `LampTextureProvider`, `AssemblyEditorPanel` + `AssemblySyntaxHighlighter`, `CpuRegsInspectorTab`, `RamInspectorTab`, `ProgramMemoryTab`, `PortsPeripheralsTab`, `FullStateTab`, `DatapathPanel`, `TraceBottomPanel`, `SimulatorSettings` (`user://settings.cfg`).
-- `gpu_commands.json` (códigos provisórios da GPU), `textures/`, `export_presets.cfg.example`.
+**`src/Wwpu.Compiler`** (C → assembly, Python → assembly; só depende de Wwpu.Core; detalhes em `docs/COMPILADOR.md`):
+- `Lexer.cs` → `ParserBase.cs` (expressões) + `CParser.cs` / `PyParser.cs` → `Ast.cs` → `Resolver.cs` (nomes, escopos, constantes, recursão, tamanhos de vetor, dobra de 8 bits) → `CodeGen.cs` (registradores, comparações por carry, funções expandidas, vetores) → `SourceCompiler.cs` (texto + mapa linha-fonte) → **`ProgramBuilder.cs`** (palavras montadas com as linhas do código-fonte).
+- `ConstMath.cs`, `Diagnostics.cs`, `LanguageGuide.cs` (texto e exemplos da aba "C e Python" da F1, testados).
 
-**`tests/Wwpu.Tests`** (xUnit): `SpecMatrixTests` (um teste por instrução, flag e modo), `AluTests`, `CpuA7Tests`, `CpuEdgeTests`, `IsaTests`, `AssemblerTests`, `DisassemblerAndHexTests`, `Gpu4BagpTests`, `SimulatorHostTests`, `NumberFormatterTests`, `ClockScaleTests`, `LampFitTests`, `WindowFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` (65.536 pares), `ExamplesTests` (todos os `examples/*.asm` montam e rodam), `SimulatorOptionsTests`.
+**`godot/`** (só desenha e liga eventos; nenhuma regra):
+- `Scripts/Main.cs` (`_Process`, `_Input`: F1, F5, F9, F10, Ctrl+S/R/±/0, Espaço) + `Main.Layout.cs`, `Main.Run.cs` (`BuildAndLoad`, troca de linguagem), `Main.Files.cs` (abrir/salvar por extensão).
+- `AssemblyEditorPanel.cs` (editor, **seletor de linguagem**, "Ver assembly gerado"), `SourceHighlighters.cs` (realce de assembly, C e Python), `GeneratedAssemblyWindow.cs`, `ReferenceWindow.cs` (F1: 3 abas), `UiThemeFactory.cs`, `FieldColors.cs`, `InspectorSection.cs`, `PulseLamp.cs`.
+- Painéis: `LampPanel`, `LampMatrixControl`, `LampTextureProvider`, `CpuRegsInspectorTab`, `RamInspectorTab`, `ProgramMemoryTab`, `PortsPeripheralsTab`, `FullStateTab`, `DatapathPanel`, `TraceBottomPanel`, `SimulatorSettings`.
 
-**`scripts/`:** `check_ui_min_size.gd`, `ui_smoke.gd`, `check_ui_contrast.gd`, `export_desktop.sh`, `generate_lamp_textures.py`. **`examples/`:** 01 a 08 (08 = busca binária, variante Network). **`.github/workflows/`:** só "Release Windows" (roda os testes e gera o `.exe`; **não** roda a cada push).
+**`tests/Wwpu.Tests`** (xUnit, 531): `SpecMatrixTests`, `Alu/Cpu*/Isa/Assembler/…`, `SimulatorHostTests`, `ProgramBuilderTests`, `ClockScaleTests`, `LampFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` e `CarryComparisonTests` (65.536 pares cada), e os do compilador: `CompilerBasicTests`, `CompilerFeatureTests`, `CompilerEdgeTests`, `CompilerErrorTests`, `CompilerRegressionTests` (achados da auditoria), `CompilerExamplesTests`, `LanguageGuideTests`, **`CompilerDifferentialTests` e `CompilerProgramDifferentialTests`** (expressões e programas aleatórios contra um interpretador em C#, em C e em Python, 30 sementes cada), com `CompilerHarness`.
 
-**`docs/`:** `SPEC.md` (normativa), `DECISOES.md` (normativa; seção final = decisões do autor A1–A12), `AUDITORIA_INICIAL.md` (achados da etapa 1), `COMPILADOR.md` (projeto), `PROMPT_MESTRE.md` e `WWPU_Mini_Technical_Report.md` (originais, **parcialmente superados**), `AUDITORIA_M2.md` e `AUDITORIA_FINAL.md` (de antes deste ciclo; desatualizadas).
+**`scripts/`:** `check_ui_min_size.gd`, `ui_smoke.gd`, `check_ui_contrast.gd`, `check_ui_fit.gd`, `check_ui_resolutions.sh`, `export_desktop.sh`, `generate_lamp_textures.py`. **`examples/`:** `01`–`08` (assembly), `09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`. **`.github/workflows/`:** só "Release Windows" (roda os testes e gera o `.exe`; **não** roda a cada push).
+
+**`docs/`:** `SPEC.md` e `DECISOES.md` (normativas; seção final = decisões do autor A1–A12; decisões 26–39 = ciclo de melhoria e compilador), `COMPILADOR.md`, `AUDITORIA_INICIAL.md`, `PROMPT_MESTRE.md` e `WWPU_Mini_Technical_Report.md` (originais, **parcialmente superados**), `AUDITORIA_M2.md` e `AUDITORIA_FINAL.md` (anteriores a este ciclo; desatualizadas).
 
 ## 6. Fidelidade ao hardware: o que está implementado
 Palavra de 16 bits, bit 0 = LSB: opcode `[4:0]`; A/porta/flag/modo `[7:5]`; B `[10:8]`; escrita D `[13:11]`; imediato/alvo do PC/endereço da RAM `[15:8]` (RAM usa 7 bits, `[14:8]`). `CFG` = modo `[7:5]` + estado `[8]`. Bits não usados são ignorados (e gravados como 0 pelo montador).
@@ -85,72 +90,72 @@ Detalhe das 23 instruções, flags e modos: `docs/SPEC.md` §2–§4 e a janela 
 1. Codificação da palavra como acima (A1, A9, A10).
 2. `BRC`: `1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF`; `0` e `7` nunca desviam.
 3. `NF = PF E NÃO OF` (bit mais significativo e **não** carry).
-4. O 9º bit (`OF`) é sempre 1 em `SUB`, `SUI`, `NAND`, `NOR`, `XNOR`. `ADD`/`ADI` guardam o carry real. `SafeMode` satura só `ADD`/`ADI`. Por isso **não existe "borrow"**: comparar bytes exige a técnica de `docs/COMPILADOR.md` §3.
-5. `ZeroReg` desligado: `R0` captura todo resultado escrito no banco. Ligado: `R0` fixo em 0 (não lê, não escreve, não captura).
+4. O 9º bit (`OF`) é sempre 1 em `SUB`, `SUI`, `NAND`, `NOR`, `XNOR`. `ADD`/`ADI` guardam o carry real. `SafeMode` satura só `ADD`/`ADI`. Por isso **não existe "borrow"**: o compilador compara com o carry de `a + ~b` (`docs/COMPILADOR.md` §3).
+5. `ZeroReg` desligado: `R0` captura todo resultado escrito no banco. Ligado: `R0` fixo em 0 (não lê, não escreve, não captura). O compilador não usa R0.
 6. Assembly na ordem dos campos: `OUT porta, Rb`, `IN porta, Rd`, `BRC flag, alvo`, `JMP alvo`. Separador vírgula **ou espaço**; em `IN`/`OUT` o registrador pode ser `R7` ou só `7`. `BRC` aceita `1..6` ou `PF NF ZF NZF/!ZF NOF/!OF OF`.
 7. Rede (documento oficial): `OUT 1` controle, `OUT 2` dado de rede, `OUT 3` IP, `OUT 6` índice de `STRX`/`LODX`; `IN 1` usuário, `IN 2` rede; mensagem de até 16 bytes terminada por `250`. O simulador **não** simula entrega de pacotes.
 8. GPU: códigos provisórios `1..14` em `godot/gpu_commands.json` mantidos. `OUT 2..5` = `x1,x0,y1,y0`, `OUT 6` = comando, `IN 1` = retorno.
 9. Confirmados como estão: Reset zera tudo menos a PM; `HLT` mantém o PC e só Reset retoma; `RomMode` vence `RCWCRAM`; PF/ZF olham o resultado bruto antes de saturar; opcodes 23–31 e `STRX`/`LODX` fora da Network agem como NOP com aviso. `DEC` **não existe** no ISA.
 10. RAM de 128 bytes (endereço de 7 bits; indireto mascara com `& 0x7F`).
-11. **V1 (futuro, não implementar):** pipeline de 4 estágios, opcode de 6 bits, palavra de 19 bits, 16 registradores. Evitar decisões que prendam o simulador à Mini (por isso o núcleo é separado da UI e a ISA vive em `Isa`/`InstructionCatalog`).
+11. **V1 (futuro, não implementar):** pipeline de 4 estágios, opcode de 6 bits, palavra de 19 bits, 16 registradores. Evitar decisões que prendam o simulador à Mini.
 
 ## 8. Histórico (mais recente primeiro dentro de cada grupo)
-- **Rodada pós-auditoria (13/12):** `0ab7eed` log recolhido por padrão (tela de lâmpadas 10 → 18 px em 1280×720); `f1e3604` acúmulo de passos sem rajada; `984ac27` comentários de `Isa`/`LODX` na SPEC; `258ca0b` HANDOFF completo.
-- **Documentação final:** `099a3e4` README/SPEC/DECISOES/AGENTS; `d1aea73` projeto do compilador.
-- **Acessibilidade e referência:** `152c442` nomes acessíveis e dicas; `d180fa8` bordas do editor e do slider ≥ 3:1; `79245df` F9 = breakpoint; `9ac923f` janela F1; `6e21bb0` `InstructionCatalog`; `3134d2c` `check_ui_contrast.gd`.
-- **Etapa 4b (visual):** `fd7888f` "sala de máquinas de redstone" (acento `#ff6b5e`, âmbar só nas lâmpadas, sem-serifa nos rótulos, tema próprio, lâmpada-pulso no topo, abas renomeadas CPU/RAM/Programa/Portas/Estado/Datapath).
-- **Etapa 4a (núcleo/UI):** `8b3bf72`, `b85d4ec`, `5ba69be` (Main.cs 919 linhas → 4 parciais), `25b636c`, `8216380` (`RunBatch`/`StopReason`), `6eef0f8`, `ce52700` (`SimulatorHost` para o Core).
-- **Etapa 3 (uso):** `743e95e` erro com coluna + breakpoint na margem + Ctrl+S; `5b069fb` exemplo 08; `9c5a8cd` "Até HLT/BP" sem congelar; `e92d0c1` tela 16×16 inteira (`LampFit`); `7bd719f` "Quis dizer…?".
-- **Etapa 2 (fidelidade):** `6efb4a6` matriz de testes; `6e0e282` rede oficial; `072755c` sintaxe; `f034c41` codificação; `895f1c3` R0; `f70b5ac` NF e 9º bit; `7d6b1ad` BRC; `958a25e` janela cabe em 1280×720.
-- **Etapa 1 e ficha:** `0c54ce7` auditoria; `4d31769` ficha e decisões do autor.
-- **Antes do ciclo:** M0–M8 originais (`61e364a` … `4fe841c`), `64d49aa`, `cda01c3`, `502cb44` (janela se ajusta ao monitor, escala de UI), `abe3787` (workflow do `.exe`).
+- **Compilador, revisão e resoluções (13/12):** `879ba87`/`5df00d2` scripts de resolução; `2460aff` correções da auditoria; `7c1026c` testes de borda; `ed5043b` e `96ea186` docs; `b85decb` diferencial de programas; `ede8c59` exemplos 09–11 e otimizações (vetor sem teste do último elemento, flags sem `ADI` redundante); `f74881b` interface de C/Python; `cbb0b4e` `ProgramBuilder` e `LoadAssembled`; `7ae0837` comparação por carry nos 65.536 pares; `6d7b160` o compilador.
+- **Rodada pós-auditoria:** `64b0d6d` docs; `0ab7eed` log recolhido por padrão (tela de lâmpadas 10 → 18 px em 1280×720); `f1e3604` clock sem rajada; `984ac27`, `258ca0b` HANDOFF e textos.
+- **Acessibilidade e referência:** `152c442` nomes e dicas; `d180fa8` bordas ≥ 3:1; `79245df` F9; `9ac923f` janela F1; `6e21bb0` `InstructionCatalog`; `3134d2c` `check_ui_contrast.gd`.
+- **Etapa 4b (visual):** `fd7888f` "sala de máquinas de redstone". **4a (núcleo/UI):** `ce52700`…`8b3bf72`.
+- **Etapa 3 (uso):** `743e95e`, `5b069fb`, `9c5a8cd`, `e92d0c1`, `7bd719f`. **Etapa 2 (fidelidade):** `6efb4a6`, `6e0e282`, `072755c`, `f034c41`, `895f1c3`, `f70b5ac`, `7d6b1ad`, `958a25e`. **Etapa 1:** `0c54ce7`, `4d31769`.
+- **Antes do ciclo:** M0–M8 originais (`61e364a` … `4fe841c`), `64d49aa`, `cda01c3`, `502cb44`, `abe3787` (workflow do `.exe`).
 
 ## 9. O que NÃO dá para testar aqui e como o usuário testa
-Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Windows" → Run workflow (informar uma tag, ex.: `v1.1.0`) → baixar o `.zip` em Releases e abrir `WWPUMiniSimulator.exe` (deixar `textures/` e `gpu_commands.json` ao lado).
-1. **Janela e DPI:** abrir em cada monitor/escala do Windows (100%, 125%, 150%). A janela deve ocupar ~92% da área útil, sem corte, e rolar se faltar espaço. `Ctrl +`/`Ctrl −`/`Ctrl 0` mudam a escala da UI.
-2. **Diálogos nativos:** Abrir/Salvar (`Ctrl+S` sem arquivo abre "Salvar"; depois grava direto), arrastar `.asm`/`.hex` para a janela.
-3. **Teclado → IN 2:** marcar a opção, clicar fora do editor e usar `W A S D T Y J K` (bits 0..7); conferir `IN 2` na aba Portas.
-4. **Aparência:** fontes (a renderização no Windows pode diferir das capturas do Linux), foco visível ao navegar com Tab, janela F1 (`F1`/`Esc`), `F9` na linha do cursor.
-5. **Áudio:** não existe áudio no simulador.
-6. **Desempenho:** botão "Até HLT/BP" com `loop: JMP loop` deve voltar em menos de ~1 s.
+Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Windows" → Run workflow (informar uma tag, ex.: `v1.2.0`) → baixar o `.zip` em Releases e abrir `WWPUMiniSimulator.exe` (deixar `textures/` e `gpu_commands.json` ao lado).
+1. **Janela e DPI:** abrir em cada monitor/escala do Windows (100%, 125%, 150%). Deve ocupar ~92% da área útil sem corte e rolar se faltar espaço. A matriz de resoluções foi medida no Linux (Xvfb); o Windows pode reportar a área útil de outro jeito. `Ctrl +`/`Ctrl −`/`Ctrl 0` mudam a escala.
+2. **Diálogos nativos:** Abrir/Salvar com os filtros novos (.asm, .c, .py, .hex), `Ctrl+S` sem arquivo, arrastar `.asm`/`.c`/`.py`/`.hex` para a janela.
+3. **Teclado → IN 2:** marcar a opção, clicar fora do editor e usar `W A S D T Y J K`.
+4. **Aparência:** fontes (a renderização no Windows pode diferir), foco visível com Tab, janelas F1 e "Assembly gerado" (`Esc` fecha), realce de C e Python.
+5. **C e Python de ponta a ponta:** escolher C, F5, "Até HLT/BP", conferir `OUT 1`; abrir `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`; erro de compilação deve cair na linha certa.
+6. **Áudio:** não existe áudio. **Desempenho:** `loop: JMP loop` + "Até HLT/BP" deve voltar em menos de ~1 s.
 
-## 10. Armadilhas já pisadas (Godot 4.7 / C#)
-- `Viewport.push_input` quer coordenadas de **janela**: multiplicar por `root.get_final_transform()`.
-- `FileDialog` é modal: dar `hide()` nele nos testes depois de `file_selected`, senão engole o próximo atalho.
-- O nome do nó troca "." por "_" (aba "Portas & Perif." vira "Portas & Perif_"): use `SetTabTitle` para o título visível.
-- Tema: variações com `SetTypeVariation(nome, base)` + `SetStylebox(item, nome, sb)`. `CheckBox` herda estilos de `Button` e precisa de ícones e estilos vazios próprios (ícones gerados com `Image.CreateEmpty`).
-- `CodeEdit`: margem de breakpoints com `GuttersDrawBreakpointsGutter`, evento `BreakpointToggled`, `SetLineAsBreakpoint`. Quem manda é o `SimulatorHost` (endereços da PM); a margem é só reflexo (`SyncEditorBreakpoints`).
-- Não nomear método de `Control` como `Position` (esconde a propriedade).
-- Edição por script Python com `str.replace` exige trecho único: `SyncEditorBreakpoints();` aparece duas vezes em `Main.cs`.
-- `AccessibilityName` e `TooltipText` existem em `Control` no GodotSharp 4.7.2 (usados nos controles sem rótulo).
-- `AppendTraces` só cria linhas de UI para as últimas 1000: senão um laço infinito congela a interface.
+## 10. Armadilhas já pisadas
+- **Sem `DOTNET_ROOT` o Godot dá `signal 11`** (seção 3). Parece bug do app; não é.
+- `Viewport.push_input` quer coordenadas de **janela**; `FileDialog` é modal (dar `hide()` nos testes); o nome do nó troca "." por "_" (use `SetTabTitle`); tema por `SetTypeVariation` + `SetStylebox`; `CheckBox` precisa de ícones próprios; `CodeEdit` tem margem de breakpoints própria, mas quem manda é o `SimulatorHost`.
+- `BBCode`: `[` abre etiqueta (`v[i]` vira itálico) — escrever `[lb]` (ver `ReferenceWindow.Escape`).
+- `AppendTraces` só cria linhas de UI para as últimas 1000, senão um laço infinito congela a tela.
+- O histórico de `OUT` do host é **do mais recente para o mais antigo**.
+- Compilador: `GenExpr` devolve constante, registrador de variável ou o temporário mais baixo livre; com `dest` o valor termina nesse registrador. Operações de vários passos calculam num temporário e movem no fim (senão `x = f(x)` corrompe). `EmitFlagsOf` pula `ADI r, 0` se a instrução anterior já deixou as flags do registrador (desligado com SafeMode). A lowering do `for … in range` do Python tem guarda contra estouro para |passo| ≥ 2 e avalia início e fim antes de dar o primeiro valor à variável.
+- Edição por Python com `str.replace` exige trecho único; confira com `assert s.count(old) == 1`.
 
 ## 11. Decisões em aberto e sugestões (esperam o aval do autor)
 **Confirmar com o autor**
-- `255` em `OUT 1` limpa `IN 1` e `IN 2`: é **hipótese** minha (as duas entradas de rede), marcada assim em `SPEC.md` §7b.
-- Arquivos `.hex` salvos antes desta versão (layout antigo da palavra) **não valem**; já avisado no README. Se o autor tiver `.hex` antigos, regerar a partir do `.asm`.
-- Comandos de GPU `1..14` continuam provisórios; `CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD` são stubs documentados.
+- `255` em `OUT 1` limpa `IN 1` e `IN 2`: **hipótese** minha, marcada assim em `SPEC.md` §7b.
+- Arquivos `.hex` antigos (layout anterior da palavra) **não valem**.
+- Comandos de GPU `1..14` provisórios; `CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD` são stubs.
+- Breakpoints são por **endereço da PM**: sobrevivem a remontar/carregar `.hex`; remontar com o código alterado pode levá-los a outra linha. Decidir se remontar limpa ou desloca.
+- Compilador: `cfg` dos modos 1, 3, 4, 5 (FlagsLock, RomMode, IgnoreJMPs, RCWCRAM) quebra o código gerado; hoje só **avisa**. Decidir se vira erro.
 
-**Observações da auditoria final (advisor, 13/12/2026; nenhum erro de CPU; nada disso foi alterado)**
-- Breakpoints são guardados por **endereço da PM**: continuam valendo depois de remontar ou de carregar um `.hex` (`SimulatorHost.cs`, `AssembleAndLoad`/`LoadHex`). Depois de um `.hex` a margem do editor fica sem marcas e o F9 pede para montar (não há linhas), mas a aba Programa mostra e o lote ainda para neles. Depois de remontar com o código alterado, o endereço guardado pode cair em outra linha. É o comportamento herdado; decidir com o autor se remontar deve limpar ou deslocar os breakpoints.
-- **Corrigido (`f1e3604`):** o acúmulo de passos do clock não era limitado quando os quadros ficavam lentos (rajada depois de uma pausa). Agora `ClockScale.TakeDueSteps` descarta o excedente além do teto por quadro (2 testes novos).
-- **Avaliado e mantido:** a checagem de HLT/Debug no início de `Main._Process` fica (cobre o estado já parado antes do lote; o `RunBatch` só avisa "Debug" com nota no log). A frase "só as 10 da ALU atualizam flags; 0 e 7 nunca desviam" em `ReferenceWindow.cs` é texto fixo, mas o número 10 já é garantido por `InstructionCatalogTests.UpdatesFlags_IsTrueExactlyForTheTenAluInstructions`.
-- **Observação visual:** em 1280×720 a barra de topo ocupa 3 linhas (o rótulo "Efetivo: 0 Hz" sozinho na terceira). Dá para fundir esse rótulo no estado ("Executando · 1998 Hz") e ganhar ~25 px; não feito (cosmético).
-- Corrigidos nesta rodada (só texto): comentários de `Isa.cs` sobre o campo da porta (`[7:5]`, não `[10:8]`) e a linha do `LODX` na tabela de `SPEC.md` §2 (`Ra`, como na §5 e no código).
+**Limites conhecidos (não corrigidos de propósito, baixa prioridade)**
+- Breakpoint por clique marca só o **primeiro endereço** da linha: numa função expandida em dois lugares só a primeira cópia para; num `for`, só a inicialização.
+- Salvar C com extensão `.py` (ou o contrário) não troca a linguagem; ao reabrir vale a extensão.
+- `range(5, -1, -1)` em Python não roda (o fim `-1` vira 255; sem inteiros com sinal). Está documentado em `LanguageGuide`/`COMPILADOR.md`.
+- Na Network, índice de vetor fora do limite acessa outra posição da RAM (máscara `0x7F`).
+- `GenInline` copia o corpo da função a cada chamada: programas com muitas chamadas estouram as 256 instruções. Sub-rotinas compartilhadas (retorno por despacho) resolveriam.
+- A barra de topo ocupa 3 linhas em 1280×720 (o rótulo "Efetivo" sozinho na terceira); dá para fundir no estado e ganhar ~25 px.
+- Quem já tem `user://settings.cfg` com `trace_expanded=true` continua com o log aberto até clicar em **Recolher**.
+- Em telas de 800×600 sem zoom a interface cabe, mas o texto fica pequeno (~9 px); o zoom (`Ctrl +`) resolve, passando a rolar.
+- O pulso da lâmpada e a tela de lâmpadas piscam conforme o programa do usuário (inerente a um simulador de lâmpadas); não há opção "reduzir movimento".
 
 **Sugestões**
-1. **Tela de lâmpadas em 16:9 (feito, `0ab7eed`):** com o log aberto, o ajuste automático escolhia 10 px por lâmpada em 1280×720 (a janela tem sempre 720 px lógicos de altura em 16:9). O log agora **começa recolhido**: 18 px em 1280×720 e 1366×768, 24 px em 1024×768. Atenção: quem já tem `user://settings.cfg` com `trace_expanded=true` continua com o log aberto até clicar em **Recolher** uma vez (a escolha fica salva). Os testes de interface expandem o log de propósito para o pior caso do "Até HLT/BP". Se o autor preferir o log aberto, basta voltar o padrão em `SimulatorSettings.TraceExpanded`.
-2. **CI a cada push:** rodar `dotnet test` e os três scripts Godot no GitHub Actions (hoje só o workflow de release roda os testes).
-3. **Painel "Problemas" ao vivo:** montar enquanto digita (com atraso) e mostrar erros sem apertar F5.
-4. **"Executar até o cursor"** (Ctrl+F10) e breakpoint condicional.
-5. **Registradores como fileiras de 8 lâmpadas** (adiado: o autor aceitou só acento vermelho, âmbar nas lâmpadas e sem-serifa).
-6. **Botão "inserir exemplo"** na janela F1 (hoje o exemplo só é mostrado).
-7. **`.gitignore` para `.uid`/`.import`** do Godot (ou decidir commitá-los; o Godot 4.4+ recomenda commitar os `.uid`).
-8. **Compilador** (`docs/COMPILADOR.md`): linguagem tipo C com `u8`, projeto `src/Wwpu.Compiler` que **gera texto assembly** e reaproveita `Assembler`, `InstructionCatalog` e `SimulatorHost` para testar. As decisões que dependem do autor estão na seção 7 daquele documento. Ordem sugerida: lexer/parser → verificador de tipos → gerador de código → otimizações simples → botão "Compilar" na UI.
+1. **CI a cada push:** `dotnet test` e os scripts Godot no GitHub Actions (hoje só o workflow de release roda os testes).
+2. **Painel "Problemas" ao vivo:** compilar/montar enquanto digita (com atraso).
+3. **"Executar até o cursor"** (Ctrl+F10) e breakpoint condicional.
+4. **Registradores como fileiras de 8 lâmpadas** (adiado a pedido).
+5. **Botão "inserir exemplo"** na janela F1; mais exemplos em C e Python.
+6. **`.gitignore` para `.uid`/`.import`** do Godot (ou commitá-los; Godot 4.4+ recomenda os `.uid`).
+7. **Compilador:** inteiros de 16 bits, vetores como argumento, `switch`, sub-rotinas compartilhadas, propagação de constantes mais forte, e um alvo para a V1 quando ela existir.
 
 ## 12. Como retomar
 1. `git status --short` e `git log --oneline | head` (esperado: árvore limpa em `claude/project-thread-cnpzvf`).
-2. Rodar a seção 4 inteira e comparar com os números acima.
+2. Rodar a seção 4 (com o ambiente da seção 3) e comparar com os números acima.
 3. Ler o pedido novo do autor; se mexer na especificação, parar e perguntar.
 4. Teste vermelho antes da correção; um commit por assunto; atualizar este arquivo e os docs normativos que mudarem; `git push -u origin claude/project-thread-cnpzvf`.
 5. Não abrir PR sem pedido. Responder em até 10 linhas, em português, dizendo o que foi rodado e o que ficou sem teste.
