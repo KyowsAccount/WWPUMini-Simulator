@@ -92,6 +92,21 @@ public sealed class InstructionCatalogTests
     }
 
     [Fact]
+    public void CompleteExample_AssemblesRunsToHalt_AndCountsToFiveOnPortOne()
+    {
+        AssemblyResult res = Assembler.Assemble(InstructionCatalog.CompleteExample);
+        Assert.True(res.Success, string.Join("; ", res.Errors.Select(e => e.Message)));
+
+        WwpuCpu cpu = new WwpuCpu();
+        cpu.LoadProgram(res.Words);
+        T.RunToHalt(cpu);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(5, cpu.GetOutput(1));
+        Assert.Equal(5, cpu.GetRegister(1));
+    }
+
+    [Fact]
     public void WritingRules_AreNotEmpty()
     {
         Assert.True(InstructionCatalog.WritingRules.Count >= 8);

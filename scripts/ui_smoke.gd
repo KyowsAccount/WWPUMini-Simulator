@@ -144,4 +144,29 @@ func _init() -> void:
 	var ms := Time.get_ticks_msec() - t0
 	_check(ms < 1500, "'Até HLT/BP' em laço infinito volta em %d ms (< 1500)" % ms)
 
+	# 6) referência das instruções: F1 abre, lista as 23 instruções, a busca filtra, Esc fecha
+	await _key(KEY_F1)
+	var reference: Window = null
+	for w in _all(scene, "Window", []):
+		if (w as Window).title.begins_with("Instruções") and (w as Window).visible:
+			reference = w
+	_check(reference != null, "F1 abre a janela de instruções")
+	if reference != null:
+		var table: Tree = null
+		var search: LineEdit = null
+		for t in _all(reference, "Tree", []):
+			table = t
+		for l in _all(reference, "LineEdit", []):
+			search = l
+		_check(table.get_root().get_child_count() == 23, "lista tem as 23 instruções (%d)" % table.get_root().get_child_count())
+		search.text = "add"
+		search.text_changed.emit("add")
+		_check(table.get_root().get_child_count() == 1 and table.get_root().get_first_child().get_text(0) == "ADD", "busca 'add' filtra para ADD")
+		var esc := InputEventKey.new()
+		esc.keycode = KEY_ESCAPE
+		esc.pressed = true
+		reference.push_input(esc)
+		await create_timer(0.2).timeout
+		_check(not reference.visible, "Esc fecha a janela")
+
 	quit(1 if _failed else 0)

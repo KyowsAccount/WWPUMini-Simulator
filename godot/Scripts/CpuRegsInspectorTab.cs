@@ -416,30 +416,11 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         string bits = Convert.ToString(word, 2).PadLeft(16, '0');
         return string.Join(" ", Array.ConvertAll(
             Isa.FieldSpans(d.Format).ToArray(),
-            span => $"[color={FieldColorHex(span.Kind)}]{bits.Substring(15 - span.Hi, span.Hi - span.Lo + 1)}[/color]"));
+            span => $"[color={FieldColors.Hex(span.Kind)}]{bits.Substring(15 - span.Hi, span.Hi - span.Lo + 1)}[/color]"));
     }
 
     private static string FormatFieldLegend(InstructionFormat format) =>
         "Campos: " + string.Join(" | ", Isa.FieldSpans(format).Reverse()
             .Where(span => span.Kind != FieldKind.Unused)
-            .Select(span => $"[{span.Hi}:{span.Lo}]={span.Name} ({FieldColorName(span.Kind)})"));
-
-    private static string FieldColorHex(FieldKind kind) => kind switch
-    {
-        FieldKind.Opcode => "#82aaff",
-        FieldKind.RegA or FieldKind.Port or FieldKind.Flag or FieldKind.Mode => "#7fdbca",
-        FieldKind.RegB => "#f78c6c",
-        FieldKind.RegD => "#54d17a",
-        FieldKind.Immediate or FieldKind.Target or FieldKind.RamAddress or FieldKind.State => "#f6c177",
-        _ => "#949eb2"
-    };
-
-    private static string FieldColorName(FieldKind kind) => kind switch
-    {
-        FieldKind.Opcode => "azul",
-        FieldKind.RegA or FieldKind.Port or FieldKind.Flag or FieldKind.Mode => "ciano",
-        FieldKind.RegB => "laranja",
-        FieldKind.RegD => "verde",
-        _ => "amarelo"
-    };
+            .Select(span => $"[{span.Hi}:{span.Lo}]={span.Name} ({FieldColors.Name(span.Kind)})"));
 }

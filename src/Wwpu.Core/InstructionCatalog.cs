@@ -94,6 +94,20 @@ public static class InstructionCatalog
         ("Erros", "O montador avisa a linha e a coluna do problema e sugere o nome mais parecido quando acha um.")
     };
 
+    /// <summary>Programa pequeno e correto mostrado na referência: conta de 1 a 5 enviando cada valor à saída 1.</summary>
+    public const string CompleteExample =
+        "; conta de 1 a 5 e envia cada valor para a saída 1\n" +
+        ".define LIMITE 5\n" +
+        "\n" +
+        "    LDI R1, 0           ; contador\n" +
+        "    LDI R2, LIMITE\n" +
+        "repete:\n" +
+        "    ADI R1, 1\n" +
+        "    OUT 1, R1\n" +
+        "    SUB R2, R1, R3      ; R3 = LIMITE - contador\n" +
+        "    BRC NZF, repete     ; repete enquanto o contador não chegou no limite\n" +
+        "    HLT";
+
     /// <summary>Instruções cujo mnemônico, grupo ou descrição contêm o texto (sem diferenciar maiúsculas); vazio devolve todas.</summary>
     public static IEnumerable<InstructionInfo> Search(string query)
     {

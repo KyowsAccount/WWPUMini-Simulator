@@ -22,6 +22,8 @@ public partial class Main : Control
 
     private PulseLamp _pulseLamp = null!;
     private Label _runStateLabel = null!;
+    private Button _referenceButton = null!;
+    private ReferenceWindow _referenceWindow = null!;
     private Button _runPauseButton = null!;
     private Button _stepButton = null!;
     private SpinBox _nCyclesSpin = null!;
@@ -217,6 +219,11 @@ public partial class Main : Control
             OnSaveAssembleAndLoad();
             GetViewport().SetInputAsHandled();
         }
+        else if (keyEvent.Keycode == Key.F1)
+        {
+            ShowReference();
+            GetViewport().SetInputAsHandled();
+        }
         else if (keyEvent.Keycode == Key.F10)
         {
             OnStepPressed();
@@ -272,6 +279,17 @@ public partial class Main : Control
         SyncEditorBreakpoints();
         UpdateRunState();
         RefreshCenterInspector(forceAllCenterTabs);
+    }
+
+    private void ShowReference()
+    {
+        if (_referenceWindow.Visible)
+        {
+            _referenceWindow.Hide();
+            return;
+        }
+
+        _referenceWindow.ShowCentered();
     }
 
     private void OnEditorBreakpointToggled(int line)

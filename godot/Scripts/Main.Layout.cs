@@ -79,6 +79,9 @@ public partial class Main
         _traceBottomPanel.Initialize(_host, _settings);
         _mainVSplit.AddChild(_traceBottomPanel);
 
+        _referenceWindow = new ReferenceWindow(Theme);
+        AddChild(_referenceWindow);
+
         // Diálogos de arquivo
         _openDialog = new FileDialog
         {
@@ -201,6 +204,9 @@ public partial class Main
         _saveButton = new Button { Text = "Salvar..." };
         _saveButton.Pressed += () => _saveDialog.PopupCenteredRatio(0.6f);
 
+        _referenceButton = new Button { Text = "Instruções (F1)" };
+        _referenceButton.Pressed += ShowReference;
+
         Label variantLabel = new Label { Text = "Variante:" };
         _variantOption = new OptionButton();
         _variantOption.AddItem("Normal", (int)CpuVariant.Normal);
@@ -232,6 +238,8 @@ public partial class Main
         row2.AddChild(_assembleButton);
         row2.AddChild(_openButton);
         row2.AddChild(_saveButton);
+        row2.AddChild(new VSeparator());
+        row2.AddChild(_referenceButton);
         row2.AddChild(new VSeparator());
         row2.AddChild(variantLabel);
         row2.AddChild(_variantOption);
