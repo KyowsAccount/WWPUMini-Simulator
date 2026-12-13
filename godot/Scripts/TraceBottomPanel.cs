@@ -33,8 +33,7 @@ public partial class TraceBottomPanel : PanelContainer
         HBoxContainer header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
 
-        Label title = new Label { Text = "LOG DE EXECUÇÃO (TRACE)" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentWriteGreen);
+        Label title = new Label { Text = "Log de execução (trace)", ThemeTypeVariation = UiThemeFactory.PanelTitle };
 
         _countLabel = new Label { Text = $"0/{SimulatorHost.MaxTraceLines} linhas" };
         _countLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);

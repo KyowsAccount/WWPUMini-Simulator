@@ -74,7 +74,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildCpuSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("CPU Interna", UiThemeFactory.AccentReadBlue, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("CPU interna", out VBoxContainer container);
 
         HBoxContainer rowTop = new HBoxContainer();
         rowTop.AddThemeConstantOverride("separation", 12);
@@ -110,7 +110,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildFlagsSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("Flags e Última ALU", UiThemeFactory.AccentWarnAmber, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Flags e última ALU", out VBoxContainer container);
 
         HBoxContainer ledRow = new HBoxContainer();
         ledRow.AddThemeConstantOverride("separation", 6);
@@ -151,7 +151,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildRegistersSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("Registradores (R0–R7)", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Registradores (R0–R7)", out VBoxContainer container);
 
         _r0StateLabel = new Label();
         _r0StateLabel.AddThemeFontSizeOverride("font_size", 11);
@@ -193,7 +193,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildCfgSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("CFG (Modos de Configuração)", UiThemeFactory.TextPrimary, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("CFG (modos de configuração)", out VBoxContainer container);
 
         _benchModeCheck = new CheckBox { Text = "Modo bancada (editar CFG à mão quando pausado)" };
         _benchModeCheck.Toggled += _ => RefreshCfgEditability();
@@ -242,38 +242,6 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
         body.AddChild(grid);
         return container;
-    }
-
-    private static VBoxContainer CreateCollapsibleSection(string title, Color titleColor, out VBoxContainer outerContainer)
-    {
-        outerContainer = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        outerContainer.AddThemeConstantOverride("separation", 4);
-
-        PanelContainer frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        VBoxContainer frameCol = new VBoxContainer();
-        frameCol.AddThemeConstantOverride("separation", 6);
-        frame.AddChild(frameCol);
-
-        Button toggleBtn = new Button
-        {
-            Text = $"▼ {title}",
-            Alignment = HorizontalAlignment.Left
-        };
-        toggleBtn.AddThemeColorOverride("font_color", titleColor);
-        frameCol.AddChild(toggleBtn);
-
-        VBoxContainer body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 4);
-        frameCol.AddChild(body);
-
-        toggleBtn.Pressed += () =>
-        {
-            body.Visible = !body.Visible;
-            toggleBtn.Text = (body.Visible ? "▼ " : "▶ ") + title;
-        };
-
-        outerContainer.AddChild(frame);
-        return body;
     }
 
     private void RefreshCpuSection(CpuSnapshot snap)

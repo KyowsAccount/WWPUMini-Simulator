@@ -104,7 +104,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildInputsSection()
     {
-        VBoxContainer body = CreateSection("Portas de Entrada (IN 1–5)", UiThemeFactory.AccentReadBlue, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Portas de entrada (IN 1–5)", out VBoxContainer container);
         for (int p = 1; p <= WwpuCpu.InputPortCount; p++)
         {
             int port = p;
@@ -155,7 +155,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildOutputsSection()
     {
-        VBoxContainer body = CreateSection("Portas de Saída (OUT 1–6) e Histórico", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Portas de saída (OUT 1–6) e histórico", out VBoxContainer container);
         for (int p = 1; p <= WwpuCpu.OutputPortCount; p++)
         {
             HBoxContainer row = new HBoxContainer();
@@ -186,7 +186,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildGpuSection()
     {
-        VBoxContainer body = CreateSection("GPU 4BAGP (portas mapeadas)", UiThemeFactory.AccentWarnAmber, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("GPU 4BAGP (portas mapeadas)", out VBoxContainer container);
         _gpuStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_gpuStateLabel);
         return container;
@@ -194,7 +194,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildNetworkSection()
     {
-        VBoxContainer body = CreateSection("Rede (variante Network)", UiThemeFactory.AccentReadBlue, out _networkSection);
+        VBoxContainer body = InspectorSection.Create("Rede (variante Network)", out _networkSection);
         HBoxContainer modeRow = new HBoxContainer();
         modeRow.AddThemeConstantOverride("separation", 6);
         modeRow.AddChild(new Label { Text = "Modo indireto:" });
@@ -304,31 +304,5 @@ public partial class PortsPeripheralsTab : ScrollContainer
         }
 
         return count;
-    }
-
-    private static VBoxContainer CreateSection(string title, Color color, out VBoxContainer container)
-    {
-        container = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        PanelContainer frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        VBoxContainer col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 6);
-        frame.AddChild(col);
-
-        Button toggle = new Button { Text = $"▼ {title}", Alignment = HorizontalAlignment.Left };
-        toggle.AddThemeColorOverride("font_color", color);
-        col.AddChild(toggle);
-
-        VBoxContainer body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 4);
-        col.AddChild(body);
-
-        toggle.Pressed += () =>
-        {
-            body.Visible = !body.Visible;
-            toggle.Text = (body.Visible ? "▼ " : "▶ ") + title;
-        };
-
-        container.AddChild(frame);
-        return body;
     }
 }

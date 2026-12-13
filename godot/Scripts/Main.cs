@@ -20,6 +20,8 @@ public partial class Main : Control
     private SimulatorSettings _settings = null!;
     private SimulatorHost _host = null!;
 
+    private PulseLamp _pulseLamp = null!;
+    private Label _runStateLabel = null!;
     private Button _runPauseButton = null!;
     private Button _stepButton = null!;
     private SpinBox _nCyclesSpin = null!;
@@ -64,7 +66,7 @@ public partial class Main : Control
 
     public override void _Ready()
     {
-        Theme = UiThemeFactory.CreateDarkMonospaceTheme();
+        Theme = UiThemeFactory.CreateTheme();
         _settings = SimulatorSettings.Load();
         // No build exportado res:// fica dentro do PCK; vale o arquivo ao lado do executável (o export o copia).
         _host = new SimulatorHost(_settings.Variant, GpuCommandTable.LoadFirstExisting(new[]
@@ -128,6 +130,10 @@ public partial class Main : Control
             BatchResult batch = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
             _hzWindowSteps += batch.Traces.Count;
             _traceBottomPanel.AppendTraces(batch.Traces);
+            if (batch.Traces.Count > 0)
+            {
+                _pulseLamp.Pulse();
+            }
 
             // CycleLimit é o fim normal de um lote por quadro: segue executando.
             if (batch.Reason != StopReason.CycleLimit)
@@ -264,6 +270,7 @@ public partial class Main : Control
         _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
         SyncEditorBreakpoints();
+        UpdateRunState();
         RefreshCenterInspector(forceAllCenterTabs);
     }
 

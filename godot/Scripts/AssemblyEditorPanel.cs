@@ -63,8 +63,7 @@ public partial class AssemblyEditorPanel : PanelContainer
         AddChild(root);
 
         HBoxContainer header = new HBoxContainer();
-        Label title = new Label { Text = "EDITOR ASSEMBLY" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
+        Label title = new Label { Text = "Editor assembly", ThemeTypeVariation = UiThemeFactory.PanelTitle };
         header.AddChild(title);
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _statusLabel = new Label { Text = "Pronto" };

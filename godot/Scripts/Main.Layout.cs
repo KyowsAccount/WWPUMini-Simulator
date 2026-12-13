@@ -117,7 +117,7 @@ public partial class Main
         row1.AddThemeConstantOverride("h_separation", 6);
         row1.AddThemeConstantOverride("v_separation", 6);
 
-        _runPauseButton = new Button { Text = "Executar (Espaço)" };
+        _runPauseButton = new Button { Text = "Executar (Espaço)", ThemeTypeVariation = UiThemeFactory.PrimaryButton };
         _runPauseButton.Pressed += ToggleRunPause;
 
         _stepButton = new Button { Text = "Passo (F10)" };
@@ -152,7 +152,7 @@ public partial class Main
             MaxValue = 1.0,
             Step = 0.005,
             Value = ClockScale.HzToSlider(_settings.ClockHz),
-            CustomMinimumSize = new Vector2(150, 20),
+            CustomMinimumSize = new Vector2(110, 20),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         _clockSlider.ValueChanged += OnClockSliderChanged;
@@ -164,6 +164,17 @@ public partial class Main
         _effectiveHzLabel = new Label { Text = "Efetivo: 0 Hz" };
         _effectiveHzLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
+        _pulseLamp = new PulseLamp { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        _runStateLabel = new Label
+        {
+            Text = "Pausada",
+            ThemeTypeVariation = UiThemeFactory.Caption,
+            CustomMinimumSize = new Vector2(68, 0)
+        };
+        row1.AddChild(_pulseLamp);
+        row1.AddChild(new Label { Text = "WWPU Mini", ThemeTypeVariation = UiThemeFactory.Brand });
+        row1.AddChild(_runStateLabel);
+        row1.AddChild(new VSeparator());
         row1.AddChild(_runPauseButton);
         row1.AddChild(_stepButton);
         row1.AddChild(_nCyclesSpin);
@@ -175,7 +186,6 @@ public partial class Main
         row1.AddChild(_clockSlider);
         row1.AddChild(_clockValueLabel);
         row1.AddChild(_realTimeButton);
-        row1.AddChild(_effectiveHzLabel);
         rows.AddChild(row1);
 
         HFlowContainer row2 = new HFlowContainer();
@@ -227,6 +237,7 @@ public partial class Main
         row2.AddChild(_variantOption);
         row2.AddChild(_keyboardIn2Check);
         row2.AddChild(_fileStatusLabel);
+        row2.AddChild(_effectiveHzLabel);
         rows.AddChild(row2);
 
         UpdateClockLabel();
@@ -248,8 +259,7 @@ public partial class Main
 
         HBoxContainer topRow = new HBoxContainer();
         topRow.AddThemeConstantOverride("separation", 8);
-        Label title = new Label { Text = "ESTADO DA CPU" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
+        Label title = new Label { Text = "Estado da CPU", ThemeTypeVariation = UiThemeFactory.PanelTitle };
 
         Label baseLbl = new Label { Text = "Base global:" };
         _baseOption = new OptionButton();
@@ -301,6 +311,13 @@ public partial class Main
         _datapathPanel = new DatapathPanel();
         _datapathPanel.Initialize(_host);
         _centerTabs.AddChild(_datapathPanel);
+
+        // O Godot troca "." por "_" no nome do nó; os títulos das abas vêm daqui.
+        string[] tabTitles = { "CPU", "RAM", "Programa", "Portas", "Estado", "Datapath" };
+        for (int i = 0; i < tabTitles.Length; i++)
+        {
+            _centerTabs.SetTabTitle(i, tabTitles[i]);
+        }
 
         return wrapper;
     }

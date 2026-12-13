@@ -42,6 +42,14 @@ public partial class Main
         }
 
         _runPauseButton.Text = running ? "Pausar (Espaço)" : "Executar (Espaço)";
+        UpdateRunState();
+    }
+
+    private void UpdateRunState()
+    {
+        bool halted = _host.Cpu.Halted;
+        _runStateLabel.Text = halted ? "HLT" : _running ? "Executando" : "Pausada";
+        _pulseLamp.SetHalted(halted);
     }
 
     private void OnStepPressed()
@@ -49,13 +57,20 @@ public partial class Main
         SetRunning(false);
         StepTrace trace = _host.Step();
         _traceBottomPanel.AppendTraces(new[] { trace });
+        _pulseLamp.Pulse();
     }
 
     private void OnRunNCyclesPressed()
     {
         SetRunning(false);
         int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
-        _traceBottomPanel.AppendTraces(_host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false).Traces);
+        BatchResult ran = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false);
+        _traceBottomPanel.AppendTraces(ran.Traces);
+        if (ran.Traces.Count > 0)
+        {
+            _pulseLamp.Pulse();
+        }
+
         RefreshAllViews(forceAllCenterTabs: true);
     }
 
@@ -64,6 +79,11 @@ public partial class Main
         SetRunning(false);
         BatchResult batch = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: true);
         _traceBottomPanel.AppendTraces(batch.Traces);
+        if (batch.Traces.Count > 0)
+        {
+            _pulseLamp.Pulse();
+        }
+
         string? note = batch.Reason switch
         {
             StopReason.DebugMode => "Parado: modo CFG Debug ativado.",

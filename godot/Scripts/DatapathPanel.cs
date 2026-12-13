@@ -42,7 +42,7 @@ public partial class DatapathPanel : VBoxContainer
             float w = MathF.Max(size.X, 680f);
             float h = MathF.Max(size.Y, 460f);
 
-            DrawRect(new Rect2(0, 0, w, h), new Color(0.082f, 0.090f, 0.114f));
+            DrawRect(new Rect2(0, 0, w, h), UiThemeFactory.BgInset);
 
             StepTrace? trace = _host.LastTrace;
             CpuSnapshot snap = _host.Cpu.Snapshot();
@@ -83,7 +83,7 @@ public partial class DatapathPanel : VBoxContainer
             Color cActiveData = UiThemeFactory.AccentWriteGreen;
             Color cActiveRead = UiThemeFactory.AccentReadBlue;
             Color cActiveCtrl = UiThemeFactory.AccentWarnAmber;
-            Color cIdleWire = new Color(0.30f, 0.34f, 0.42f, 0.85f);
+            Color cIdleWire = new Color(0.40f, 0.44f, 0.48f, 0.85f);
 
             // Barramentos e setas (sólidas = dados/endereço, tracejadas = controle/status)
             // PC -> PM (endereço)
@@ -259,10 +259,10 @@ public partial class DatapathPanel : VBoxContainer
 
         Label banner = new Label
         {
-            Text = "Datapath Conceitual (Figura 1) — valores e caminhos em tempo real via StepTrace",
+            Text = "Datapath conceitual (Figura 1): valores e caminhos em tempo real",
+            ThemeTypeVariation = UiThemeFactory.Caption,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        banner.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
         AddChild(banner);
 
         ScrollContainer scroll = new ScrollContainer
