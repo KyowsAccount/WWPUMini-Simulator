@@ -289,6 +289,53 @@ public sealed class AssemblerTests
         Assert.False(Assembler.Assemble(source).Success);
     }
 
+    // Coluna (1-based) do trecho com problema, para o editor apontar o lugar exato.
+    [Theory]
+    [InlineData("    FOO R1", 5)]
+    [InlineData("loop: FOO R1", 7)]
+    [InlineData("ADD R1, R2, R9", 13)]
+    [InlineData("LDI R1, 256", 9)]
+    [InlineData("JMP nowhere", 5)]
+    [InlineData("BRC XYZ, 0", 5)]
+    [InlineData("OUT 1, R9", 8)]
+    [InlineData("ADD R1, R2", 1)]
+    public void Assemble_ErrorsCarryTheColumnOfTheOffendingText(string source, int column)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Equal(column, res.Errors[0].Column);
+    }
+
+    [Fact]
+    public void Assemble_UnknownMnemonic_SuggestsTheClosestOne()
+    {
+        AssemblyDiagnostic error = Assert.Single(Assembler.Assemble("ADDD R1, R2, R3").Errors);
+        Assert.Contains("Quis dizer 'ADD'?", error.Message);
+    }
+
+    [Fact]
+    public void Assemble_UndefinedLabel_SuggestsDefinedLabelsAndDefines()
+    {
+        AssemblyResult res = Assembler.Assemble("inicio:\n    JMP inicioo\n.define LIMITE 5\n    LDI R1, LIMTE");
+        Assert.Contains(res.Errors, e => e.Line == 2 && e.Message.Contains("Quis dizer 'inicio'?"));
+        Assert.Contains(res.Errors, e => e.Line == 4 && e.Message.Contains("Quis dizer 'LIMITE'?"));
+    }
+
+    [Fact]
+    public void Assemble_UnknownFlagAndCfgMode_SuggestNames()
+    {
+        AssemblyResult res = Assembler.Assemble("BRC ZFF, 0\nCFG SafeMod, 1");
+        Assert.Contains(res.Errors, e => e.Line == 1 && e.Message.Contains("Quis dizer 'ZF'?"));
+        Assert.Contains(res.Errors, e => e.Line == 2 && e.Message.Contains("Quis dizer 'SafeMode'?"));
+    }
+
+    [Fact]
+    public void Assemble_NothingCloseEnough_AddsNoSuggestion()
+    {
+        AssemblyDiagnostic error = Assert.Single(Assembler.Assemble("XYZZY R1").Errors);
+        Assert.DoesNotContain("Quis dizer", error.Message);
+    }
+
     [Theory]
     [InlineData("FOO R1, R2", 1)]
     [InlineData("ADD R1, R2", 1)]

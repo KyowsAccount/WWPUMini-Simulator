@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Wwpu.Core;
 
@@ -11,7 +12,8 @@ public enum DiagnosticSeverity
     Error
 }
 
-public sealed record AssemblyDiagnostic(int Line, string Message, DiagnosticSeverity Severity);
+/// <summary>Diagnóstico de montagem. <c>Column</c> é 1-based (0 = sem posição) e aponta o trecho com problema.</summary>
+public sealed record AssemblyDiagnostic(int Line, string Message, DiagnosticSeverity Severity, int Column = 0);
 
 public sealed record AssemblyResult(
     ImmutableArray<ushort> Words,
@@ -28,7 +30,7 @@ public sealed record AssemblyResult(
 /// <summary>Assembler de 2 passos da WWPU Mini (SPEC §5).</summary>
 public static class Assembler
 {
-    private readonly record struct PendingInstruction(int Line, int Address, string Mnemonic, string OperandsText);
+    private readonly record struct PendingInstruction(int Line, int Address, string Mnemonic, string OperandsText, int Start);
 
     private static readonly Dictionary<string, Opcode> Mnemonics = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -163,7 +165,8 @@ public static class Assembler
             }
 
             SplitMnemonic(text, out string mnemonic, out string operandsText);
-            pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText));
+            int start = Math.Max(0, StripComment(lines[i]).LastIndexOf(text, StringComparison.Ordinal));
+            pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText, start));
         }
 
         // Passo 2: resolução de operandos e codificação
@@ -183,6 +186,9 @@ public static class Assembler
             }
         }
 
+        FillColumns(errors, lines, pending);
+        FillColumns(warnings, lines, pending);
+
         bool ok = errors.Count == 0;
         return new AssemblyResult(
             Words: ok ? ImmutableArray.Create(words) : ImmutableArray<ushort>.Empty,
@@ -192,6 +198,107 @@ public static class Assembler
             Defines: defines.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase),
             Errors: errors.ToImmutableArray(),
             Warnings: warnings.ToImmutableArray());
+    }
+
+    private static IEnumerable<string> SymbolNames(Dictionary<string, int>? labels, Dictionary<string, int> defines)
+    {
+        foreach (string name in defines.Keys)
+        {
+            yield return name;
+        }
+
+        if (labels is not null)
+        {
+            foreach (string name in labels.Keys)
+            {
+                yield return name;
+            }
+        }
+    }
+
+    /// <summary>" Quis dizer 'X'?" com o candidato mais parecido (distância de edição curta), ou vazio.</summary>
+    private static string Suggest(string token, IEnumerable<string> candidates)
+    {
+        int limit = token.Length <= 4 ? 1 : 2;
+        string? best = null;
+        int bestDistance = int.MaxValue;
+        foreach (string candidate in candidates)
+        {
+            int distance = EditDistance(token.ToUpperInvariant(), candidate.ToUpperInvariant());
+            if (distance <= limit
+                && (distance < bestDistance
+                    || (distance == bestDistance && string.CompareOrdinal(candidate, best) < 0)))
+            {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+
+        return best is null ? string.Empty : $" Quis dizer '{best}'?";
+    }
+
+    private static int EditDistance(string a, string b)
+    {
+        int[] previous = new int[b.Length + 1];
+        int[] current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+        {
+            previous[j] = j;
+        }
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            current[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+
+            (previous, current) = (current, previous);
+        }
+
+        return previous[b.Length];
+    }
+
+    /// <summary>
+    /// Coluna do trecho citado entre aspas simples na mensagem (a primeira ocorrência como palavra inteira
+    /// depois do início da instrução); sem trecho citado, aponta o começo da instrução.
+    /// </summary>
+    private static void FillColumns(List<AssemblyDiagnostic> diagnostics, string[] lines, List<PendingInstruction> pending)
+    {
+        Dictionary<int, int> startByLine = new();
+        foreach (PendingInstruction inst in pending)
+        {
+            startByLine[inst.Line] = inst.Start;
+        }
+
+        for (int i = 0; i < diagnostics.Count; i++)
+        {
+            AssemblyDiagnostic d = diagnostics[i];
+            if (d.Column != 0 || d.Line < 1 || d.Line > lines.Length)
+            {
+                continue;
+            }
+
+            string raw = StripComment(lines[d.Line - 1]);
+            startByLine.TryGetValue(d.Line, out int start);
+            int column = start + 1;
+            Match quoted = Regex.Match(d.Message, "'([^']+)'");
+            if (quoted.Success)
+            {
+                Match hit = Regex.Match(
+                    raw[start..],
+                    $"(?<![A-Za-z0-9_]){Regex.Escape(quoted.Groups[1].Value)}(?![A-Za-z0-9_])",
+                    RegexOptions.IgnoreCase);
+                if (hit.Success)
+                {
+                    column = start + hit.Index + 1;
+                }
+            }
+
+            diagnostics[i] = d with { Column = column };
+        }
     }
 
     private static string StripComment(string line)
@@ -327,7 +434,10 @@ public static class Assembler
 
         if (!Mnemonics.TryGetValue(inst.Mnemonic, out Opcode op))
         {
-            errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução desconhecida: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
+            errors.Add(new AssemblyDiagnostic(
+                inst.Line,
+                $"Instrução desconhecida: '{inst.Mnemonic}'.{Suggest(inst.Mnemonic, Mnemonics.Keys)}",
+                DiagnosticSeverity.Error));
             return false;
         }
 
@@ -475,7 +585,7 @@ public static class Assembler
                 {
                     errors.Add(new AssemblyDiagnostic(
                         inst.Line,
-                        $"Condição BRC inválida: '{ops[0]}' (esperado 1..6 ou PF, NF, ZF, NZF, NOF, OF).",
+                        $"Condição BRC inválida: '{ops[0]}' (esperado 1..6 ou PF, NF, ZF, NZF, NOF, OF).{Suggest(ops[0], BrcConditions.Keys)}",
                         DiagnosticSeverity.Error));
                     return false;
                 }
@@ -756,7 +866,7 @@ public static class Assembler
             return false;
         }
 
-        errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{token}'.", DiagnosticSeverity.Error));
+        errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{token}'.{Suggest(token, CfgModes.Keys)}", DiagnosticSeverity.Error));
         mode = 0;
         return false;
     }
@@ -783,7 +893,7 @@ public static class Assembler
         else if (!TryParseIntegerLiteral(token, out value, out string literalError))
         {
             string msg = IsValidIdentifier(token)
-                ? $"Símbolo ou rótulo indefinido: '{token}'."
+                ? $"Símbolo ou rótulo indefinido: '{token}'.{Suggest(token, SymbolNames(allowLabels ? labels : null, defines))}"
                 : literalError;
             errors.Add(new AssemblyDiagnostic(lineNumber, msg, DiagnosticSeverity.Error));
             value = 0;
@@ -792,7 +902,7 @@ public static class Assembler
 
         if (value < min || value > max)
         {
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Valor {value} fora do intervalo permitido ({min}..{max}).", DiagnosticSeverity.Error));
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Valor '{token}'{(token == value.ToString(CultureInfo.InvariantCulture) ? string.Empty : $" (= {value})")} fora do intervalo permitido ({min}..{max}).", DiagnosticSeverity.Error));
             value = 0;
             return false;
         }
