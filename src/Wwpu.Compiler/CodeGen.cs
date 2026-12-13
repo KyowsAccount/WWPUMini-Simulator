@@ -74,9 +74,43 @@ internal sealed class CodeGen
 
     // ---------------- emissão ----------------
 
-    private void Emit(string text) => _lines.Add(new AsmLine("    " + text, _curLine));
+    private static readonly HashSet<string> AluMnemonics = new() { "ADD", "ADI", "SUB", "SUI", "AND", "OR", "XOR", "NAND", "NOR", "XNOR" };
 
-    private void Label(string name) => _lines.Add(new AsmLine(name + ":", _curLine));
+    /// <summary>Registrador escrito pela última instrução da ALU, se nada mudou as flags desde então (nem há rótulo no meio).</summary>
+    private int _flagsFromReg = -1;
+
+    private void Emit(string text)
+    {
+        _lines.Add(new AsmLine("    " + text, _curLine));
+        _flagsFromReg = -1;
+        string mnemonic = text.Split(' ')[0];
+        if (!AluMnemonics.Contains(mnemonic))
+        {
+            return;
+        }
+
+        // ADI/SUI escrevem no primeiro operando; as de três registradores, no último
+        string[] operands = text[(mnemonic.Length + 1)..].Split(',');
+        string target = mnemonic is "ADI" or "SUI" ? operands[0] : operands[^1];
+        _flagsFromReg = int.Parse(target.Trim()[1..]);
+    }
+
+    private void Label(string name)
+    {
+        _lines.Add(new AsmLine(name + ":", _curLine));
+        _flagsFromReg = -1; // alguém pode saltar para cá com outras flags
+    }
+
+    /// <summary>Deixa ZF/PF refletindo o valor do registrador, sem repetir a conta se a última instrução já os deixou assim.</summary>
+    private void EmitFlagsOf(int reg)
+    {
+        if (_flagsFromReg == reg && !_program.UsesSafeMode)
+        {
+            return;
+        }
+
+        Emit($"ADI {R(reg)}, 0");
+    }
 
     private string NewLabel() => $"L{++_labelCounter}";
 
@@ -597,7 +631,7 @@ internal sealed class CodeGen
                 }
                 else
                 {
-                    Emit($"ADI {R(a.Reg)}, 0");
+                    EmitFlagsOf(a.Reg);
                     Emit($"BRC {(jumpWhen ? "NZF" : "ZF")}, {target}");
                 }
 
@@ -657,7 +691,7 @@ internal sealed class CodeGen
             {
                 if (c.Value == 0)
                 {
-                    Emit($"ADI {R(a.Reg)}, 0");
+                    EmitFlagsOf(a.Reg);
                 }
                 else
                 {
@@ -1253,15 +1287,29 @@ internal sealed class CodeGen
             return Op.R(result, true);
         }
 
-        // sem endereçamento indireto: sequência de comparações (índice fora do vetor devolve 0)
+        // sem endereçamento indireto: sequência de comparações; o último elemento não precisa de teste
+        // (um índice fora do vetor é indefinido, como em C: na prática cai no último elemento)
         int counter = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
         string end = NewLabel();
-        Emit($"LDI {R(result)}, 0");
         int size = v.ArraySize ?? 0;
         for (int k = 0; k < size; k++)
         {
+            if (k == size - 1)
+            {
+                Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
+                break;
+            }
+
             string next = NewLabel();
-            Emit(k == 0 ? $"ADI {R(counter)}, 0" : $"SUI {R(counter)}, 1");
+            if (k == 0)
+            {
+                EmitFlagsOf(counter);
+            }
+            else
+            {
+                Emit($"SUI {R(counter)}, 1");
+            }
+
             Emit($"BRC NZF, {next}");
             Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
             Emit($"JMP {end}");
@@ -1304,8 +1352,22 @@ internal sealed class CodeGen
         int size = v.ArraySize ?? 0;
         for (int k = 0; k < size; k++)
         {
+            if (k == size - 1)
+            {
+                Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
+                break;
+            }
+
             string next = NewLabel();
-            Emit(k == 0 ? $"ADI {R(counter)}, 0" : $"SUI {R(counter)}, 1");
+            if (k == 0)
+            {
+                EmitFlagsOf(counter);
+            }
+            else
+            {
+                Emit($"SUI {R(counter)}, 1");
+            }
+
             Emit($"BRC NZF, {next}");
             Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
             Emit($"JMP {end}");
