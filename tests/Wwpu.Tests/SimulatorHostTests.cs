@@ -1,0 +1,220 @@
+using System.IO;
+using System.Linq;
+using Wwpu.Core;
+using Xunit;
+
+namespace Wwpu.Tests;
+
+/// <summary>Lógica de sessão do simulador (montar/carregar, traces, breakpoints, CSV) testada sem a interface.</summary>
+public sealed class SimulatorHostTests
+{
+    private static SimulatorHost Loaded(string source, CpuVariant variant = CpuVariant.Normal)
+    {
+        SimulatorHost host = new SimulatorHost(variant);
+        Assert.True(host.AssembleAndLoad(source).Success);
+        return host;
+    }
+
+    [Fact]
+    public void AssembleAndLoad_Success_LoadsProgramResetsAndRaisesEvents()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        int assembled = 0;
+        int changed = 0;
+        host.ProgramAssembled += _ => assembled++;
+        host.StateChanged += () => changed++;
+
+        AssemblyResult result = host.AssembleAndLoad("LDI R1, 5\nHLT");
+
+        Assert.True(result.Success);
+        Assert.Same(result, host.LastAssembly);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 1, 5), host.Cpu.ReadProgramWord(0));
+        Assert.Equal((1, 1), (assembled, changed));
+    }
+
+    [Fact]
+    public void AssembleAndLoad_Error_KeepsThePreviousProgram()
+    {
+        SimulatorHost host = Loaded("LDI R1, 5\nHLT");
+        int assembled = 0;
+        host.ProgramAssembled += r => assembled += r.Success ? 0 : 1;
+
+        AssemblyResult bad = host.AssembleAndLoad("FOO R1");
+
+        Assert.False(bad.Success);
+        Assert.Equal(1, assembled);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 1, 5), host.Cpu.ReadProgramWord(0));
+    }
+
+    [Fact]
+    public void Step_RecordsTrace_AndRaisesSteppedAndStateChanged()
+    {
+        SimulatorHost host = Loaded("LDI R1, 5\nHLT");
+        int stepped = 0;
+        int changed = 0;
+        host.Stepped += _ => stepped++;
+        host.StateChanged += () => changed++;
+
+        StepTrace trace = host.Step();
+
+        Assert.Same(trace, host.LastTrace);
+        Assert.Single(host.Traces);
+        Assert.Equal(5, host.Cpu.GetRegister(1));
+        Assert.Equal((1, 1), (stepped, changed));
+        Assert.NotNull(host.PreviousSnapshot);
+        Assert.Equal(0, host.PreviousSnapshot!.Registers[1]);
+    }
+
+    [Fact]
+    public void Traces_AreCappedAtMaxTraceLines_KeepingTheNewest()
+    {
+        SimulatorHost host = Loaded("loop: JMP loop");
+        for (int i = 0; i < SimulatorHost.MaxTraceLines + 50; i++)
+        {
+            host.Step();
+        }
+
+        Assert.Equal(SimulatorHost.MaxTraceLines, host.Traces.Count);
+        Assert.Equal(51, host.Traces[0].Cycle);
+    }
+
+    [Fact]
+    public void OutHistory_KeepsTheMostRecentFirst_UpToTheLimit()
+    {
+        SimulatorHost host = Loaded("loop: ADI R1, 1\nOUT 1, R1\nJMP loop");
+        for (int i = 0; i < 300; i++)
+        {
+            host.Step();
+        }
+
+        Assert.Equal(SimulatorHost.MaxOutHistory, host.OutHistory.Count);
+        Assert.Equal(host.Cpu.GetOutput(1), host.OutHistory[0].Value);
+        Assert.True(host.OutHistory[0].Cycle > host.OutHistory[1].Cycle);
+    }
+
+    [Fact]
+    public void ToggleBreakpoint_AddsAndRemoves_AndRaisesStateChanged()
+    {
+        SimulatorHost host = Loaded("NOP\nHLT");
+        int changed = 0;
+        host.StateChanged += () => changed++;
+
+        host.ToggleBreakpoint(1);
+        Assert.Contains((byte)1, host.Breakpoints);
+        host.ToggleBreakpoint(1);
+        Assert.Empty(host.Breakpoints);
+        Assert.Equal(2, changed);
+    }
+
+    [Fact]
+    public void GetCurrentPcLine1Based_FollowsTheAssembledSource()
+    {
+        SimulatorHost host = Loaded("; comentário\n    LDI R1, 1\n\n    HLT");
+        Assert.Equal(2, host.GetCurrentPcLine1Based());
+        host.Step();
+        Assert.Equal(4, host.GetCurrentPcLine1Based());
+    }
+
+    [Fact]
+    public void LoadHex_LoadsWords_AndReturnsTheDisassembly()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        string hex = HexLoader.Export(new[] { Isa.EncodeImmediate(Opcode.Ldi, 2, 9), Isa.EncodeSimple(Opcode.Hlt) });
+
+        HexLoadResult result = host.LoadHex(hex, out string source);
+
+        Assert.True(result.Success);
+        Assert.Equal("LDI R2, 9\nHLT", source);
+        Assert.Null(host.LastAssembly);
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 2, 9), host.Cpu.ReadProgramWord(0));
+    }
+
+    [Fact]
+    public void ExportTracesCsv_QuotesFieldsThatContainCommas()
+    {
+        SimulatorHost host = Loaded("ADD R1, R2, R3\nHLT");
+        host.Step();
+
+        string[] lines = host.ExportTracesCsv().Split('\n', System.StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.StartsWith("Ciclo,Instrucao,", lines[0]);
+        Assert.Contains("\"ADD R1, R2, R3\"", lines[1]);
+    }
+
+    [Fact]
+    public void FormatTraceChanges_DescribesRegisterFlagsRamPortAndHalt()
+    {
+        SimulatorHost host = Loaded("LDI R1, 255\nADI R1, 1\nSTR R1, [3]\nOUT 2, R1\nHLT");
+        string[] changes = Enumerable.Range(0, 5).Select(_ => SimulatorHost.FormatTraceChanges(host.Step())).ToArray();
+
+        Assert.Contains("R1+R0=255(0xFF)", changes[0]);
+        Assert.Contains("F[OF=1,ZF=1,PF=0,NF=0]", changes[1]);
+        Assert.Contains("RAM[3]=0x00", changes[2]);
+        Assert.Contains("OUT2=0x00", changes[3]);
+        Assert.Contains("HLT", changes[4]);
+    }
+
+    [Fact]
+    public void Reset_ClearsTracesAndHistory_KeepsTheProgram()
+    {
+        SimulatorHost host = Loaded("LDI R1, 5\nHLT");
+        host.Step();
+        host.Reset();
+
+        Assert.Empty(host.Traces);
+        Assert.Null(host.LastTrace);
+        Assert.Equal(0, host.Cpu.GetRegister(1));
+        Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 1, 5), host.Cpu.ReadProgramWord(0));
+    }
+
+    [Fact]
+    public void SetVariant_SwitchesTheCpuVariant()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        host.SetVariant(CpuVariant.Network);
+        Assert.Equal(CpuVariant.Network, host.Cpu.Options.Variant);
+    }
+
+    // ---------- tabela de comandos da GPU a partir de caminhos candidatos ----------
+
+    private static string TempJson(string content)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"wwpu_gpu_{System.Guid.NewGuid():N}.json");
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    [Fact]
+    public void GpuCommandTable_LoadFirstExisting_PicksTheFirstValidFile_IgnoringEmptyAndMissingPaths()
+    {
+        string valid = TempJson("{\"provisional\": false, \"commands\": [{\"code\": 5, \"name\": \"PND\"}]}");
+        try
+        {
+            GpuCommandTable table = GpuCommandTable.LoadFirstExisting(new[] { "", "/nao/existe.json", valid });
+            Assert.Equal(GpuCommandKind.Pnd, table.Resolve(5).Kind);
+            Assert.False(table.IsProvisional);
+        }
+        finally
+        {
+            File.Delete(valid);
+        }
+    }
+
+    [Fact]
+    public void GpuCommandTable_LoadFirstExisting_InvalidJsonFallsToNextCandidate_ThenToDefault()
+    {
+        string broken = TempJson("{ isso não é json");
+        string valid = TempJson("{\"commands\": [{\"code\": 7, \"name\": \"DRW\"}]}");
+        try
+        {
+            Assert.Equal(GpuCommandKind.Drw, GpuCommandTable.LoadFirstExisting(new[] { broken, valid }).Resolve(7).Kind);
+            Assert.Same(GpuCommandTable.Default, GpuCommandTable.LoadFirstExisting(new[] { broken }));
+            Assert.Same(GpuCommandTable.Default, GpuCommandTable.LoadFirstExisting(new string[0]));
+        }
+        finally
+        {
+            File.Delete(broken);
+            File.Delete(valid);
+        }
+    }
+}

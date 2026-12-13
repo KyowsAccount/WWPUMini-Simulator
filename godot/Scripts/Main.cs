@@ -66,7 +66,12 @@ public partial class Main : Control
     {
         Theme = UiThemeFactory.CreateDarkMonospaceTheme();
         _settings = SimulatorSettings.Load();
-        _host = new SimulatorHost(_settings.Variant);
+        // No build exportado res:// fica dentro do PCK; vale o arquivo ao lado do executável (o export o copia).
+        _host = new SimulatorHost(_settings.Variant, GpuCommandTable.LoadFirstExisting(new[]
+        {
+            Path.Combine(OS.GetExecutablePath().GetBaseDir(), "gpu_commands.json"),
+            ProjectSettings.GlobalizePath("res://gpu_commands.json")
+        }));
 
         BuildUi();
         ConnectSignals();

@@ -2,16 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using Godot;
-using Wwpu.Core;
 
-namespace Wwpu.GodotApp;
+namespace Wwpu.Core;
 
 public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, byte Pc);
 
 /// <summary>
-/// Ponte entre a interface Godot e <see cref="WwpuCpu"/>.
-/// Não contém nenhuma lógica da CPU; consome apenas APIs públicas e <see cref="StepTrace"/>.
+/// Sessão do simulador: CPU, programa montado, traces, histórico de OUT e breakpoints.
+/// Sem dependência do Godot: a interface só consome esta classe e <see cref="StepTrace"/>.
 /// </summary>
 public sealed class SimulatorHost
 {
@@ -24,10 +22,14 @@ public sealed class SimulatorHost
     private readonly List<OutHistoryEntry> _outHistory = new List<OutHistoryEntry>();
     private readonly HashSet<byte> _breakpoints = new HashSet<byte>();
 
-    public SimulatorHost(CpuVariant initialVariant)
+    public SimulatorHost(CpuVariant initialVariant, GpuCommandTable? gpuCommands = null)
     {
         Cpu = new WwpuCpu(new SimulatorOptions { Variant = initialVariant });
-        Cpu.Gpu.CommandTable = LoadGpuCommandTable();
+        if (gpuCommands is not null)
+        {
+            Cpu.Gpu.CommandTable = gpuCommands;
+        }
+
     }
 
     public WwpuCpu Cpu { get; }
@@ -404,34 +406,5 @@ public sealed class SimulatorHost
         _traces.Clear();
         _outHistory.Clear();
         DisplayChanged?.Invoke();
-    }
-
-    private static GpuCommandTable LoadGpuCommandTable()
-    {
-        string exeDir = OS.GetExecutablePath().GetBaseDir();
-        string[] candidates = new string[]
-        {
-            Path.Combine(exeDir, "gpu_commands.json"),
-            ProjectSettings.GlobalizePath("res://gpu_commands.json")
-        };
-
-        foreach (string path in candidates)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                return GpuCommandTable.LoadFromJson(File.ReadAllText(path, Encoding.UTF8));
-            }
-            catch
-            {
-                // Se o JSON estiver inválido, cai para o próximo candidato ou tabela padrão.
-            }
-        }
-
-        return GpuCommandTable.Default;
     }
 }
