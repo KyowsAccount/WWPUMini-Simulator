@@ -88,6 +88,30 @@ func _init() -> void:
 			(d as FileDialog).hide()
 	_check(dialog_open, "Ctrl+S sem arquivo abre o diálogo de salvar")
 
+	# 3b) salvar: depois de escolher o arquivo, Ctrl+S grava direto; abrir carrega o texto
+	var path := ProjectSettings.globalize_path("user://ui_smoke.asm")
+	var save_dialog: FileDialog = null
+	var open_dialog: FileDialog = null
+	for d in _all(scene, "FileDialog", []):
+		if (d as FileDialog).file_mode == FileDialog.FILE_MODE_SAVE_FILE:
+			save_dialog = d
+		else:
+			open_dialog = d
+	code.text = "    LDI R1, 1\n    HLT\n"
+	await _key(KEY_S, true)
+	save_dialog.file_selected.emit(path)
+	save_dialog.hide()  # o diálogo é modal: na interface real ele fecha sozinho ao escolher o arquivo
+	await create_timer(0.3).timeout
+	_check(FileAccess.get_file_as_string(path) == code.text, "salvar grava o texto do editor no arquivo escolhido")
+	code.text = "    LDI R1, 2\n    HLT\n"
+	await _key(KEY_S, true)
+	_check(FileAccess.get_file_as_string(path) == code.text, "Ctrl+S com arquivo definido regrava sem perguntar")
+	code.text = ""
+	open_dialog.file_selected.emit(path)
+	await create_timer(0.3).timeout
+	_check(code.text == "    LDI R1, 2\n    HLT\n", "abrir carrega o arquivo no editor")
+	DirAccess.remove_absolute(path)
+
 	# 4) a tela de lâmpadas cabe inteira no espaço disponível
 	var matrix: Control = _all(scene, "Control", []).filter(func(c): return c.get_script() != null and c.get_script().resource_path.ends_with("LampMatrixControl.cs"))[0]
 	var scroll := matrix.get_parent().get_parent() as ScrollContainer

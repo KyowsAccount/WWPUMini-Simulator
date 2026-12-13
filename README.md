@@ -25,12 +25,15 @@ dotnet test WwpuMiniSimulator.sln --nologo -v q
 # Verificar que a interface cabe em 1280×720 lógicos em todas as abas (precisa do Godot 4.7.2 .NET no PATH)
 dotnet build godot/Wwpu.Godot.csproj --nologo -v q
 godot --headless --path godot -s ../scripts/check_ui_min_size.gd
+
+# Teste de fumaça da interface: erro com coluna, breakpoint na margem, Ctrl+S, abrir/salvar, tela inteira, "Até HLT/BP"
+godot --headless --path godot -s ../scripts/ui_smoke.gd
 ```
 
 Para abrir e executar o simulador visual:
 1. Abra o **Godot 4.7.2 (.NET)** e importe `godot/project.godot`.
 2. Pressione **F5** no Godot para iniciar a janela principal.
-3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **Ctrl+S** ou **F5** para montar e carregar.
+3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **F5** para montar e carregar (grava antes, se já houver arquivo). **Ctrl+S** salva (abre "Salvar" quando ainda não há arquivo) e monta. Erros aparecem na lista abaixo do editor com linha, coluna e, quando dá, "Quis dizer…?"; clicar num erro leva o cursor ao trecho. Clique na margem do editor para marcar um breakpoint (vale só em linhas com instrução e acompanha a aba Programa).
 
 ## Atalhos e Recursos da Interface
 - **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
@@ -53,6 +56,7 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 | `05_teste_de_portas.asm` | Normal | Independência dos bancos `IN`/`OUT` e seleção de porta pelo campo da instrução |
 | `06_gpu_4bagp_demo.asm` | GPU | Linha Bresenham (`DRW`), ponto (`PND`), `MBS` e consulta (`PXD` → `IN 1`) |
 | `07_network_indireto.asm` | Network | Acesso indireto à RAM com `OUT 6`, `STRX` e `LODX` |
+| `08_busca_binaria.asm` | Network | Busca binária numa tabela ordenada de 16 bytes (`IN 1` = valor, `OUT 1` = índice ou 255); compara com `SUB` + `PF`/`ZF` |
 
 ## Customização (Texturas e Comandos GPU)
 - **Texturas das lâmpadas:** gere novamente os padrões com `python3 scripts/generate_lamp_textures.py` ou substitua `lamp_off.png` e `lamp_on.png` em `godot/textures/` (ou em `textures/` ao lado do executável exportado).
