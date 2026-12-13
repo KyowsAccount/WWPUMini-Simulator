@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Wwpu.Core;
 
 namespace Wwpu.Compiler;
 
@@ -41,7 +42,8 @@ internal sealed class Resolver
     private readonly Dictionary<FuncDecl, HashSet<FuncDecl>> _calls = new();
     private readonly List<(Var Var, Expr Init)> _constCandidates = new();
     private readonly List<(Var Var, DeclStmt Decl)> _arrays = new();
-    private readonly Scope _globals = new(null);
+    private readonly Scope _root = new(null);
+    private readonly Scope _globals;
     private Scope _scope;
     private FuncDecl? _current;
     private int _loopDepth;
@@ -51,6 +53,15 @@ internal sealed class Resolver
         _program = program;
         _diag = diag;
         _python = program.Language == SourceLanguage.Python;
+
+        // Máscaras dos modos do CFG (ZeroReg = 1, FlagsLock = 2, ... SafeMode = 64, Bit7 = 128) valem em qualquer lugar,
+        // mas ficam um escopo acima das globais: o programa pode declarar uma variável com o mesmo nome.
+        for (int bit = 0; bit < CfgBits.Names.Length; bit++)
+        {
+            _root.Names[CfgBits.Names[bit]] = new Var(CfgBits.Names[bit], null, 0) { ConstValue = 1 << bit, ReadOnly = true, Assignments = 1 };
+        }
+
+        _globals = new Scope(_root);
         _scope = _globals;
     }
 
@@ -684,19 +695,15 @@ internal sealed class Resolver
             call.Args[i] = BindExpr(call.Args[i]);
         }
 
-        if (call.Name == "cfg" && (call.Args.Count == 0 || call.Args[0] is not IntLit { Value: not 6 }))
+        if (call.Name == "cfg")
         {
-            _program.UsesSafeMode = true;
-        }
-
-        if (call.Name == "cfg" && call.Args.Count == 2 && call.Args[0] is IntLit { Value: 1 or 3 or 4 or 5 } cfgMode
-            && call.Args[1] is not IntLit { Value: 0 })
-        {
-            string[] names = { "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode" };
-            _diag.Error(call.Line, call.Col,
-                $"O modo {cfgMode.Value} ({names[cfgMode.Value]}) do CFG não pode ser ligado em C ou Python: ele muda o que o compilador assume " +
-                "(flags, RAM ou desvios) e o programa gerado funcionaria errado. Para usar este modo, escreva em assembly " +
-                "(\"Ver assembly gerado\" → \"Usar como assembly\", ou escolha Assembly na lista de linguagens).");
+            // com o SafeMode possível, somas, * e << constantes não são dobradas (quem satura é a máquina);
+            // se o valor ainda não é conhecido aqui, assume que pode ligá-lo
+            int? mask = call.Args.Count == 1 ? ConstEval(call.Args[0], reportErrors: false) : null;
+            if (mask is null || (mask.Value & (1 << (int)CfgMode.SafeMode)) != 0)
+            {
+                _program.UsesSafeMode = true;
+            }
         }
 
         if (Builtins.Contains(call.Name))

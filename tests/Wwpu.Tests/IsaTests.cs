@@ -38,7 +38,7 @@ public sealed class IsaTests
         Assert.Equal((ushort)0x7F0F, Isa.EncodeJmp(127));
         Assert.Equal((ushort)0x7F70, Isa.EncodeBrc(3, 127));
         Assert.Equal((ushort)0x3052, Isa.EncodeMov(2, 6));
-        Assert.Equal((ushort)0x01D4, Isa.EncodeCfg(6, true));
+        Assert.Equal((ushort)0x4014, Isa.EncodeCfg(0x40));
         Assert.Equal((ushort)0x0000, Isa.EncodeSimple(Opcode.Nop));
         Assert.Equal((ushort)0x0013, Isa.EncodeSimple(Opcode.Hlt));
         Assert.Equal((ushort)0x0355, Isa.EncodeIndirect(Opcode.Strx, 2, 3));
@@ -90,7 +90,7 @@ public sealed class IsaTests
             (InstructionFormat.Mov, Isa.EncodeMov(7, 7)),
             (InstructionFormat.Jmp, Isa.EncodeJmp(255)),
             (InstructionFormat.Brc, Isa.EncodeBrc(7, 255)),
-            (InstructionFormat.Cfg, Isa.EncodeCfg(7, true)),
+            (InstructionFormat.Cfg, Isa.EncodeCfg(0xFF)),
             (InstructionFormat.Indirect, Isa.EncodeIndirect(Opcode.Strx, 7, 7)),
             (InstructionFormat.None, Isa.EncodeSimple(Opcode.Hlt)),
         };
@@ -151,8 +151,8 @@ public sealed class IsaTests
         DecodedInstruction brc = Isa.Decode(Isa.EncodeBrc(3, 42));
         Assert.Equal((3, 42), (brc.Cond, brc.Target));
 
-        DecodedInstruction cfg = Isa.Decode(Isa.EncodeCfg(6, true));
-        Assert.Equal((6, true), (cfg.Mode, cfg.State));
+        DecodedInstruction cfg = Isa.Decode(Isa.EncodeCfg(0x41));
+        Assert.Equal(0x41, cfg.Imm8);
 
         DecodedInstruction ind = Isa.Decode(Isa.EncodeIndirect(Opcode.Lodx, 1, 2));
         Assert.Equal(Opcode.Lodx, ind.Opcode);

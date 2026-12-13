@@ -19,7 +19,8 @@ internal static class T
     public static ushort Mov(int a, int d) => Isa.EncodeMov(a, d);
     public static ushort Jmp(int target) => Isa.EncodeJmp(target);
     public static ushort Brc(BrcCondition c, int target) => Isa.EncodeBrc((int)c, target);
-    public static ushort Cfg(CfgMode m, bool on) => Isa.EncodeCfg((int)m, on);
+    /// <summary>CFG com os modos listados ligados e todos os outros desligados (sem argumentos: desliga tudo).</summary>
+    public static ushort Cfg(params CfgMode[] modes) => Isa.EncodeCfg(CfgBits.Mask(modes));
     public static ushort Hlt() => Isa.EncodeSimple(Opcode.Hlt);
     public static ushort Nop() => Isa.EncodeSimple(Opcode.Nop);
 

@@ -23,7 +23,7 @@ public static class Disassembler
             InstructionFormat.Mov => $"MOV R{d.A}, R{d.D}",
             InstructionFormat.Jmp => $"JMP {FormatTarget(d.Target, labels)}",
             InstructionFormat.Brc => FormatBrc(d, labels),
-            InstructionFormat.Cfg => $"CFG {FormatCfgMode(d.Mode)}, {(d.State ? 1 : 0)}",
+            InstructionFormat.Cfg => $"CFG {CfgBits.Format(d.Imm8)}",
             InstructionFormat.Indirect => $"{d.Mnemonic} R{d.A}, [R{d.B}]",
             _ => $"??? 0x{d.Word:X4}"
         };
@@ -56,18 +56,6 @@ public static class Disassembler
             _ => $"BRC {d.Cond}, {target} ; condicao reservada"
         };
     }
-
-    private static string FormatCfgMode(byte mode) => mode switch
-    {
-        (byte)CfgMode.ZeroReg => "ZeroReg",
-        (byte)CfgMode.FlagsLock => "FlagsLock",
-        (byte)CfgMode.Debug => "Debug",
-        (byte)CfgMode.RomMode => "RomMode",
-        (byte)CfgMode.IgnoreJmps => "IgnoreJMPs",
-        (byte)CfgMode.RcwCram => "RCWCRAM",
-        (byte)CfgMode.SafeMode => "SafeMode",
-        _ => "Reserved"
-    };
 
     private static string FormatTarget(byte target, IReadOnlyDictionary<int, string>? labels)
     {

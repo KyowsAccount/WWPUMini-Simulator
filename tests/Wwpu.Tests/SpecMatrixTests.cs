@@ -105,8 +105,9 @@ public sealed class SpecMatrixTests
     [Fact]
     public void Instruction_Cfg_SetsAndClearsModeBits()
     {
-        WwpuCpu cpu = Run("CFG SafeMode, 1\nCFG FlagsLock, 1\nCFG SafeMode, 0\nHLT");
-        Assert.Equal(1 << (int)CfgMode.FlagsLock, cpu.Cfg);
+        WwpuCpu cpu = Run("CFG ZeroReg|SafeMode\nCFG FlagsLock|Debug\nHLT");
+        Assert.Equal(CfgBits.Mask(CfgMode.FlagsLock, CfgMode.Debug), cpu.Cfg); // o segundo CFG substitui o primeiro
+        Assert.Equal(0, Run("CFG 255\nCFG 0\nHLT").Cfg);                    // CFG 0 desliga todos
     }
 
     [Fact]
@@ -172,14 +173,14 @@ public sealed class SpecMatrixTests
     [Fact]
     public void Mode_ZeroReg_R0IsHardWired()
     {
-        WwpuCpu cpu = Run("LDI R0, 9\nCFG ZeroReg, 1\nMOV R0, R2\nLDI R0, 5\nCFG ZeroReg, 0\nMOV R0, R3\nHLT");
+        WwpuCpu cpu = Run("LDI R0, 9\nCFG ZeroReg\nMOV R0, R2\nLDI R0, 5\nCFG 0\nMOV R0, R3\nHLT");
         Assert.Equal((0, 9), ((int)cpu.GetRegister(2), (int)cpu.GetRegister(3)));
     }
 
     [Fact]
     public void Mode_FlagsLock_KeepsStoredFlags()
     {
-        WwpuCpu cpu = Run("LDI R1, 255\nADI R1, 1\nCFG FlagsLock, 1\nLDI R2, 1\nADI R2, 1\nHLT");
+        WwpuCpu cpu = Run("LDI R1, 255\nADI R1, 1\nCFG FlagsLock\nLDI R2, 1\nADI R2, 1\nHLT");
         Assert.Equal(2, cpu.GetRegister(2));
         Assert.True(cpu.Flags.Of && cpu.Flags.Zf);
     }
@@ -188,7 +189,7 @@ public sealed class SpecMatrixTests
     public void Mode_Debug_SetsTheBit_AndCoreKeepsStepping()
     {
         // A pausa do clock automático é da interface; o núcleo só guarda o bit e continua executando por Step.
-        WwpuCpu cpu = Run("CFG Debug, 1\nLDI R1, 7\nHLT");
+        WwpuCpu cpu = Run("CFG Debug\nLDI R1, 7\nHLT");
         Assert.True(cpu.IsCfgOn(CfgMode.Debug));
         Assert.Equal(7, cpu.GetRegister(1));
     }
@@ -196,7 +197,7 @@ public sealed class SpecMatrixTests
     [Fact]
     public void Mode_RomMode_RamIsReadOnly()
     {
-        WwpuCpu cpu = Run("LDI R1, 5\nSTR R1, [3]\nCFG RomMode, 1\nLDI R1, 9\nSTR R1, [3]\nLOD R2, [3]\nHLT");
+        WwpuCpu cpu = Run("LDI R1, 5\nSTR R1, [3]\nCFG RomMode\nLDI R1, 9\nSTR R1, [3]\nLOD R2, [3]\nHLT");
         Assert.Equal((5, 5), ((int)cpu.ReadRam(3), (int)cpu.GetRegister(2)));
     }
 
@@ -204,30 +205,30 @@ public sealed class SpecMatrixTests
     public void Mode_IgnoreJmps_NeitherJmpNorBrcBranch()
     {
         // ADI R3,0 deixa ZF=1: sem o modo o BRC desviaria e o LDI R2 não rodaria.
-        WwpuCpu cpu = Run("CFG IgnoreJMPs, 1\nJMP a\nLDI R1, 7\na: ADI R3, 0\nBRC ZF, b\nLDI R2, 8\nb: HLT");
+        WwpuCpu cpu = Run("CFG IgnoreJMPs\nJMP a\nLDI R1, 7\na: ADI R3, 0\nBRC ZF, b\nLDI R2, 8\nb: HLT");
         Assert.Equal((7, 8), ((int)cpu.GetRegister(1), (int)cpu.GetRegister(2)));
     }
 
     [Fact]
     public void Mode_RcwCram_ReadsZeroAndWritesZero()
     {
-        WwpuCpu cpu = Run("LDI R1, 5\nSTR R1, [3]\nCFG RCWCRAM, 1\nLOD R2, [3]\nLDI R3, 9\nSTR R3, [3]\nHLT");
+        WwpuCpu cpu = Run("LDI R1, 5\nSTR R1, [3]\nCFG RCWCRAM\nLOD R2, [3]\nLDI R3, 9\nSTR R3, [3]\nHLT");
         Assert.Equal((0, 0), ((int)cpu.GetRegister(2), (int)cpu.ReadRam(3)));
     }
 
     [Fact]
     public void Mode_SafeMode_SaturatesAdditionCarryAt255()
     {
-        Assert.Equal(255, Run("CFG SafeMode, 1\nLDI R1, 250\nADI R1, 10\nHLT").GetRegister(1));
+        Assert.Equal(255, Run("CFG SafeMode\nLDI R1, 250\nADI R1, 10\nHLT").GetRegister(1));
         Assert.Equal(4, Run("LDI R1, 250\nADI R1, 10\nHLT").GetRegister(1));
     }
 
     [Fact]
-    public void Mode_Reserved_Bit7_HasNoEffectAndWarns()
+    public void Mode_Bit7_IsStoredWithoutEffectAndWithoutWarning()
     {
-        WwpuCpu cpu = T.Cpu(T.Cfg(CfgMode.Reserved, true), T.Hlt());
+        WwpuCpu cpu = T.Cpu(T.Cfg(CfgMode.Reserved), T.Hlt());
         StepTrace trace = cpu.Step();
-        Assert.Equal(0, cpu.Cfg);
-        Assert.Contains(trace.Warnings, w => w.Contains("reservado"));
+        Assert.Equal(0x80, cpu.Cfg);
+        Assert.Empty(trace.Warnings);
     }
 }

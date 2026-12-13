@@ -86,8 +86,6 @@ public sealed record DecodedInstruction(
     byte Addr7,
     byte Port,
     byte Cond,
-    byte Mode,
-    bool State,
     byte Target)
 {
     /// <summary>Opcode (valores fora do enum quando <see cref="IsDefined"/> é falso).</summary>
@@ -183,8 +181,6 @@ public static class Isa
             Addr7: (byte)((word >> HighByteShift) & 0x7F),
             Port: a,
             Cond: a,
-            Mode: a,
-            State: ((word >> HighByteShift) & 0x1) != 0,
             Target: (byte)(word >> HighByteShift));
     }
 
@@ -241,9 +237,9 @@ public static class Isa
     public static ushort EncodeBrc(int cond, int target) =>
         Pack(Opcode.Brc, Range(cond, 0, 7, nameof(cond)), Range(target, 0, 255, nameof(target)) << HighByteShift);
 
-    /// <summary>CFG: op[4:0] modo[7:5] estado[8].</summary>
-    public static ushort EncodeCfg(int mode, bool state) =>
-        Pack(Opcode.Cfg, Range(mode, 0, 7, nameof(mode)), state ? 1 << HighByteShift : 0);
+    /// <summary>CFG: op[4:0] imediato[15:8]. Cada bit do imediato liga (1) ou desliga (0) um modo; o CFG inteiro é substituído.</summary>
+    public static ushort EncodeCfg(int value) =>
+        Pack(Opcode.Cfg, 0, Range(value, 0, 255, nameof(value)) << HighByteShift);
 
     /// <summary>STRX/LODX: op[4:0] A[7:5] B[10:8].</summary>
     public static ushort EncodeIndirect(Opcode op, int a, int b)
@@ -281,7 +277,7 @@ public static class Isa
         InstructionFormat.Mov => new[] { Unused(15, 14), RegD(13, 11), Unused(10, 8), RegA(7, 5), OpcodeSpan },
         InstructionFormat.Jmp => new[] { new FieldSpan("alvo", 15, 8, FieldKind.Target), Unused(7, 5), OpcodeSpan },
         InstructionFormat.Brc => new[] { new FieldSpan("alvo", 15, 8, FieldKind.Target), new FieldSpan("flag", 7, 5, FieldKind.Flag), OpcodeSpan },
-        InstructionFormat.Cfg => new[] { Unused(15, 9), new FieldSpan("estado", 8, 8, FieldKind.State), new FieldSpan("modo", 7, 5, FieldKind.Mode), OpcodeSpan },
+        InstructionFormat.Cfg => new[] { new FieldSpan("modos", 15, 8, FieldKind.Mode), Unused(7, 5), OpcodeSpan },
         InstructionFormat.Indirect => new[] { Unused(15, 11), RegB(10, 8), RegA(7, 5), OpcodeSpan },
         _ => new[] { Unused(15, 5), OpcodeSpan }
     };

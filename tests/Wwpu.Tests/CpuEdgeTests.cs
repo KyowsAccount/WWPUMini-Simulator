@@ -44,7 +44,7 @@ public sealed class CpuEdgeTests
     [Fact]
     public void Reset_ClearsStateButKeepsProgram()
     {
-        WwpuCpu cpu = T.Cpu(T.Ldi(1, 9), T.Cfg(CfgMode.SafeMode, true), T.Hlt());
+        WwpuCpu cpu = T.Cpu(T.Ldi(1, 9), T.Cfg(CfgMode.SafeMode), T.Hlt());
         cpu.SetInput(1, 5);
         cpu.WriteRam(3, 3);
         T.RunToHalt(cpu);
@@ -81,7 +81,7 @@ public sealed class CpuEdgeTests
             (T.In(1, 3), (ushort)(T.In(1, 3) | 0xC700)),
             (T.Mov(1, 3), (ushort)(T.Mov(1, 3) | 0xC700)),
             (T.Jmp(9), (ushort)(T.Jmp(9) | 0x00E0)),
-            (T.Cfg(CfgMode.SafeMode, true), (ushort)(T.Cfg(CfgMode.SafeMode, true) | 0xFE00)),
+            (T.Cfg(CfgMode.SafeMode), (ushort)(T.Cfg(CfgMode.SafeMode) | 0x00E0)),
             (T.Hlt(), (ushort)(T.Hlt() | 0xFFE0)),
             (T.Nop(), (ushort)(T.Nop() | 0xFFE0)),
         };
@@ -170,7 +170,7 @@ public sealed class CpuEdgeTests
         WwpuCpu cpu = T.Cpu(
             T.Ldi(1, 255), T.Ldi(2, 1), T.Add(1, 2, 3),        // OF=1, ZF=1
             T.Ldi(4, 7), T.Mov(4, 5), T.Str(4, 1), T.Lod(6, 1),
-            T.In(1, 7), T.Out(2, 4), T.Cfg(CfgMode.Debug, true), T.Nop(), T.Hlt());
+            T.In(1, 7), T.Out(2, 4), T.Cfg(CfgMode.Debug), T.Nop(), T.Hlt());
         T.RunToHalt(cpu);
         Assert.True(cpu.Flags.Of);
         Assert.True(cpu.Flags.Zf);
@@ -181,7 +181,7 @@ public sealed class CpuEdgeTests
     {
         // O 9º bit fica sempre ligado em SUB/SUI/NAND/NOR/XNOR; a saturação só vale para ADD/ADI com carry real.
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 3), T.Ldi(2, 10), T.Sub(1, 2, 3),
+            T.Cfg(CfgMode.SafeMode), T.Ldi(1, 3), T.Ldi(2, 10), T.Sub(1, 2, 3),
             T.Alu(Opcode.Nand, 2, 2, 4), T.Sui(1, 1), T.Hlt()));
         Assert.Equal(249, cpu.GetRegister(3));
         Assert.Equal(245, cpu.GetRegister(4));
@@ -194,7 +194,7 @@ public sealed class CpuEdgeTests
     {
         SimulatorOptions options = new SimulatorOptions { SafeModeFlagsUseRawResult = false };
         WwpuCpu cpu = T.RunToHalt(T.Cpu(options,
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 255), T.Ldi(2, 1), T.Add(1, 2, 3), T.Hlt()));
+            T.Cfg(CfgMode.SafeMode), T.Ldi(1, 255), T.Ldi(2, 1), T.Add(1, 2, 3), T.Hlt()));
         Assert.Equal(255, cpu.GetRegister(3));
         Assert.False(cpu.Flags.Zf); // bruto seria ZF=1
         Assert.True(cpu.Flags.Pf);
@@ -204,7 +204,7 @@ public sealed class CpuEdgeTests
     public void SafeMode_WithFlagsLock_StillSaturatesButKeepsFlags()
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Cfg(CfgMode.SafeMode, true), T.Cfg(CfgMode.FlagsLock, true),
+            T.Cfg(CfgMode.SafeMode, CfgMode.FlagsLock),
             T.Ldi(1, 250), T.Ldi(2, 10), T.Add(1, 2, 3), T.Hlt()));
         Assert.Equal(255, cpu.GetRegister(3));
         Assert.Equal(default, cpu.Flags);
@@ -215,7 +215,7 @@ public sealed class CpuEdgeTests
     [Fact]
     public void ZeroReg_IgnoresWritesToR0_AndTraceMarksIt()
     {
-        WwpuCpu cpu = T.Cpu(T.Cfg(CfgMode.ZeroReg, true), T.Ldi(0, 9), T.Hlt());
+        WwpuCpu cpu = T.Cpu(T.Cfg(CfgMode.ZeroReg), T.Ldi(0, 9), T.Hlt());
         cpu.Step();
         StepTrace ldi = cpu.Step();
         Assert.False(ldi.RegisterWrite!.Applied);
@@ -225,7 +225,7 @@ public sealed class CpuEdgeTests
     [Fact]
     public void ZeroReg_ForcedZeroReadIsReportedInTrace()
     {
-        WwpuCpu cpu = T.Cpu(T.Ldi(0, 9), T.Cfg(CfgMode.ZeroReg, true), T.Mov(0, 1));
+        WwpuCpu cpu = T.Cpu(T.Ldi(0, 9), T.Cfg(CfgMode.ZeroReg), T.Mov(0, 1));
         cpu.Step();
         cpu.Step();
         StepTrace mov = cpu.Step();
@@ -254,9 +254,9 @@ public sealed class CpuEdgeTests
     public void R0_WithZeroRegOn_IsHardWired_NeitherCapturesNorReadsNorWrites()
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Ldi(0, 9), T.Cfg(CfgMode.ZeroReg, true),
+            T.Ldi(0, 9), T.Cfg(CfgMode.ZeroReg),
             T.Ldi(1, 42), T.Ldi(0, 5), T.Mov(0, 2),
-            T.Cfg(CfgMode.ZeroReg, false), T.Mov(0, 3), T.Hlt()));
+            T.Cfg(), T.Mov(0, 3), T.Hlt()));
         Assert.Equal(0, cpu.GetRegister(2)); // leitura forçada a 0 enquanto bloqueado
         Assert.Equal(9, cpu.GetRegister(3)); // byte guardado em R0 permaneceu (nada o capturou nem o escreveu)
     }
@@ -267,7 +267,7 @@ public sealed class CpuEdgeTests
     public void RomMode_PlusRcwCram_BlocksWriteAndReadsZero()
     {
         WwpuCpu cpu = T.Cpu(
-            T.Cfg(CfgMode.RomMode, true), T.Cfg(CfgMode.RcwCram, true),
+            T.Cfg(CfgMode.RomMode, CfgMode.RcwCram),
             T.Ldi(1, 9), T.Str(1, 4), T.Lod(2, 4), T.Hlt());
         cpu.WriteRam(4, 6);
         T.RunToHalt(cpu);
@@ -280,7 +280,7 @@ public sealed class CpuEdgeTests
     {
         SimulatorOptions options = new SimulatorOptions { RomModeOverridesRcwCramWrite = false };
         WwpuCpu cpu = T.Cpu(options,
-            T.Cfg(CfgMode.RomMode, true), T.Cfg(CfgMode.RcwCram, true), T.Ldi(1, 9), T.Str(1, 4), T.Hlt());
+            T.Cfg(CfgMode.RomMode, CfgMode.RcwCram), T.Ldi(1, 9), T.Str(1, 4), T.Hlt());
         cpu.WriteRam(4, 6);
         T.RunToHalt(cpu);
         Assert.Equal(0, cpu.ReadRam(4));
@@ -290,7 +290,7 @@ public sealed class CpuEdgeTests
     public void RcwCram_ReadClearOptionClearsCell()
     {
         SimulatorOptions options = new SimulatorOptions { RcwCramReadClearsCell = true };
-        WwpuCpu cpu = T.Cpu(options, T.Cfg(CfgMode.RcwCram, true), T.Lod(1, 4), T.Hlt());
+        WwpuCpu cpu = T.Cpu(options, T.Cfg(CfgMode.RcwCram), T.Lod(1, 4), T.Hlt());
         cpu.WriteRam(4, 6);
         T.RunToHalt(cpu);
         Assert.Equal(0, cpu.ReadRam(4));
@@ -366,7 +366,7 @@ public sealed class CpuEdgeTests
             IndirectMode = IndirectAddressMode.Register
         };
         WwpuCpu cpu = T.Cpu(options,
-            T.Cfg(CfgMode.RomMode, true), T.Ldi(1, 3), T.Ldi(2, 8), Isa.EncodeIndirect(Opcode.Strx, 2, 1), T.Hlt());
+            T.Cfg(CfgMode.RomMode), T.Ldi(1, 3), T.Ldi(2, 8), Isa.EncodeIndirect(Opcode.Strx, 2, 1), T.Hlt());
         T.RunToHalt(cpu);
         Assert.Equal(0, cpu.ReadRam(3));
     }
@@ -407,19 +407,19 @@ public sealed class CpuEdgeTests
     }
 
     [Fact]
-    public void Cfg_ReservedBitSevenHasNoEffect()
+    public void Cfg_BitSevenIsStoredAndHasNoEffect()
     {
-        WwpuCpu cpu = T.Cpu(Isa.EncodeCfg(7, true));
+        WwpuCpu cpu = T.Cpu(Isa.EncodeCfg(0x80));
         StepTrace trace = cpu.Step();
-        Assert.Equal(0, cpu.Cfg);
-        Assert.NotEmpty(trace.Warnings);
+        Assert.Equal(0x80, cpu.Cfg);
+        Assert.Empty(trace.Warnings);
     }
 
     [Fact]
-    public void Cfg_TogglesIndividualBits()
+    public void Cfg_EachInstructionReplacesTheWholeRegister()
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Cfg(CfgMode.ZeroReg, true), T.Cfg(CfgMode.SafeMode, true), T.Cfg(CfgMode.ZeroReg, false), T.Hlt()));
+            T.Cfg(CfgMode.ZeroReg, CfgMode.SafeMode), T.Cfg(CfgMode.SafeMode), T.Hlt()));
         Assert.False(cpu.IsCfgOn(CfgMode.ZeroReg));
         Assert.True(cpu.IsCfgOn(CfgMode.SafeMode));
         Assert.Equal(0b0100_0000, cpu.Cfg);

@@ -12,7 +12,7 @@ public sealed class ComparisonTechniqueTests
 {
     // R1 = a, R2 = b  ->  R7 = 1 se a < b, senão 0. R0 fica em zero com ZeroReg.
     private const string UnsignedLessThan = """
-            CFG ZeroReg, 1
+            CFG ZeroReg
             XOR R1, R2, R3       ; PF = bit 7 de a ^ b: os bits mais altos são diferentes?
             BRC PF, difere
             SUB R1, R2, R3       ; mesmo bit 7: |a - b| < 128, então PF = 1 só quando a < b

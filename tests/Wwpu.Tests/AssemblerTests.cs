@@ -30,7 +30,7 @@ public sealed class AssemblerTests
             LDI R7, 255
             MOV R3, R4
             HLT
-            CFG SafeMode, 1
+            CFG SafeMode
             STRX R1, [R2]
             LODX R3, [R4]
             """;
@@ -60,7 +60,7 @@ public sealed class AssemblerTests
         Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 7, 255), res.Words[17]);
         Assert.Equal(Isa.EncodeMov(3, 4), res.Words[18]);
         Assert.Equal(Isa.EncodeSimple(Opcode.Hlt), res.Words[19]);
-        Assert.Equal(Isa.EncodeCfg((int)CfgMode.SafeMode, true), res.Words[20]);
+        Assert.Equal(Isa.EncodeCfg(1 << (int)CfgMode.SafeMode), res.Words[20]);
         Assert.Equal(Isa.EncodeIndirect(Opcode.Strx, 1, 2), res.Words[21]);
         Assert.Equal(Isa.EncodeIndirect(Opcode.Lodx, 3, 4), res.Words[22]);
     }
@@ -121,19 +121,22 @@ public sealed class AssemblerTests
     }
 
     [Theory]
-    [InlineData("ZeroReg", CfgMode.ZeroReg, 1)]
-    [InlineData("FlagsLock", CfgMode.FlagsLock, 1)]
-    [InlineData("Debug", CfgMode.Debug, 0)]
-    [InlineData("RomMode", CfgMode.RomMode, 1)]
-    [InlineData("IgnoreJMPs", CfgMode.IgnoreJmps, 1)]
-    [InlineData("RCWCRAM", CfgMode.RcwCram, 1)]
-    [InlineData("SafeMode", CfgMode.SafeMode, 1)]
-    [InlineData("6", CfgMode.SafeMode, 0)]
-    public void Assemble_CfgModes_NamedAndNumeric(string modeText, CfgMode expected, int state)
+    [InlineData("ZeroReg", 0x01)]
+    [InlineData("FlagsLock", 0x02)]
+    [InlineData("Debug", 0x04)]
+    [InlineData("RomMode", 0x08)]
+    [InlineData("IgnoreJMPs", 0x10)]
+    [InlineData("RCWCRAM", 0x20)]
+    [InlineData("SafeMode", 0x40)]
+    [InlineData("Bit7", 0x80)]
+    [InlineData("6", 6)]
+    [InlineData("0x41", 0x41)]
+    [InlineData("0", 0)]
+    public void Assemble_CfgImmediate_NamedAndNumeric(string valueText, int expected)
     {
-        AssemblyResult res = Assembler.Assemble($"cfg {modeText}, {state}");
+        AssemblyResult res = Assembler.Assemble($"cfg {valueText}");
         Assert.True(res.Success);
-        Assert.Equal(Isa.EncodeCfg((int)expected, state != 0), Assert.Single(res.Words));
+        Assert.Equal(Isa.EncodeCfg(expected), Assert.Single(res.Words));
     }
 
     [Fact]
@@ -267,14 +270,14 @@ public sealed class AssemblerTests
     public void Assemble_SpaceSeparatedOperands_WorkForEveryOperandShape()
     {
         AssemblyResult res = Assembler.Assemble(
-            "ADD r1 r2 r3\nLDI R1 0x7F\nSTR R1 [5]\nLOD R2 [ 127 ]\nMOV R3 R4\nCFG SafeMode 1\nADI R1 10\nJMP 9");
+            "ADD r1 r2 r3\nLDI R1 0x7F\nSTR R1 [5]\nLOD R2 [ 127 ]\nMOV R3 R4\nCFG SafeMode\nADI R1 10\nJMP 9");
         Assert.True(res.Success);
         Assert.Equal(
             new[]
             {
                 Isa.EncodeAlu(Opcode.Add, 1, 2, 3), Isa.EncodeImmediate(Opcode.Ldi, 1, 0x7F),
                 Isa.EncodeMemory(Opcode.Str, 1, 5), Isa.EncodeMemory(Opcode.Lod, 2, 127),
-                Isa.EncodeMov(3, 4), Isa.EncodeCfg((int)CfgMode.SafeMode, true),
+                Isa.EncodeMov(3, 4), Isa.EncodeCfg(1 << (int)CfgMode.SafeMode),
                 Isa.EncodeImmediate(Opcode.Adi, 1, 10), Isa.EncodeJmp(9)
             },
             res.Words.ToArray());
@@ -324,7 +327,7 @@ public sealed class AssemblerTests
     [Fact]
     public void Assemble_UnknownFlagAndCfgMode_SuggestNames()
     {
-        AssemblyResult res = Assembler.Assemble("BRC ZFF, 0\nCFG SafeMod, 1");
+        AssemblyResult res = Assembler.Assemble("BRC ZFF, 0\nCFG SafeMod");
         Assert.Contains(res.Errors, e => e.Line == 1 && e.Message.Contains("Quis dizer 'ZF'?"));
         Assert.Contains(res.Errors, e => e.Line == 2 && e.Message.Contains("Quis dizer 'SafeMode'?"));
     }
@@ -347,9 +350,9 @@ public sealed class AssemblerTests
     [InlineData("IN 6, R1", 1)]
     [InlineData("OUT 7, R1", 1)]
     [InlineData("BRC XYZ, 0", 1)]
-    [InlineData("CFG InvalidMode, 1", 1)]
+    [InlineData("CFG InvalidMode", 1)]
     [InlineData("CFG SafeMode, 2", 1)]
-    [InlineData("CFG 7, 1", 1)]
+    [InlineData("CFG 256", 1)]
     [InlineData("JMP indefinido", 1)]
     [InlineData("NOP\nl1:\nl1: HLT", 3)]
     [InlineData(".define A 1\n.define A 2", 2)]

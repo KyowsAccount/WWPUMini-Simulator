@@ -56,6 +56,8 @@ public sealed class ExamplesTests
         Assert.Equal(77, cpu.GetRegister(6));
         Assert.Equal(42, cpu.GetRegister(7));
         Assert.Equal(77, cpu.ReadRam(5));
+        Assert.Equal(255, cpu.ReadRam(9)); // ZeroReg|SafeMode num único CFG
+        Assert.Equal(0, cpu.Cfg);          // o último CFG 0 desligou tudo
         Assert.True(cpu.Flags.Of);
         Assert.True(cpu.Flags.Zf);
     }

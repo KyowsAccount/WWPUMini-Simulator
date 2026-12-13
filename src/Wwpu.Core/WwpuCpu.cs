@@ -116,14 +116,8 @@ public sealed class WwpuCpu
 
     public byte GetOutput(int port) => _outputs[port];
 
-    /// <summary>Modo bancada: liga/desliga um bit do CFG à mão. O bit 7 é reservado e ignorado.</summary>
-    public void SetCfg(CfgMode mode, bool state)
-    {
-        if (mode != CfgMode.Reserved)
-        {
-            _cfg = CfgBits.With(_cfg, mode, state);
-        }
-    }
+    /// <summary>Modo bancada: liga/desliga um bit do CFG à mão (qualquer um dos 8, o bit 7 inclusive).</summary>
+    public void SetCfg(CfgMode mode, bool state) => _cfg = CfgBits.With(_cfg, mode, state);
 
     public CpuSnapshot Snapshot() => new CpuSnapshot(
         _pc,
@@ -354,15 +348,7 @@ public sealed class WwpuCpu
                 break;
 
             case Opcode.Cfg:
-                if (d.Mode == (byte)CfgMode.Reserved)
-                {
-                    ctx.Warnings.Add("CFG: bit 7 é reservado; nenhum efeito.");
-                }
-                else
-                {
-                    _cfg = CfgBits.With(_cfg, (CfgMode)d.Mode, d.State);
-                }
-
+                _cfg = d.Imm8; // o imediato substitui todos os modos de uma vez
                 break;
 
             case Opcode.Strx:

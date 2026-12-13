@@ -53,7 +53,7 @@ public static class InstructionCatalog
         new(Opcode.Ldi, "Dados", "LDI Ra, imm", "Ra = imm, com imm de 0 a 255.", false, "LDI R1, 127"),
         new(Opcode.Mov, "Dados", "MOV Ra, Rd", "Rd = Ra: copia o valor de um registrador para outro.", false, "MOV R1, R2"),
         new(Opcode.Hlt, "Controle", "HLT", "Para a CPU. O PC fica no HLT e só Reiniciar retoma.", false, "HLT"),
-        new(Opcode.Cfg, "Configuração", "CFG modo, estado", "Liga (1) ou desliga (0) um modo. O modo é o nome (ZeroReg, FlagsLock, Debug, RomMode, IgnoreJMPs, RCWCRAM, SafeMode) ou o número de 0 a 6.", false, "CFG SafeMode, 1"),
+        new(Opcode.Cfg, "Configuração", "CFG imediato", "CFG = imediato de 8 bits: cada bit ligado liga um modo e cada bit desligado desliga o seu, todos de uma vez (o valor substitui o CFG inteiro). Escreva um número (0x41, 0b01000001), nomes ligados por | (ZeroReg|SafeMode) ou 0 para desligar todos.", false, "CFG ZeroReg|SafeMode"),
         new(Opcode.Strx, "Memória", "STRX Rs, [Rj]", "Variante Network (rede): RAM[índice] = Rs. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "STRX R2, [R0]", CpuVariant.Network),
         new(Opcode.Lodx, "Memória", "LODX Rd, [Rj]", "Variante Network (rede): Rd = RAM[índice]. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "LODX R2, [R0]", CpuVariant.Network)
     };
@@ -76,7 +76,8 @@ public static class InstructionCatalog
         new(3, "RomMode", "A RAM vira só de leitura."),
         new(4, "IgnoreJMPs", "JMP e BRC não desviam."),
         new(5, "RCWCRAM", "Ler a RAM devolve 0 e gravar na RAM grava 0."),
-        new(6, "SafeMode", "Em ADD e ADI, se houver carry o resultado satura em 255.")
+        new(6, "SafeMode", "Em ADD e ADI, se houver carry o resultado satura em 255."),
+        new(7, "Bit7", "O bit é guardado, mas ainda não tem função definida.")
     };
 
     public static IReadOnlyList<(string Title, string Text)> WritingRules { get; } = new (string, string)[]

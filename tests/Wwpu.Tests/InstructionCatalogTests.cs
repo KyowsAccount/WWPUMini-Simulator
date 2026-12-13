@@ -81,12 +81,12 @@ public sealed class InstructionCatalogTests
     [Fact]
     public void CfgModes_MatchTheBitsTheAssemblerProduces()
     {
-        Assert.Equal(Enumerable.Range(0, 7), InstructionCatalog.Modes.Select(m => m.Bit));
+        Assert.Equal(Enumerable.Range(0, 8), InstructionCatalog.Modes.Select(m => m.Bit));
         foreach (ModeInfo mode in InstructionCatalog.Modes)
         {
-            AssemblyResult res = Assembler.Assemble($"CFG {mode.Name}, 1");
+            AssemblyResult res = Assembler.Assemble($"CFG {mode.Name}");
             Assert.True(res.Success, mode.Name);
-            Assert.Equal(mode.Bit, Isa.Decode(res.Words[0]).Mode);
+            Assert.Equal(1 << mode.Bit, Isa.Decode(res.Words[0]).Imm8);
             Assert.False(string.IsNullOrWhiteSpace(mode.Effect));
         }
     }

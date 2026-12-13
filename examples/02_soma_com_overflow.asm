@@ -20,7 +20,7 @@
     STR R5, [2]
 
     ; 4) 250 + 10 com SafeMode = 255 (saturação em 8 bits)
-    CFG SafeMode, 1
+    CFG SafeMode        ; o CFG é um imediato: este bit liga o SafeMode (CFG 0 desligaria)
     ADD R1, R2, R6
     STR R6, [3]
     HLT

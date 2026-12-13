@@ -34,8 +34,8 @@ public sealed class DisassemblerAndHexTests
         yield return new object[] { Isa.EncodeImmediate(Opcode.Ldi, 7, 255) };
         yield return new object[] { Isa.EncodeMov(3, 4) };
         yield return new object[] { Isa.EncodeSimple(Opcode.Hlt) };
-        yield return new object[] { Isa.EncodeCfg((int)CfgMode.SafeMode, true) };
-        yield return new object[] { Isa.EncodeCfg((int)CfgMode.ZeroReg, false) };
+        yield return new object[] { Isa.EncodeCfg(1 << (int)CfgMode.SafeMode) };
+        yield return new object[] { Isa.EncodeCfg(0) };
         yield return new object[] { Isa.EncodeIndirect(Opcode.Strx, 1, 2) };
         yield return new object[] { Isa.EncodeIndirect(Opcode.Lodx, 3, 4) };
     }
@@ -65,7 +65,7 @@ public sealed class DisassemblerAndHexTests
         Assert.Equal("??? 0xFFFF", Disassembler.Disassemble((ushort)0xFFFF));
         Assert.Equal("BRC 0, 5 ; condicao reservada", Disassembler.Disassemble(Isa.EncodeBrc(0, 5)));
         Assert.Equal("BRC 7, 9 ; condicao reservada", Disassembler.Disassemble(Isa.EncodeBrc(7, 9)));
-        Assert.Equal("CFG Reserved, 1", Disassembler.Disassemble(Isa.EncodeCfg(7, true)));
+        Assert.Equal("CFG Bit7", Disassembler.Disassemble(Isa.EncodeCfg(0x80)));
 
         ImmutableArray<string> all = Disassembler.DisassembleAll(new[]
         {

@@ -231,7 +231,7 @@ public sealed class CompilerFeatureTests
     [Fact]
     public void CfgBuiltin_EmitsCfg()
     {
-        Outcome o = Run("void main() { cfg(6, 1); u8 a = 200; u8 b = 100; out(1, a + b); }", SourceLanguage.C);
+        Outcome o = Run("void main() { cfg(SafeMode); u8 a = 200; u8 b = 100; out(1, a + b); }", SourceLanguage.C);
         Assert.Equal(new[] { 255 }, o.Out1); // SafeMode satura a soma
     }
 

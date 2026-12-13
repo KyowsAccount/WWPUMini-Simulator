@@ -133,7 +133,7 @@ public sealed class SimulatorHostTests
     [Fact]
     public void RunBatch_DebugMode_StopsOnlyWhenAskedTo()
     {
-        SimulatorHost host = Loaded("CFG Debug, 1\nNOP\nNOP\nHLT");
+        SimulatorHost host = Loaded("CFG Debug\nNOP\nNOP\nHLT");
         BatchResult stops = host.RunBatch(100, true, stopOnDebugMode: true);
         Assert.Equal((1, StopReason.DebugMode), (stops.Traces.Count, stops.Reason));
 

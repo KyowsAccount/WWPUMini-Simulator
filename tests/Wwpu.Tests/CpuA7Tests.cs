@@ -25,8 +25,8 @@ public sealed class CpuA7Tests
     public void A7_SafeMode_Saturates250Plus10()
     {
         WwpuCpu cpu = T.Cpu(
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 250), T.Ldi(2, 10), T.Add(1, 2, 3), T.Hlt());
-        cpu.Step(); // CFG SafeMode, 1
+            T.Cfg(CfgMode.SafeMode), T.Ldi(1, 250), T.Ldi(2, 10), T.Add(1, 2, 3), T.Hlt());
+        cpu.Step(); // CFG SafeMode
         cpu.Step(); // LDI R1, 250
         cpu.Step(); // LDI R2, 10
         StepTrace addTrace = cpu.Step(); // ADD R1, R2, R3
@@ -51,7 +51,7 @@ public sealed class CpuA7Tests
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
             T.Ldi(1, 255), T.Ldi(2, 1), T.Add(1, 2, 3),   // OF=1, ZF=1
-            T.Cfg(CfgMode.FlagsLock, true),
+            T.Cfg(CfgMode.FlagsLock),
             T.Ldi(4, 100), T.Ldi(5, 20), T.Add(4, 5, 6),  // 120: OF=0, ZF=0, PF=0 se atualizasse
             T.Hlt()));
         Assert.Equal(120, cpu.GetRegister(6));
@@ -65,7 +65,7 @@ public sealed class CpuA7Tests
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
             T.Ldi(1, 5), T.Str(1, 10),
-            T.Cfg(CfgMode.RomMode, true),
+            T.Cfg(CfgMode.RomMode),
             T.Ldi(1, 9), T.Str(1, 10), T.Lod(2, 10), T.Hlt()));
         Assert.Equal(5, cpu.ReadRam(10));
         Assert.Equal(5, cpu.GetRegister(2));
@@ -75,7 +75,7 @@ public sealed class CpuA7Tests
     public void A7_RcwCram_ReadsZeroAndWritesZero()
     {
         WwpuCpu cpu = T.Cpu(
-            T.Cfg(CfgMode.RcwCram, true),
+            T.Cfg(CfgMode.RcwCram),
             T.Lod(1, 10),
             T.Ldi(2, 3), T.Str(2, 11),
             T.Hlt());
@@ -92,8 +92,8 @@ public sealed class CpuA7Tests
     {
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
             T.Ldi(0, 9),
-            T.Cfg(CfgMode.ZeroReg, true), T.Mov(0, 1),
-            T.Cfg(CfgMode.ZeroReg, false), T.Mov(0, 2),
+            T.Cfg(CfgMode.ZeroReg), T.Mov(0, 1),
+            T.Cfg(), T.Mov(0, 2),
             T.Hlt()));
         Assert.Equal(0, cpu.GetRegister(1));
         Assert.Equal(9, cpu.GetRegister(2));
@@ -110,7 +110,7 @@ public sealed class CpuA7Tests
             T.Jmp(10),
             T.Hlt(),                        // 4: fall-through
         };
-        ushort[] withIgnore = new ushort[] { T.Cfg(CfgMode.IgnoreJmps, true) }.Concat(body).ToArray().PadWithHltAt(10);
+        ushort[] withIgnore = new ushort[] { T.Cfg(CfgMode.IgnoreJmps) }.Concat(body).ToArray().PadWithHltAt(10);
         WwpuCpu ignored = T.RunToHalt(T.Cpu(withIgnore));
         Assert.Equal(5, ignored.Pc); // HLT em 5 (após o CFG)
 

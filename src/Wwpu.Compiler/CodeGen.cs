@@ -1478,15 +1478,27 @@ internal sealed class CodeGen
                 return null;
             case "cfg":
             {
-                if (call.Args.Count != 2)
+                if (call.Args.Count != 1)
                 {
-                    Error(call, "cfg(modo, estado) espera 2 argumentos.");
+                    Error(call, "cfg() recebe um único valor de 8 bits, em que cada bit liga um modo: cfg(SafeMode | ZeroReg). " +
+                        "A forma cfg(modo, estado) não existe mais; cfg(0) desliga todos.");
                     return null;
                 }
 
-                if (ConstArg(call, 0, 0, 6, "modo do CFG", out int mode) && ConstArg(call, 1, 0, 1, "estado do CFG (0 ou 1)", out int state))
+                if (ConstArg(call, 0, 0, 255, "valor do CFG", out int cfgValue))
                 {
-                    Emit($"CFG {mode}, {state}");
+                    // modos que mudam o que o código gerado assume (flags, RAM, desvios): só valem em assembly
+                    int blocked = cfgValue & (CfgBits.Mask(CfgMode.FlagsLock, CfgMode.RomMode, CfgMode.IgnoreJmps, CfgMode.RcwCram));
+                    if (blocked != 0)
+                    {
+                        Error(call, $"O CFG ligaria {CfgBits.Format(blocked).Replace("|", ", ")}: esses modos não podem ser ligados em C ou Python, " +
+                            "porque mudam o que o compilador assume (flags, RAM ou desvios) e o programa gerado funcionaria errado. " +
+                            "Para usá-los, escreva em assembly (\"Ver assembly gerado\" → \"Usar como assembly\", ou escolha Assembly na lista de linguagens).");
+                    }
+                    else
+                    {
+                        Emit($"CFG {CfgBits.Format(cfgValue)}");
+                    }
                 }
 
                 RejectValue(call, wantValue);
@@ -1525,7 +1537,7 @@ internal sealed class CodeGen
 
         if (call.Args[index] is not IntLit lit)
         {
-            Error(call.Args[index], $"O {what} precisa ser um número constante (a porta vem escrita na instrução).");
+            Error(call.Args[index], $"O {what} precisa ser um número constante (ele vem escrito na instrução).");
             return false;
         }
 

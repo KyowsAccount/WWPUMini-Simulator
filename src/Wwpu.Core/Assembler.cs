@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -79,7 +80,9 @@ public static class Assembler
         ["RomMode"] = (int)CfgMode.RomMode,
         ["IgnoreJMPs"] = (int)CfgMode.IgnoreJmps,
         ["RCWCRAM"] = (int)CfgMode.RcwCram,
-        ["SafeMode"] = (int)CfgMode.SafeMode
+        ["SafeMode"] = (int)CfgMode.SafeMode,
+        ["Bit7"] = (int)CfgMode.Reserved,
+        ["Reserved"] = (int)CfgMode.Reserved
     };
 
     private static readonly HashSet<string> ReservedNames = CreateReservedNames();
@@ -599,18 +602,12 @@ public static class Assembler
                 return true;
 
             case Opcode.Cfg:
-                if (!ExpectCount(ops, 2, inst, errors))
+                if (!TryParseCfgValue(ops, inst.Line, labels, defines, errors, out int cfgValue))
                 {
                     return false;
                 }
 
-                if (!TryParseCfgMode(ops[0], inst.Line, defines, errors, out int mode)
-                    || !TryResolveValue(ops[1], 0, 1, false, inst.Line, labels, defines, errors, out int state))
-                {
-                    return false;
-                }
-
-                word = Isa.EncodeCfg(mode, state != 0);
+                word = Isa.EncodeCfg(cfgValue);
                 return true;
 
             case Opcode.Strx:
@@ -828,47 +825,95 @@ public static class Assembler
         return TryResolveValue(inner, min, max, false, lineNumber, null, defines, errors, out value);
     }
 
-    private static bool TryParseCfgMode(
-        string token,
+    /// <summary>
+    /// CFG é um imediato de 8 bits: cada bit ligado liga um modo. Aceita número (decimal, 0x, 0b), constante .define, nomes de
+    /// modos e combinações com "|" (ZeroReg|SafeMode, 0x01|0x40). Vários nomes soltos (ZeroReg, SafeMode) também se somam.
+    /// </summary>
+    private static bool TryParseCfgValue(
+        string[] ops,
         int lineNumber,
+        Dictionary<string, int>? labels,
         Dictionary<string, int> defines,
         List<AssemblyDiagnostic> errors,
-        out int mode)
+        out int value)
     {
-        if (CfgModes.TryGetValue(token, out mode))
+        value = 0;
+        if (ops.Length == 0)
         {
-            return true;
-        }
-
-        if (defines.TryGetValue(token, out int defVal))
-        {
-            if (defVal >= 0 && defVal <= 6)
-            {
-                mode = defVal;
-                return true;
-            }
-
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG '{token}' ({defVal}) fora de 0..6.", DiagnosticSeverity.Error));
-            mode = 0;
+            errors.Add(new AssemblyDiagnostic(lineNumber,
+                "CFG espera um valor: um imediato de 8 bits em que cada bit liga um modo (ex.: CFG ZeroReg|SafeMode ou CFG 0x41; CFG 0 desliga todos).",
+                DiagnosticSeverity.Error));
             return false;
         }
 
-        if (TryParseIntegerLiteral(token, out int numeric, out _))
+        List<string> groups = GroupAroundPipes(ops);
+        bool allNames = groups.SelectMany(g => g.Split('|', StringSplitOptions.RemoveEmptyEntries)).All(p => CfgModes.ContainsKey(p.Trim()));
+        if (groups.Count > 1 && !allNames)
         {
-            if (numeric >= 0 && numeric <= 6)
+            string hint = "";
+            if (groups.Count == 2 && (groups[1] == "0" || groups[1] == "1")
+                && (CfgModes.TryGetValue(groups[0], out int oldBit) || (TryParseIntegerLiteral(groups[0], out oldBit, out _) && oldBit is >= 0 and <= 7)))
             {
-                mode = numeric;
-                return true;
+                hint = groups[1] == "1"
+                    ? $" Para ligar só esse modo escreva CFG {CfgBits.Format(1 << oldBit)}."
+                    : " Para desligar todos escreva CFG 0 (para manter outros ligados, liste só os que devem ficar ligados).";
             }
 
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG {numeric} fora de 0..6 (bit 7 é reservado).", DiagnosticSeverity.Error));
-            mode = 0;
+            errors.Add(new AssemblyDiagnostic(lineNumber,
+                "CFG não tem mais a forma \"modo, estado\": ele recebe um único imediato de 8 bits, em que cada bit ligado liga um modo e o resto desliga " +
+                $"(ex.: CFG ZeroReg|SafeMode ou CFG 0x41; CFG 0 desliga todos).{hint}",
+                DiagnosticSeverity.Error));
             return false;
         }
 
-        errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{token}'.{Suggest(token, CfgModes.Keys)}", DiagnosticSeverity.Error));
-        mode = 0;
-        return false;
+        foreach (string group in groups)
+        {
+            foreach (string raw in group.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string part = raw.Trim();
+                if (CfgModes.TryGetValue(part, out int bit))
+                {
+                    value |= 1 << bit;
+                }
+                else if (IsValidIdentifier(part) && !defines.ContainsKey(part))
+                {
+                    errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{part}'.{Suggest(part, CfgModes.Keys)}", DiagnosticSeverity.Error));
+                    return false;
+                }
+                else if (TryResolveValue(part, 0, 255, false, lineNumber, labels, defines, errors, out int numeric))
+                {
+                    value |= numeric;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Junta os operandos separados por espaço em volta de "|" (ZeroReg | SafeMode vira um grupo só).</summary>
+    private static List<string> GroupAroundPipes(string[] ops)
+    {
+        List<string> groups = new();
+        bool glue = false;
+        foreach (string op in ops)
+        {
+            if (groups.Count > 0 && (glue || op.StartsWith('|')))
+            {
+                groups[^1] += op;
+            }
+            else
+            {
+                groups.Add(op);
+            }
+
+            glue = op.EndsWith('|');
+        }
+
+        return groups;
     }
 
     private static bool TryResolveValue(

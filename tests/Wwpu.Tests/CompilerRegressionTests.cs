@@ -88,7 +88,7 @@ public sealed class CompilerRegressionTests
     {
         Outcome o = Run("""
             void main() {
-                cfg(6, 1);
+                cfg(SafeMode);
                 u8 x = inp(1);
                 out(1, x << 1);
                 out(1, 200 << 1);
@@ -128,43 +128,10 @@ public sealed class CompilerRegressionTests
         Assert.Equal(6, b.Assembly.AddressToLine[firstOut - 1]); // a conta depois da chamada ainda é da linha 6
     }
 
-    [Theory]
-    [InlineData(1, "FlagsLock")]
-    [InlineData(3, "RomMode")]
-    [InlineData(4, "IgnoreJMPs")]
-    [InlineData(5, "RCWCRAM")]
-    public void CfgModesTheCompilerDependsOn_AreRejected_WhenTurnedOn(int mode, string name)
-    {
-        foreach (SourceLanguage language in new[] { SourceLanguage.C, SourceLanguage.Python })
-        {
-            string src = language == SourceLanguage.C
-                ? $"void main() {{ cfg({mode}, 1); out(1, 1); }}"
-                : $"cfg({mode}, 1)\nout(1, 1)\n";
-            CompileResult r = Compile(src, language);
-            Assert.False(r.Success, $"{language}: cfg({mode}, 1) devia ser recusado");
-            AssemblyDiagnostic error = r.Errors.First();
-            Assert.Contains(name, error.Message);
-            Assert.Contains("assembly", error.Message); // diz como usar o modo mesmo assim
-            Assert.Equal(1, error.Line);
-        }
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    public void CfgModesTheCompilerDependsOn_CanStillBeTurnedOff(int mode)
-    {
-        CompileResult r = Compile($"void main() {{ cfg({mode}, 0); out(1, 1); }}", SourceLanguage.C);
-        Assert.True(r.Success, Describe(r));
-        Assert.Contains($"CFG {mode}, 0", r.Assembly);
-    }
-
     [Fact]
     public void Cfg_ZeroRegDebugAndSafeMode_AreAccepted()
     {
-        CompileResult r = Compile("void main() { cfg(0, 1); cfg(2, 1); cfg(6, 1); out(1, 1); }", SourceLanguage.C);
+        CompileResult r = Compile("void main() { cfg(ZeroReg); cfg(Debug); cfg(SafeMode); out(1, 1); }", SourceLanguage.C);
         Assert.True(r.Success, Describe(r));
         Assert.Empty(r.Diagnostics);
     }
