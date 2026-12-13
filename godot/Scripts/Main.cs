@@ -125,22 +125,20 @@ public partial class Main : Control
         if (due > 0)
         {
             _stepAccumulator -= due;
-            List<StepTrace> executed = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
-            _hzWindowSteps += executed.Count;
-            _traceBottomPanel.AppendTraces(executed);
+            BatchResult batch = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
+            _hzWindowSteps += batch.Traces.Count;
+            _traceBottomPanel.AppendTraces(batch.Traces);
 
-            if (_host.Cpu.Halted || _host.Cpu.IsCfgOn(CfgMode.Debug) || _host.Breakpoints.Contains(_host.Cpu.Pc))
+            // CycleLimit é o fim normal de um lote por quadro: segue executando.
+            if (batch.Reason != StopReason.CycleLimit)
             {
-                if (!_host.Cpu.Halted)
+                if (batch.Reason == StopReason.DebugMode)
                 {
-                    if (_host.Cpu.IsCfgOn(CfgMode.Debug))
-                    {
-                        _traceBottomPanel.AppendNote("Pausado: modo CFG Debug ativado.");
-                    }
-                    else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
-                    {
-                        _traceBottomPanel.AppendNote($"Pausado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
-                    }
+                    _traceBottomPanel.AppendNote("Pausado: modo CFG Debug ativado.");
+                }
+                else if (batch.Reason == StopReason.Breakpoint)
+                {
+                    _traceBottomPanel.AppendNote($"Pausado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
                 }
 
                 SetRunning(false);
@@ -624,30 +622,25 @@ public partial class Main : Control
     {
         SetRunning(false);
         int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
-        List<StepTrace> executed = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false);
-        _traceBottomPanel.AppendTraces(executed);
+        _traceBottomPanel.AppendTraces(_host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false).Traces);
         RefreshAllViews(forceAllCenterTabs: true);
     }
 
     private void OnRunUntilHltPressed()
     {
         SetRunning(false);
-        List<StepTrace> executed = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: true);
-        _traceBottomPanel.AppendTraces(executed);
-        if (!_host.Cpu.Halted)
+        BatchResult batch = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: true);
+        _traceBottomPanel.AppendTraces(batch.Traces);
+        string? note = batch.Reason switch
         {
-            if (_host.Cpu.IsCfgOn(CfgMode.Debug))
-            {
-                _traceBottomPanel.AppendNote("Parado: modo CFG Debug ativado.");
-            }
-            else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
-            {
-                _traceBottomPanel.AppendNote($"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
-            }
-            else if (executed.Count >= MaxCyclesUntilHalt)
-            {
-                _traceBottomPanel.AppendNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
-            }
+            StopReason.DebugMode => "Parado: modo CFG Debug ativado.",
+            StopReason.Breakpoint => $"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.",
+            StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).",
+            _ => null
+        };
+        if (note is not null)
+        {
+            _traceBottomPanel.AppendNote(note);
         }
 
         RefreshAllViews(forceAllCenterTabs: true);

@@ -92,6 +92,81 @@ public sealed class SimulatorHostTests
         Assert.True(host.OutHistory[0].Cycle > host.OutHistory[1].Cycle);
     }
 
+    // ---------- RunBatch: lote de ciclos com o motivo da parada ----------
+
+    [Fact]
+    public void RunBatch_StopsAtBreakpoint_ButNeverAtTheStartingPc()
+    {
+        SimulatorHost host = Loaded("LDI R1, 0\nloop: ADI R1, 1\nJMP loop");
+        host.ToggleBreakpoint(1);
+
+        BatchResult first = host.RunBatch(100, stopOnBreakpoint: true, stopOnDebugMode: true);
+        Assert.Equal((1, StopReason.Breakpoint, 1), (first.Traces.Count, first.Reason, (int)host.Cpu.Pc));
+
+        // Parado em cima do breakpoint: retomar executa a instrução e só para na próxima volta.
+        BatchResult second = host.RunBatch(100, stopOnBreakpoint: true, stopOnDebugMode: true);
+        Assert.Equal((2, StopReason.Breakpoint, 1), (second.Traces.Count, second.Reason, (int)host.Cpu.Pc));
+    }
+
+    [Fact]
+    public void RunBatch_ReportsHalted_AndHaltedCpuRunsNothing()
+    {
+        SimulatorHost host = Loaded("NOP\nHLT");
+        BatchResult result = host.RunBatch(100, true, true);
+        Assert.Equal((2, StopReason.Halted), (result.Traces.Count, result.Reason));
+
+        int changed = 0;
+        host.StateChanged += () => changed++;
+        BatchResult again = host.RunBatch(100, true, true);
+        Assert.Equal((0, StopReason.Halted, 0), (again.Traces.Count, again.Reason, changed));
+    }
+
+    [Fact]
+    public void RunBatch_BreakpointOnTheHltAddress_StopsBeforeItAndHaltsOnResume()
+    {
+        SimulatorHost host = Loaded("NOP\nHLT");
+        host.ToggleBreakpoint(1);
+        Assert.Equal(StopReason.Breakpoint, host.RunBatch(10, true, true).Reason);
+        Assert.Equal(StopReason.Halted, host.RunBatch(10, true, true).Reason);
+    }
+
+    [Fact]
+    public void RunBatch_DebugMode_StopsOnlyWhenAskedTo()
+    {
+        SimulatorHost host = Loaded("CFG Debug, 1\nNOP\nNOP\nHLT");
+        BatchResult stops = host.RunBatch(100, true, stopOnDebugMode: true);
+        Assert.Equal((1, StopReason.DebugMode), (stops.Traces.Count, stops.Reason));
+
+        BatchResult ignores = host.RunBatch(100, true, stopOnDebugMode: false);
+        Assert.Equal(StopReason.Halted, ignores.Reason);
+    }
+
+    [Fact]
+    public void RunBatch_CycleLimit_IsTheNormalWayAFrameBatchEnds()
+    {
+        SimulatorHost host = Loaded("loop: JMP loop");
+        BatchResult result = host.RunBatch(7, true, true);
+        Assert.Equal((7, StopReason.CycleLimit), (result.Traces.Count, result.Reason));
+        Assert.Equal(7, host.Cpu.Cycles);
+    }
+
+    [Fact]
+    public void RunBatch_RaisesStateChangedOnce_AndDisplayChangedPerGpuTrace()
+    {
+        SimulatorHost host = Loaded(
+            "LDI R1, 1\nOUT 3, R1\nOUT 5, R1\nLDI R2, 14\nOUT 6, R2\nOUT 6, R2\nHLT", CpuVariant.Gpu);
+        int changed = 0;
+        int display = 0;
+        host.StateChanged += () => changed++;
+        host.DisplayChanged += () => display++;
+
+        BatchResult result = host.RunBatch(100, true, true);
+
+        Assert.Equal(StopReason.Halted, result.Reason);
+        Assert.Equal(1, changed);
+        Assert.Equal(2, display); // PND disparado duas vezes
+    }
+
     [Fact]
     public void ToggleBreakpoint_AddsAndRemoves_AndRaisesStateChanged()
     {

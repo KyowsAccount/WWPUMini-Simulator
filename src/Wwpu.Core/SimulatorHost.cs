@@ -7,6 +7,18 @@ namespace Wwpu.Core;
 
 public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, byte Pc);
 
+/// <summary>Por que um lote de ciclos terminou. Prioridade: Halted, DebugMode, Breakpoint, CycleLimit.</summary>
+public enum StopReason
+{
+    /// <summary>Executou todos os ciclos pedidos (fim normal de um lote por quadro).</summary>
+    CycleLimit,
+    Halted,
+    DebugMode,
+    Breakpoint
+}
+
+public sealed record BatchResult(IReadOnlyList<StepTrace> Traces, StopReason Reason);
+
 /// <summary>
 /// Sessão do simulador: CPU, programa montado, traces, histórico de OUT e breakpoints.
 /// Sem dependência do Godot: a interface só consome esta classe e <see cref="StepTrace"/>.
@@ -132,8 +144,11 @@ public sealed class SimulatorHost
         return trace;
     }
 
-    /// <summary>Executa um lote de ciclos sem notificar a UI a cada passo; retorna os traces executados.</summary>
-    public List<StepTrace> RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
+    /// <summary>
+    /// Executa um lote de ciclos sem notificar a UI a cada passo. Um breakpoint no PC inicial não para o lote
+    /// (dá para retomar parado nele). Devolve os traces executados e o motivo da parada.
+    /// </summary>
+    public BatchResult RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
     {
         List<StepTrace> batch = new List<StepTrace>();
         for (int i = 0; i < maxCycles; i++)
@@ -178,7 +193,12 @@ public sealed class SimulatorHost
             StateChanged?.Invoke();
         }
 
-        return batch;
+        StopReason reason =
+            Cpu.Halted ? StopReason.Halted
+            : stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug) ? StopReason.DebugMode
+            : stopOnBreakpoint && _breakpoints.Contains(Cpu.Pc) ? StopReason.Breakpoint
+            : StopReason.CycleLimit;
+        return new BatchResult(batch, reason);
     }
 
     public void Reset()
