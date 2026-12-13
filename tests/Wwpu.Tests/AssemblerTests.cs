@@ -23,8 +23,8 @@ public sealed class AssemblerTests
             XNOR R3, R4, R5
             STR R1, [5]
             LOD R2, [127]
-            IN  R1, 3
-            OUT R2, 4
+            IN  3, R1
+            OUT 4, R2
             JMP 42
             BRC ZF, 99
             LDI R7, 255
@@ -150,7 +150,7 @@ public sealed class AssemblerTests
                 jmp fim
             meio:
                 nop
-            fim: out r1, PORTA_SAIDA
+            fim: out PORTA_SAIDA, r1
                 hlt
             """;
 
@@ -204,6 +204,91 @@ public sealed class AssemblerTests
         Assert.Equal(2, res.LineToAddress[7]);
     }
 
+    // Sintaxe na ordem dos campos da instrução (autor, 12/12/2026): porta/flag primeiro, depois o registrador ou o alvo.
+    [Theory]
+    [InlineData("OUT 1 7")]
+    [InlineData("OUT 1, R7")]
+    [InlineData("OUT 1, 7")]
+    [InlineData("out 1 r7")]
+    public void Assemble_Out_PortFirstThenRegisterB(string source)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeOut(1, 7), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("IN 2, R5")]
+    [InlineData("IN 2 5")]
+    [InlineData("in 2 r5")]
+    public void Assemble_In_PortFirstThenWriteRegister(string source)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeIn(2, 5), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("BRC 3 127", 3)]
+    [InlineData("BRC 3, 127", 3)]
+    [InlineData("BRC ZF, 127", 3)]
+    [InlineData("BRC PF 127", 1)]
+    [InlineData("BRC 2 127", 2)]
+    [InlineData("BRC !ZF 127", 4)]
+    [InlineData("BRC NOF 127", 5)]
+    [InlineData("BRC 6 127", 6)]
+    public void Assemble_Brc_AcceptsFlagNumberOrNameWithCommaOrSpace(string source, int selector)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeBrc(selector, 127), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("BRC 0, 1")]
+    [InlineData("BRC 7, 1")]
+    [InlineData("BRC 9, 1")]
+    public void Assemble_Brc_RejectsFlagOutsideOneToSix(string source)
+    {
+        Assert.False(Assembler.Assemble(source).Success);
+    }
+
+    [Theory]
+    [InlineData("OUT R7, 1", "OUT")]
+    [InlineData("IN R5, 2", "IN")]
+    public void Assemble_OldOperandOrder_GetsHintAboutPortFirst(string source, string mnemonic)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Contains(res.Errors, e => e.Line == 1 && e.Message.Contains($"{mnemonic} espera a porta primeiro"));
+    }
+
+    [Fact]
+    public void Assemble_SpaceSeparatedOperands_WorkForEveryOperandShape()
+    {
+        AssemblyResult res = Assembler.Assemble(
+            "ADD r1 r2 r3\nLDI R1 0x7F\nSTR R1 [5]\nLOD R2 [ 127 ]\nMOV R3 R4\nCFG SafeMode 1\nADI R1 10\nJMP 9");
+        Assert.True(res.Success);
+        Assert.Equal(
+            new[]
+            {
+                Isa.EncodeAlu(Opcode.Add, 1, 2, 3), Isa.EncodeImmediate(Opcode.Ldi, 1, 0x7F),
+                Isa.EncodeMemory(Opcode.Str, 1, 5), Isa.EncodeMemory(Opcode.Lod, 2, 127),
+                Isa.EncodeMov(3, 4), Isa.EncodeCfg((int)CfgMode.SafeMode, true),
+                Isa.EncodeImmediate(Opcode.Adi, 1, 10), Isa.EncodeJmp(9)
+            },
+            res.Words.ToArray());
+    }
+
+    [Theory]
+    [InlineData("ADD R1,,R2, R3")]
+    [InlineData("JMP 5,")]
+    [InlineData("ADD ,R1, R2, R3")]
+    public void Assemble_EmptyOperandOrStrayComma_IsAnError(string source)
+    {
+        Assert.False(Assembler.Assemble(source).Success);
+    }
+
     [Theory]
     [InlineData("FOO R1, R2", 1)]
     [InlineData("ADD R1, R2", 1)]
@@ -211,9 +296,9 @@ public sealed class AssemblerTests
     [InlineData("LDI R1, 256", 1)]
     [InlineData("STR R1, [128]", 1)]
     [InlineData("STR R1, 5", 1)]
-    [InlineData("IN R1, 0", 1)]
-    [InlineData("IN R1, 6", 1)]
-    [InlineData("OUT R1, 7", 1)]
+    [InlineData("IN 0, R1", 1)]
+    [InlineData("IN 6, R1", 1)]
+    [InlineData("OUT 7, R1", 1)]
     [InlineData("BRC XYZ, 0", 1)]
     [InlineData("CFG InvalidMode, 1", 1)]
     [InlineData("CFG SafeMode, 2", 1)]

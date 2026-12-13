@@ -147,10 +147,10 @@ public sealed class ExamplesTests
     public void Integration_CollatzSequence_ProducesExpectedOutputs()
     {
         const string source = """
-            IN  R1, 1
+            IN  1, R1
             LDI R7, 1
         loop:
-            OUT R1, 1
+            OUT 1, R1
             SUB R1, R7, R2
             BRC ZF, fim
             AND R1, R7, R2

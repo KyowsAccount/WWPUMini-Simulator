@@ -150,18 +150,18 @@ public sealed class Gpu4BagpTests
         const string source = """
             ; x0=3 (OUT3), y0=12 (OUT5), com bits altos que devem ser mascarados (& 0xF)
             LDI R1, 0xF3
-            OUT R1, 3
+            OUT 3, R1
             LDI R2, 0xAC
-            OUT R2, 5
+            OUT 5, R2
             LDI R3, 14      ; PND
-            OUT R3, 6
+            OUT 6, R3
             LDI R4, 11      ; PXD
-            OUT R4, 6
-            IN  R5, 1       ; deve ler 1
+            OUT 6, R4
+            IN  1, R5       ; deve ler 1
             LDI R1, 4       ; x0=4 (apagado)
-            OUT R1, 3
-            OUT R4, 6       ; PXD
-            IN  R6, 1       ; deve ler 0
+            OUT 3, R1
+            OUT 6, R4       ; PXD
+            IN  1, R6       ; deve ler 0
             HLT
             """;
 

@@ -410,8 +410,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryParseRegister(ops[0], inst.Line, errors, out int inDest)
-                    || !TryResolveValue(ops[1], 1, WwpuCpu.InputPortCount, false, inst.Line, labels, defines, errors, out int inPort))
+                if (!TryParsePort(ops[0], "IN", "Rd", 1, WwpuCpu.InputPortCount, inst.Line, defines, errors, out int inPort)
+                    || !TryParseRegisterOrDigit(ops[1], inst.Line, errors, out int inDest))
                 {
                     return false;
                 }
@@ -425,8 +425,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryParseRegister(ops[0], inst.Line, errors, out int outSrc)
-                    || !TryResolveValue(ops[1], 1, WwpuCpu.OutputPortCount, false, inst.Line, labels, defines, errors, out int outPort))
+                if (!TryParsePort(ops[0], "OUT", "Rb", 1, WwpuCpu.OutputPortCount, inst.Line, defines, errors, out int outPort)
+                    || !TryParseRegisterOrDigit(ops[1], inst.Line, errors, out int outSrc))
                 {
                     return false;
                 }
@@ -469,11 +469,13 @@ public static class Assembler
                     return false;
                 }
 
-                if (!BrcConditions.TryGetValue(ops[0], out int cond))
+                if (!BrcConditions.TryGetValue(ops[0], out int cond)
+                    && !((defines.TryGetValue(ops[0], out cond) || TryParseIntegerLiteral(ops[0], out cond, out _))
+                         && cond >= 1 && cond <= 6))
                 {
                     errors.Add(new AssemblyDiagnostic(
                         inst.Line,
-                        $"Condição BRC inválida: '{ops[0]}' (esperado OF, NOF, ZF, NZF, PF ou NF).",
+                        $"Condição BRC inválida: '{ops[0]}' (esperado 1..6 ou PF, NF, ZF, NZF, NOF, OF).",
                         DiagnosticSeverity.Error));
                     return false;
                 }
@@ -546,26 +548,111 @@ public static class Assembler
         List<AssemblyDiagnostic> errors,
         out string[] operands)
     {
-        if (operandsText.Length == 0)
+        // Operandos separados por vírgula e/ou espaço; o conteúdo de [ ] é um token só (espaços dentro somem).
+        List<string> tokens = new();
+        System.Text.StringBuilder current = new();
+        bool inBracket = false;
+        bool lastWasComma = false;
+
+        bool Flush()
         {
-            operands = Array.Empty<string>();
+            if (current.Length == 0)
+            {
+                return false;
+            }
+
+            tokens.Add(current.ToString());
+            current.Clear();
+            lastWasComma = false;
             return true;
         }
 
-        string[] raw = operandsText.Split(',');
-        for (int i = 0; i < raw.Length; i++)
+        foreach (char c in operandsText)
         {
-            raw[i] = raw[i].Trim();
-            if (raw[i].Length == 0)
+            if (inBracket)
             {
-                errors.Add(new AssemblyDiagnostic(lineNumber, "Operando vazio ou vírgula extra.", DiagnosticSeverity.Error));
-                operands = Array.Empty<string>();
-                return false;
+                inBracket = c != ']';
+                if (!char.IsWhiteSpace(c))
+                {
+                    current.Append(c);
+                }
+
+                continue;
+            }
+
+            if (c == ',')
+            {
+                bool hadToken = Flush();
+                if (lastWasComma || (!hadToken && tokens.Count == 0))
+                {
+                    return EmptyOperand(lineNumber, errors, out operands);
+                }
+
+                lastWasComma = true;
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                Flush();
+            }
+            else
+            {
+                inBracket = c == '[';
+                current.Append(c);
             }
         }
 
-        operands = raw;
+        Flush();
+        if (lastWasComma)
+        {
+            return EmptyOperand(lineNumber, errors, out operands);
+        }
+
+        operands = tokens.ToArray();
         return true;
+    }
+
+    private static bool EmptyOperand(int lineNumber, List<AssemblyDiagnostic> errors, out string[] operands)
+    {
+        errors.Add(new AssemblyDiagnostic(lineNumber, "Operando vazio ou vírgula extra.", DiagnosticSeverity.Error));
+        operands = Array.Empty<string>();
+        return false;
+    }
+
+    /// <summary>Porta de E/S vem primeiro (ordem dos campos). Um registrador no lugar da porta ganha dica.</summary>
+    private static bool TryParsePort(
+        string token,
+        string mnemonic,
+        string registerName,
+        int min,
+        int max,
+        int lineNumber,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        out int port)
+    {
+        if (token.Length == 2 && (token[0] == 'R' || token[0] == 'r') && char.IsAsciiDigit(token[1]))
+        {
+            errors.Add(new AssemblyDiagnostic(
+                lineNumber,
+                $"{mnemonic} espera a porta primeiro: {mnemonic} porta, {registerName} (ex.: {mnemonic} 1, R2).",
+                DiagnosticSeverity.Error));
+            port = 0;
+            return false;
+        }
+
+        return TryResolveValue(token, min, max, false, lineNumber, null, defines, errors, out port);
+    }
+
+    /// <summary>Registrador como R0..R7 ou, onde só cabe registrador (IN/OUT), apenas o dígito 0..7.</summary>
+    private static bool TryParseRegisterOrDigit(string token, int lineNumber, List<AssemblyDiagnostic> errors, out int reg)
+    {
+        if (token.Length == 1 && token[0] >= '0' && token[0] <= '7')
+        {
+            reg = token[0] - '0';
+            return true;
+        }
+
+        return TryParseRegister(token, lineNumber, errors, out reg);
     }
 
     private static bool ExpectCount(string[] ops, int expected, PendingInstruction inst, List<AssemblyDiagnostic> errors)

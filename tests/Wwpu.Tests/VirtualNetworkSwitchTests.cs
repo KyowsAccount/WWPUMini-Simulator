@@ -11,18 +11,18 @@ public sealed class VirtualNetworkSwitchTests
         // Nó 0: lê RAM[10] com OUT6+LODX, envia para Nó 1 (OUT2=1, OUT1=valor), aguarda resposta e grava em RAM[11]
         const string node0Source = """
             LDI R1, 10
-            OUT R1, 6
+            OUT 6, R1
             LODX R2, [R0]       ; R2 = 30
             LDI R3, 1
-            OUT R3, 2           ; destino = Nó 1
-            OUT R2, 1           ; TX = 30
+            OUT 2, R3           ; destino = Nó 1
+            OUT 1, R2           ; TX = 30
         wait_echo:
-            IN  R4, 2
+            IN  2, R4
             AND R4, R4, R4
             BRC ZF, wait_echo
-            IN  R5, 1           ; lê resposta (31)
+            IN  1, R5           ; lê resposta (31)
             LDI R1, 11
-            OUT R1, 6
+            OUT 6, R1
             STRX R5, [R0]       ; RAM[11] = 31
             HLT
         """;
@@ -30,17 +30,17 @@ public sealed class VirtualNetworkSwitchTests
         // Nó 1: aguarda pacote em IN2/IN1, guarda na própria RAM[4], soma 1 e devolve para Nó 0
         const string node1Source = """
         wait_rx:
-            IN  R1, 2
+            IN  2, R1
             AND R1, R1, R1
             BRC ZF, wait_rx
-            IN  R2, 1           ; R2 = 30
+            IN  1, R2           ; R2 = 30
             LDI R3, 4
-            OUT R3, 6
+            OUT 6, R3
             STRX R2, [R0]       ; RAM_nó1[4] = 30
             ADI R2, 1           ; 31
             LDI R4, 0
-            OUT R4, 2           ; destino = Nó 0
-            OUT R2, 1           ; TX = 31
+            OUT 2, R4           ; destino = Nó 0
+            OUT 1, R2           ; TX = 31
             HLT
         """;
 

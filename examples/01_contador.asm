@@ -5,9 +5,9 @@
     LDI R1, 0
     LDI R2, LIMITE
 loop:
-    OUT R1, 1
+    OUT 1, R1
     ADI R1, 1
     SUB R2, R1, R3      ; R3 = LIMITE - R1 (ZF=1 quando R1 == 10)
     BRC NZF, loop
-    OUT R1, 1           ; envia valor final (10)
+    OUT 1, R1           ; envia valor final (10)
     HLT

@@ -8,5 +8,5 @@ soma:
     SUI R1, 1           ; atualiza ZF quando R1 chega a 0
     BRC NZF, soma
     STR R2, [0]
-    OUT R2, 1
+    OUT 1, R2
     HLT
