@@ -96,7 +96,7 @@ public partial class RamInspectorTab : VBoxContainer
         _tree.ItemActivated += OnCellActivated;
         AddChild(_tree);
 
-        _selectedCellLabel = new Label { Text = "Duplo clique em qualquer célula para editar (0..255, 0x.. ou 0b..)." };
+        _selectedCellLabel = new Label { Text = "Duplo clique em qualquer célula para editar (0..255, 0x.. ou 0b..).", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _selectedCellLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         _selectedCellLabel.AddThemeFontSizeOverride("font_size", 11);
         AddChild(_selectedCellLabel);

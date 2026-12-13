@@ -239,13 +239,20 @@ public partial class Main : Control
         bg.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(bg);
 
-        MarginContainer margin = new MarginContainer();
-        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        ScrollContainer rootScroll = new ScrollContainer();
+        rootScroll.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(rootScroll);
+
+        MarginContainer margin = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
         margin.AddThemeConstantOverride("margin_left", 8);
         margin.AddThemeConstantOverride("margin_top", 8);
         margin.AddThemeConstantOverride("margin_right", 8);
         margin.AddThemeConstantOverride("margin_bottom", 8);
-        AddChild(margin);
+        rootScroll.AddChild(margin);
 
         VBoxContainer outer = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         outer.AddThemeConstantOverride("separation", 8);

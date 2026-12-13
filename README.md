@@ -21,6 +21,10 @@ dotnet build WwpuMiniSimulator.sln --nologo -v q
 
 # Rodar todos os testes automatizados
 dotnet test WwpuMiniSimulator.sln --nologo -v q
+
+# Verificar que a interface cabe em 1280×720 lógicos em todas as abas (precisa do Godot 4.7.2 .NET no PATH)
+dotnet build godot/Wwpu.Godot.csproj --nologo -v q
+godot --headless --path godot -s ../scripts/check_ui_min_size.gd
 ```
 
 Para abrir e executar o simulador visual:

@@ -31,8 +31,8 @@ public partial class ProgramMemoryTab : VBoxContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         AddThemeConstantOverride("separation", 6);
 
-        HBoxContainer toolbar = new HBoxContainer();
-        toolbar.AddThemeConstantOverride("separation", 8);
+        HFlowContainer toolbar = new HFlowContainer();
+        toolbar.AddThemeConstantOverride("h_separation", 8);
 
         _followPcCheck = new CheckBox { Text = "Seguir PC", ButtonPressed = true };
         Button clearBpBtn = new Button { Text = "Limpar breakpoints" };
@@ -92,7 +92,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         _tree.ItemMouseSelected += OnItemMouseSelected;
         AddChild(_tree);
 
-        Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor." };
+        Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         hint.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         hint.AddThemeFontSizeOverride("font_size", 11);
         AddChild(hint);

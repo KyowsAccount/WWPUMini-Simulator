@@ -60,8 +60,8 @@ public partial class LampPanel : PanelContainer
         header.AddChild(_textureSourceLabel);
         root.AddChild(header);
 
-        HBoxContainer toolbar = new HBoxContainer();
-        toolbar.AddThemeConstantOverride("separation", 8);
+        HFlowContainer toolbar = new HFlowContainer();
+        toolbar.AddThemeConstantOverride("h_separation", 8);
 
         Label scaleLabel = new Label { Text = "Escala:" };
         _scaleOption = new OptionButton();
