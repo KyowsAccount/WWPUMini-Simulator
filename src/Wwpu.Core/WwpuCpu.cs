@@ -296,6 +296,13 @@ public sealed class WwpuCpu
                 if (valid)
                 {
                     _outputs[port] = value;
+                    if (port == 1 && value == 255 && Options.Variant == CpuVariant.Network)
+                    {
+                        // Rede (autor): 255 na saída 1 limpa as entradas de rede (1 = usuário, 2 = rede).
+                        _inputs[1] = 0;
+                        _inputs[2] = 0;
+                    }
+
                     if (port == 6 && Options.Variant == CpuVariant.Gpu)
                     {
                         GpuExecutionResult gpuRes = Gpu.Execute(

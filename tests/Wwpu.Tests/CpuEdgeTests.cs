@@ -106,6 +106,31 @@ public sealed class CpuEdgeTests
         }
     }
 
+    [Fact]
+    public void Network_Out1With255_ClearsNetworkInputs_OnlyInNetworkVariant()
+    {
+        // Autor (12/12/2026): na rede, escrever 255 na saída 1 limpa as entradas (1 = usuário, 2 = rede).
+        ushort[] program = { T.Ldi(1, 255), T.Out(1, 1), T.Hlt() };
+
+        WwpuCpu net = T.Cpu(new SimulatorOptions { Variant = CpuVariant.Network }, program);
+        net.SetInput(1, 5);
+        net.SetInput(2, 6);
+        net.SetInput(3, 7);
+        T.RunToHalt(net);
+        Assert.Equal((0, 0, 7), (net.GetInput(1), net.GetInput(2), net.GetInput(3)));
+
+        WwpuCpu normal = T.Cpu(program);
+        normal.SetInput(1, 5);
+        normal.SetInput(2, 6);
+        T.RunToHalt(normal);
+        Assert.Equal((5, 6), (normal.GetInput(1), normal.GetInput(2)));
+
+        WwpuCpu other = T.Cpu(new SimulatorOptions { Variant = CpuVariant.Network }, T.Ldi(1, 254), T.Out(1, 1), T.Hlt());
+        other.SetInput(1, 5);
+        T.RunToHalt(other);
+        Assert.Equal(5, other.GetInput(1));
+    }
+
     // ---------- B2: BRC / JMP ----------
 
     [Fact]

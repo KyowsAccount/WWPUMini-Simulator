@@ -171,15 +171,12 @@ public partial class FullStateTab : VBoxContainer
         }
         else if (_host.Cpu.Options.Variant == CpuVariant.Network)
         {
-            VirtualNetworkSwitch sw = _host.NetworkSwitch;
+            _currentRows.Add(ByteRow("Rede OUT1 (controle)", snap.Outputs[1], "-", null));
+            _currentRows.Add(ByteRow("Rede OUT2 (dado)", snap.Outputs[2], "-", null));
+            _currentRows.Add(ByteRow("Rede OUT3 (IP)", snap.Outputs[3], "-", null));
             _currentRows.Add(ByteRow("Rede OUT6 (&7F)", (byte)(snap.Outputs[6] & 0x7F), _host.Cpu.Options.IndirectMode.ToString(), null));
-            _currentRows.Add(new StateRow(
-                "Switch virtual",
-                sw.Enabled ? "1" : "0",
-                sw.Enabled ? "ATIVO" : "OFF",
-                $"RX0={sw.GetRxQueueCount(0)} RX1={sw.GetRxQueueCount(1)}",
-                $"{sw.Packets.Count} pct(s)",
-                sw.Enabled ? UiThemeFactory.AccentReadBlue : null));
+            _currentRows.Add(ByteRow("Rede IN1 (usuário)", snap.Inputs[1], "-", null));
+            _currentRows.Add(ByteRow("Rede IN2 (rede)", snap.Inputs[2], "-", null));
         }
 
         // RAM 0..127
