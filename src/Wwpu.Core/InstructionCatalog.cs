@@ -88,6 +88,7 @@ public static class InstructionCatalog
         ("Números", "Decimal (10), hexadecimal (0x0A) ou binário (0b0000_1010). Não há números negativos: use SUI no lugar de somar um negativo."),
         ("Separadores", "Os operandos vão separados por vírgula ou por espaço: OUT 1, R2 e OUT 1 R2 são iguais."),
         ("Ordem dos operandos", "Segue a ordem dos campos da instrução: porta ou flag primeiro (OUT 1, R2 · BRC ZF, fim), depois os registradores, com o de escrita por último (ADD R1, R2, R3)."),
+        ("CFG", "O CFG é um imediato de 8 bits e cada bit é um modo: o 1 liga e o 0 desliga, todos de uma vez, e o valor substitui o CFG inteiro. CFG 0x41 e CFG ZeroReg|SafeMode são a mesma coisa; CFG 0 desliga todos. Para ligar só mais um modo, repita os que já estavam ligados."),
         ("Registradores", "R0 a R7. Em IN e OUT o registrador também pode ser só o número (OUT 1 2). Com ZeroReg desligado, R0 recebe cópia de todo resultado."),
         ("Memória", "A RAM tem 128 bytes (0 a 127) e o endereço vai entre colchetes: STR R1, [5]. Instrução e dados ficam em memórias separadas."),
         ("Portas", "Entradas IN 1 a 5, saídas OUT 1 a 6. GPU: OUT 2 a 5 são as coordenadas x1, x0, y1, y0, OUT 6 é o comando e IN 1 o retorno. Network: OUT 1 controle, OUT 2 dado, OUT 3 IP, OUT 6 índice; IN 1 usuário, IN 2 rede."),
