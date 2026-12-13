@@ -239,6 +239,16 @@ func _init() -> void:
 		_check(cdiag != null and cdiag.get_item_text(0).begins_with("[Erro L2:C5]"), "erro de compilação mostra a linha e a coluna do código-fonte")
 		_check(_label_with(scene, "erro(s) na compilação"), "o status fala em compilação, não em montagem")
 
+		# modos do CFG que o compilador não suporta ligados: erro com o nome do modo e o caminho para o assembly
+		code.text = "void main() {\n    cfg(3, 1);\n}\n"
+		await _key(KEY_F5)
+		var cfg_diag: ItemList = null
+		for l in _all(scene, "ItemList", []):
+			if (l as ItemList).item_count > 0 and (l as ItemList).get_item_text(0).begins_with("[Erro"):
+				cfg_diag = l
+		_check(cfg_diag != null and cfg_diag.get_item_text(0).contains("RomMode") and cfg_diag.get_item_text(0).contains("assembly"),
+			"cfg(3, 1) em C é erro e diz que o modo só vale em assembly")
+
 		# Python
 		lang_option.select(2)
 		lang_option.item_selected.emit(2)
