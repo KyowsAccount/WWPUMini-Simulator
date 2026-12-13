@@ -13,11 +13,11 @@ Palavra de 16 bits: opcode [4:0], A/porta/flag/modo [7:5], B [10:8], escrita [13
 ## Estado
 - **Etapa 1 (Auditoria):** concluída (`docs/AUDITORIA_INICIAL.md`).
 - **Etapa 2 (Fidelidade):** concluída. Tela cabe em 1280×720 lógicos e rola (`scripts/check_ui_min_size.gd`); BRC, NF/9º bit, R0, codificação + `Isa.FieldSpans`, sintaxe do montador, rede oficial; matriz `SpecMatrixTests` (um teste por instrução, flag e modo). Build 0 avisos; 280/280 testes.
+- **Etapa 3 (Uso):** concluída. Erros do montador com coluna e "Quis dizer…?"; breakpoint na margem do editor (sincroniza com a aba PM); Ctrl+S salva (abre "Salvar" sem arquivo); tela 16×16 sempre inteira (`LampFit`); "Até HLT/BP" em laço infinito 1,9 s → 0,25 s; exemplo 08 busca binária; `scripts/ui_smoke.gd` (12 verificações). 309 testes.
 - **Ambiente:** .NET 8 em `/root/.dotnet`, Godot 4.7.2 mono no scratchpad (fora do repositório). Rodar com `PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet`. Captura de tela: Xvfb + Godot `--rendering-driver opengl3`.
 - **Não testável aqui:** DPI do Windows, diálogos nativos de arquivo, teclado WASD→IN 2, áudio. Testar com o `.exe` do workflow "Release Windows".
 - **Aviso:** `.hex` salvos antes desta versão (layout antigo) não valem.
 
-- **Etapa 3 (Uso):** concluída. Erros do montador com coluna e "Quis dizer…?"; breakpoint na margem do editor (sincroniza com a aba PM); Ctrl+S salva (abre "Salvar" sem arquivo); tela 16×16 sempre inteira (`LampFit`); "Até HLT/BP" em laço infinito 1,9 s → 0,25 s; exemplo 08 busca binária; `scripts/ui_smoke.gd` (12 verificações). 309 testes.
 
 ## Próximo
 Etapa 4 (visual e código): visual próprio no estilo BatPU-2 (`unslop` + `design:accessibility-review`), separar a lógica do `SimulatorHost` e de `Main.cs` do Godot para o núcleo (consultar o advisor antes). Sugestões que dependem do seu ok: montagem ao digitar (painel "Problems" ao vivo), CI rodando `dotnet test` e os scripts Godot a cada push, "executar até o cursor".
