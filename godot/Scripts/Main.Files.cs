@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -48,6 +49,8 @@ public partial class Main
             HexLoadResult res = _host.LoadHex(content, out string disasm, path);
             if (res.Success)
             {
+                _editorPanel.SetLanguage(SourceLanguage.Assembly);
+                UpdateAssembleButtonText();
                 _editorPanel.Text = disasm;
                 _traceBottomPanel.Rebuild();
                 UpdateFileStatusLabel(path);
@@ -58,8 +61,10 @@ public partial class Main
             return;
         }
 
+        _editorPanel.SetLanguage(SourceCompiler.DetectLanguage(path));
+        UpdateAssembleButtonText();
         _editorPanel.Text = content;
-        _host.AssembleAndLoad(content, path);
+        BuildAndLoad(content, path);
         UpdateFileStatusLabel(path);
         RefreshAllViews(forceAllCenterTabs: true);
     }
@@ -73,7 +78,7 @@ public partial class Main
         {
             if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
             {
-                AssemblyResult res = _host.AssembleOnly(_editorPanel.Text);
+                AssemblyResult res = ProgramBuilder.Build(_editorPanel.Text, _editorPanel.Language, _host.Cpu.Options.Variant).Assembly;
                 if (!res.Success)
                 {
                     _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");
@@ -86,7 +91,7 @@ public partial class Main
             {
                 if (string.IsNullOrEmpty(ext))
                 {
-                    path += ".asm";
+                    path += SourceCompiler.DefaultExtension(_editorPanel.Language);
                 }
 
                 File.WriteAllText(path, _editorPanel.Text, Encoding.UTF8);
@@ -103,6 +108,8 @@ public partial class Main
             _traceBottomPanel.AppendNote($"Erro ao salvar '{Path.GetFileName(path)}': {ex.Message}");
         }
     }
+
+    private const string NoFileText = "Arquivo: <sem arquivo> (arraste .asm, .c, .py ou .hex)";
 
     private void UpdateFileStatusLabel(string path) =>
         _fileStatusLabel.Text = $"Arquivo: {Path.GetFileName(path)}";

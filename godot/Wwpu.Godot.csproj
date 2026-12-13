@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\Wwpu.Core\Wwpu.Core.csproj" />
+    <ProjectReference Include="..\src\Wwpu.Compiler\Wwpu.Compiler.csproj" />
   </ItemGroup>
 </Project>

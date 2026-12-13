@@ -183,6 +183,80 @@ func _init() -> void:
 		await create_timer(0.2).timeout
 		_check(not reference.visible, "Esc fecha a janela")
 
+	# 6b) C e Python: seletor de linguagem, F5 compila, assembly gerado, erros, abrir .py
+	var lang_option: OptionButton = null
+	for o in _all(scene, "OptionButton", []):
+		if (o as OptionButton).accessibility_name == "Linguagem do programa":
+			lang_option = o
+	_check(lang_option != null and lang_option.item_count == 3, "seletor de linguagem tem Assembly, C e Python")
+	if lang_option != null:
+		code.text = ""  # só um editor vazio (ou com um exemplo) recebe o exemplo da nova linguagem
+		lang_option.select(1)
+		lang_option.item_selected.emit(1)
+		await create_timer(0.2).timeout
+		_check(code.text.contains("void main"), "trocar para C traz o exemplo em C")
+		_check(_button(scene, "Compilar + Carregar") != null, "o botão passa a dizer Compilar + Carregar")
+		var view_asm := _button(scene, "Ver assembly gerado")
+		_check(view_asm != null, "existe o botão Ver assembly gerado")
+		await _key(KEY_F5)
+		_check(_label_with(scene, "Compilado: "), "F5 compila o programa em C")
+		_check(not view_asm.disabled, "Ver assembly gerado fica habilitado depois de compilar")
+		# breakpoint na linha do código em C (a do out(1, soma(5)))
+		var out_line := 0
+		for i in range(code.get_line_count()):
+			if code.get_line(i).contains("out(1, soma(5))"):
+				out_line = i
+		code.set_caret_line(out_line)
+		await _key(KEY_F9)
+		_check(code.get_breakpointed_lines() == PackedInt32Array([out_line]), "F9 marca breakpoint na linha do código em C")
+		view_asm.pressed.emit()
+		await create_timer(0.3).timeout
+		var gen_text := ""
+		for w in _all(scene, "Window", []):
+			if (w as Window).title.begins_with("Assembly gerado") and (w as Window).visible:
+				gen_text = (_all(w, "CodeEdit", [])[0] as CodeEdit).text
+				(w as Window).hide()
+		_check(gen_text.contains("HLT") and gen_text.contains("OUT 1"), "a janela mostra o assembly gerado")
+		_button(scene, "Até HLT").pressed.emit()
+		await create_timer(0.3).timeout
+		_check(_label_with(scene, "Pausada") or _label_with(scene, "HLT"), "o programa compilado roda até o fim ou o breakpoint")
+
+		# erro de compilação: linha e coluna do código-fonte
+		code.text = "void main() {\n    x = 1;\n}\n"
+		await _key(KEY_F5)
+		var cdiag: ItemList = null
+		for l in _all(scene, "ItemList", []):
+			if (l as ItemList).item_count > 0 and (l as ItemList).get_item_text(0).begins_with("[Erro"):
+				cdiag = l
+		_check(cdiag != null and cdiag.get_item_text(0).begins_with("[Erro L2:C5]"), "erro de compilação mostra a linha e a coluna do código-fonte")
+		_check(_label_with(scene, "erro(s) na compilação"), "o status fala em compilação, não em montagem")
+
+		# Python
+		lang_option.select(2)
+		lang_option.item_selected.emit(2)
+		await create_timer(0.2).timeout
+		code.text = "for i in range(3):\n    out(1, i)\n"
+		await _key(KEY_F5)
+		_check(_label_with(scene, "Compilado: "), "F5 compila o programa em Python")
+
+		# abrir um .py escolhe a linguagem sozinho
+		var py_path := ProjectSettings.globalize_path("user://ui_smoke.py")
+		var f := FileAccess.open(py_path, FileAccess.WRITE)
+		f.store_string("out(1, 7)\n")
+		f.close()
+		lang_option.select(0)
+		lang_option.item_selected.emit(0)
+		open_dialog.file_selected.emit(py_path)
+		await create_timer(0.3).timeout
+		_check(lang_option.selected == 2 and code.text == "out(1, 7)\n", "abrir um arquivo .py seleciona Python e carrega o texto")
+		DirAccess.remove_absolute(py_path)
+
+		# voltar para Assembly deixa o resto dos testes como antes
+		lang_option.select(0)
+		lang_option.item_selected.emit(0)
+		await create_timer(0.2).timeout
+		_check(_button(scene, "Montar + Carregar") != null, "voltar para Assembly restaura o botão Montar + Carregar")
+
 	# 7) controles sem rótulo próprio têm nome acessível e dica (leitor de tela, mouse parado)
 	for pair in [["SpinBox", "Executar N"], ["HSlider", "Clock"], ["OptionButton", "Variante"]]:
 		var unnamed := 0

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -24,8 +25,30 @@ public partial class AssemblyEditorPanel : PanelContainer
     private ItemList _diagnosticsList = null!;
     private int? _pcLineZeroBased;
     private bool _suppressCaretSignal;
+    private OptionButton _languageOption = null!;
+    private Button _viewGeneratedButton = null!;
+    private SourceLanguage _language = SourceLanguage.Assembly;
 
     public event Action<int>? CaretLineChanged;
+
+    /// <summary>O usuário escolheu outra linguagem na lista (assembly, C ou Python).</summary>
+    public event Action<SourceLanguage>? LanguageChanged;
+
+    /// <summary>Clique em "Ver assembly gerado".</summary>
+    public event Action? ViewGeneratedRequested;
+
+    public SourceLanguage Language => _language;
+
+    /// <summary>Troca a linguagem sem avisar ninguém (usado ao abrir um arquivo .c ou .py).</summary>
+    public void SetLanguage(SourceLanguage language)
+    {
+        _language = language;
+        _languageOption.Selected = (int)language;
+        _codeEdit.SyntaxHighlighter = SourceHighlighters.Create(language);
+    }
+
+    /// <summary>Habilita "Ver assembly gerado" quando existe assembly gerado para o programa.</summary>
+    public void SetGeneratedAvailable(bool available) => _viewGeneratedButton.Disabled = !available;
 
     /// <summary>Clique na margem de breakpoints; a linha é 1-based.</summary>
     public event Action<int>? BreakpointToggled;
@@ -63,13 +86,42 @@ public partial class AssemblyEditorPanel : PanelContainer
         AddChild(root);
 
         HBoxContainer header = new HBoxContainer();
-        Label title = new Label { Text = "Editor assembly", ThemeTypeVariation = UiThemeFactory.PanelTitle };
+        Label title = new Label { Text = "Editor", ThemeTypeVariation = UiThemeFactory.PanelTitle };
         header.AddChild(title);
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _statusLabel = new Label { Text = "Pronto" };
         _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         header.AddChild(_statusLabel);
         root.AddChild(header);
+
+        HFlowContainer languageRow = new();
+        languageRow.AddThemeConstantOverride("h_separation", 8);
+        languageRow.AddThemeConstantOverride("v_separation", 6);
+        languageRow.AddChild(new Label { Text = "Linguagem:" });
+        _languageOption = new OptionButton
+        {
+            AccessibilityName = "Linguagem do programa",
+            TooltipText = "Assembly da WWPU Mini, ou C / Python (o compilador gera o assembly ao apertar F5)."
+        };
+        _languageOption.AddItem("Assembly", (int)SourceLanguage.Assembly);
+        _languageOption.AddItem("C", (int)SourceLanguage.C);
+        _languageOption.AddItem("Python", (int)SourceLanguage.Python);
+        _languageOption.ItemSelected += index =>
+        {
+            _language = (SourceLanguage)_languageOption.GetItemId((int)index);
+            _codeEdit.SyntaxHighlighter = SourceHighlighters.Create(_language);
+            LanguageChanged?.Invoke(_language);
+        };
+        languageRow.AddChild(_languageOption);
+        _viewGeneratedButton = new Button
+        {
+            Text = "Ver assembly gerado",
+            Disabled = true,
+            TooltipText = "Mostra o assembly que o compilador gerou para o programa em C ou Python."
+        };
+        _viewGeneratedButton.Pressed += () => ViewGeneratedRequested?.Invoke();
+        languageRow.AddChild(_viewGeneratedButton);
+        root.AddChild(languageRow);
 
         _codeEdit = new CodeEdit
         {
@@ -83,7 +135,9 @@ public partial class AssemblyEditorPanel : PanelContainer
         };
         _codeEdit.TextChanged += () =>
         {
-            _statusLabel.Text = "Modificado (Ctrl+S / F5 para montar)";
+            _statusLabel.Text = _language == SourceLanguage.Assembly
+                ? "Modificado (Ctrl+S / F5 para montar)"
+                : "Modificado (Ctrl+S / F5 para compilar)";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         };
         _codeEdit.BreakpointToggled += line =>
@@ -142,14 +196,17 @@ public partial class AssemblyEditorPanel : PanelContainer
         _diagnosticsList.Visible = _diagnosticsList.ItemCount > 0;
         if (result.Success)
         {
+            string done = _language == SourceLanguage.Assembly ? "Montado" : "Compilado";
             _statusLabel.Text = result.Warnings.IsEmpty
-                ? $"Montado: {result.Words.Length} palavra(s)"
-                : $"Montado ({result.Words.Length} palavras, {result.Warnings.Length} aviso(s))";
+                ? $"{done}: {result.Words.Length} palavra(s)"
+                : $"{done} ({result.Words.Length} palavras, {result.Warnings.Length} aviso(s))";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentWriteGreen);
         }
         else
         {
-            _statusLabel.Text = $"{result.Errors.Length} erro(s) de montagem";
+            _statusLabel.Text = _language == SourceLanguage.Assembly
+                ? $"{result.Errors.Length} erro(s) de montagem"
+                : $"{result.Errors.Length} erro(s) na compilação";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentErrorRed);
         }
     }

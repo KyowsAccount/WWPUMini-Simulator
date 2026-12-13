@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -126,8 +127,68 @@ public partial class Main
     {
         SetRunning(false);
         _keyboardIn2Mask = 0;
-        _host.AssembleAndLoad(_editorPanel.Text);
+        BuildAndLoad(_editorPanel.Text, null);
         RefreshAllViews(forceAllCenterTabs: true);
+    }
+
+    /// <summary>Monta (assembly) ou compila (C, Python) o texto e carrega; as linhas do resultado são as do editor.</summary>
+    private AssemblyResult BuildAndLoad(string text, string? filePath)
+    {
+        BuildOutput build = ProgramBuilder.Build(text, _editorPanel.Language, _host.Cpu.Options.Variant);
+        _host.LoadAssembled(build.Assembly, build.GeneratedAssembly, filePath);
+        _editorPanel.SetGeneratedAvailable(build.GeneratedAssembly is not null);
+        return build.Assembly;
+    }
+
+    private void UpdateAssembleButtonText() =>
+        _assembleButton.Text = _editorPanel.Language == SourceLanguage.Assembly ? "Montar + Carregar (F5)" : "Compilar + Carregar (F5)";
+
+    private static string SampleFor(SourceLanguage language) => language switch
+    {
+        SourceLanguage.C => LanguageGuide.CExample,
+        SourceLanguage.Python => LanguageGuide.PythonExample,
+        _ => AssemblyEditorPanel.DefaultSampleProgram
+    };
+
+    private void OnLanguageChanged(SourceLanguage language)
+    {
+        UpdateAssembleButtonText();
+
+        // trocar de linguagem com o exemplo (ou nada) no editor traz o exemplo da nova linguagem
+        string text = _editorPanel.Text;
+        if (string.IsNullOrWhiteSpace(text)
+            || text == AssemblyEditorPanel.DefaultSampleProgram
+            || text == LanguageGuide.CExample
+            || text == LanguageGuide.PythonExample)
+        {
+            _editorPanel.Text = SampleFor(language);
+        }
+
+        // o arquivo aberto é de outra linguagem: não regravar por cima dele
+        if (!string.IsNullOrEmpty(_host.CurrentFilePath)
+            && SourceCompiler.DetectLanguage(_host.CurrentFilePath) != language)
+        {
+            _host.CurrentFilePath = null;
+            _fileStatusLabel.Text = NoFileText;
+        }
+    }
+
+    private void ShowGenerated()
+    {
+        if (_host.GeneratedAssembly is { } text)
+        {
+            _generatedWindow.ShowAssembly(text);
+        }
+    }
+
+    private void OnUseGeneratedAsAssembly(string text)
+    {
+        _editorPanel.SetLanguage(SourceLanguage.Assembly);
+        UpdateAssembleButtonText();
+        _editorPanel.Text = text;
+        _host.CurrentFilePath = null;
+        _fileStatusLabel.Text = NoFileText;
+        OnAssembleAndLoadPressed();
     }
 
     private void OnSaveAssembleAndLoad()

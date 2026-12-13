@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -23,6 +24,7 @@ public partial class Main : Control
     private PulseLamp _pulseLamp = null!;
     private Label _runStateLabel = null!;
     private Button _referenceButton = null!;
+    private GeneratedAssemblyWindow _generatedWindow = null!;
     private ReferenceWindow _referenceWindow = null!;
     private Button _runPauseButton = null!;
     private Button _stepButton = null!;

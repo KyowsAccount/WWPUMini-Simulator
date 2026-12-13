@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -108,6 +109,12 @@ public partial class ReferenceWindow : Window
         how.Name = "Como escrever";
         how.Text = BuildHowToWrite();
         tabs.AddChild(how);
+
+        // ---- Aba 3: C e Python ----
+        RichTextLabel languages = NewRichText(fitHeight: false);
+        languages.Name = "C e Python";
+        languages.Text = BuildLanguageGuide();
+        tabs.AddChild(languages);
     }
 
     private static RichTextLabel NewRichText(bool fitHeight)
@@ -202,6 +209,23 @@ public partial class ReferenceWindow : Window
         sb.Append(string.Join("  ", Isa.FieldSpans(info.Format).Select(span =>
             $"[color={FieldColors.Hex(span.Kind)}][code]{(span.Kind == FieldKind.Unused ? "n/u" : span.Name)} [{span.Hi}:{span.Lo}][/code][/color]")));
         _detail.Text = sb.ToString();
+    }
+
+    /// <summary>Em BBCode, "[" abre uma etiqueta; "[lb]" escreve o colchete de verdade (v[i] seria itálico).</summary>
+    private static string Escape(string text) => text.Replace("[", "[lb]");
+
+    private static string BuildLanguageGuide()
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.Append("[b]Programar em C ou Python[/b]\n\n");
+        foreach ((string title, string text) in LanguageGuide.Topics)
+        {
+            sb.Append("[b]").Append(Escape(title)).Append("[/b]  ").Append(Escape(text)).Append("\n\n");
+        }
+
+        sb.Append("[b]Exemplo em C[/b]\n[code]").Append(Escape(LanguageGuide.CExample)).Append("[/code]\n\n");
+        sb.Append("[b]O mesmo em Python[/b]\n[code]").Append(Escape(LanguageGuide.PythonExample)).Append("[/code]\n");
+        return sb.ToString();
     }
 
     private static string BuildHowToWrite()

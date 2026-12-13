@@ -82,27 +82,36 @@ public partial class Main
         _referenceWindow = new ReferenceWindow(Theme);
         AddChild(_referenceWindow);
 
+        _generatedWindow = new GeneratedAssemblyWindow(Theme);
+        _generatedWindow.UseAsAssemblyRequested += OnUseGeneratedAsAssembly;
+        AddChild(_generatedWindow);
+
         // Diálogos de arquivo
         _openDialog = new FileDialog
         {
-            Title = "Abrir programa (.asm, .as ou .hex)",
+            Title = "Abrir programa (.asm, .c, .py ou .hex)",
             FileMode = FileDialog.FileModeEnum.OpenFile,
             Access = FileDialog.AccessEnum.Filesystem,
             UseNativeDialog = true
         };
+        _openDialog.AddFilter("*.asm, *.as, *.c, *.h, *.py, *.hex", "Programas da WWPU Mini");
         _openDialog.AddFilter("*.asm, *.as", "Assembly WWPU Mini");
+        _openDialog.AddFilter("*.c, *.h", "C");
+        _openDialog.AddFilter("*.py", "Python");
         _openDialog.AddFilter("*.hex", "Hexadecimal WWPU Mini");
         _openDialog.FileSelected += OnOpenFileSelected;
         AddChild(_openDialog);
 
         _saveDialog = new FileDialog
         {
-            Title = "Salvar programa (.asm ou .hex)",
+            Title = "Salvar programa (.asm, .c, .py ou .hex)",
             FileMode = FileDialog.FileModeEnum.SaveFile,
             Access = FileDialog.AccessEnum.Filesystem,
             UseNativeDialog = true
         };
         _saveDialog.AddFilter("*.asm", "Assembly WWPU Mini");
+        _saveDialog.AddFilter("*.c", "C");
+        _saveDialog.AddFilter("*.py", "Python");
         _saveDialog.AddFilter("*.hex", "Hexadecimal WWPU Mini");
         _saveDialog.FileSelected += OnSaveFileSelected;
         _saveDialog.Canceled += () => _assembleAfterSave = false;
@@ -236,7 +245,7 @@ public partial class Main
             }
         };
 
-        _fileStatusLabel = new Label { Text = "Arquivo: <sem arquivo> (arraste .asm/.hex)" };
+        _fileStatusLabel = new Label { Text = NoFileText };
         _fileStatusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         row2.AddChild(_assembleButton);
@@ -366,6 +375,8 @@ public partial class Main
         _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
         _pmTab.SourceLineRequested += line => _editorPanel.FocusSourceLine(line);
         _editorPanel.BreakpointToggled += OnEditorBreakpointToggled;
+        _editorPanel.LanguageChanged += OnLanguageChanged;
+        _editorPanel.ViewGeneratedRequested += ShowGenerated;
         _editorPanel.CaretLineChanged += line => _pmTab.HighlightSourceLine(line);
 
         Window? win = GetWindow();
