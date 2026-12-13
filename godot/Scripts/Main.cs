@@ -124,11 +124,9 @@ public partial class Main : Control
             return;
         }
 
-        _stepAccumulator += delta * _settings.ClockHz;
-        int due = Math.Min((int)Math.Floor(_stepAccumulator), MaxStepsPerFrame);
+        int due = ClockScale.TakeDueSteps(ref _stepAccumulator, delta, _settings.ClockHz, MaxStepsPerFrame);
         if (due > 0)
         {
-            _stepAccumulator -= due;
             BatchResult batch = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
             _hzWindowSteps += batch.Traces.Count;
             _traceBottomPanel.AppendTraces(batch.Traces);

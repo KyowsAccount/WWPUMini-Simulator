@@ -14,6 +14,20 @@ public static class ClockScale
         return RealTimeHz * Math.Pow(MaxHz / RealTimeHz, t);
     }
 
+    /// <summary>
+    /// Passos devidos neste quadro: acumula <c>deltaSeconds * hz</c>, devolve os inteiros (até <paramref name="maxPerFrame"/>)
+    /// e guarda só a fração. O excedente além do teto é descartado: depois de um quadro lento a CPU roda mais devagar
+    /// que o clock pedido, em vez de disparar em rajada nos quadros seguintes.
+    /// </summary>
+    public static int TakeDueSteps(ref double accumulator, double deltaSeconds, double hz, int maxPerFrame)
+    {
+        accumulator += deltaSeconds * hz;
+        int due = (int)Math.Min(Math.Floor(accumulator), maxPerFrame);
+        accumulator -= due;
+        accumulator -= Math.Floor(accumulator);
+        return due;
+    }
+
     public static double HzToSlider(double hz)
     {
         double clamped = Math.Clamp(hz, RealTimeHz, MaxHz);

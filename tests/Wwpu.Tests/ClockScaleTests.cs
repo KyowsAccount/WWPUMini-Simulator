@@ -51,4 +51,26 @@ public sealed class ClockScaleTests
             previous = hz;
         }
     }
+
+    [Fact]
+    public void TakeDueSteps_ReturnsWholeStepsAndKeepsTheFraction()
+    {
+        double acc = 0;
+        Assert.Equal(0, ClockScale.TakeDueSteps(ref acc, 0.25, 2.0, 200)); // 0,5 passo
+        Assert.Equal(0.5, acc, 12);
+        Assert.Equal(1, ClockScale.TakeDueSteps(ref acc, 0.25, 2.0, 200)); // 1 passo inteiro
+        Assert.Equal(0.0, acc, 12);
+        Assert.Equal(5, ClockScale.TakeDueSteps(ref acc, 0.5, 10.0, 200));
+    }
+
+    [Fact]
+    public void TakeDueSteps_AfterAHitch_DropsTheDebtInsteadOfBursting()
+    {
+        double acc = 0;
+        // quadro de 1 s a 2000 Hz = 2000 passos devidos; só 200 cabem no quadro
+        Assert.Equal(200, ClockScale.TakeDueSteps(ref acc, 1.0, 2000.0, 200));
+        Assert.True(acc < 1.0, $"o excedente deve ser descartado, restou {acc}");
+        // o quadro seguinte, sem tempo novo, não executa nada
+        Assert.Equal(0, ClockScale.TakeDueSteps(ref acc, 0.0, 2000.0, 200));
+    }
 }
