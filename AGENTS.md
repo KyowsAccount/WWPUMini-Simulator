@@ -10,7 +10,7 @@
 - Toda a lógica da CPU vive em `Wwpu.Core`. `Step()` executa 1 instrução e retorna `StepTrace` (registro imutável); a UI, o log e o datapath consomem apenas `StepTrace` e snapshots.
 - `tests/Wwpu.Tests/`: testes automatizados em xUnit (`net8.0`).
 - `godot/`: projeto Godot 4.7.2 .NET (`Wwpu.Godot.csproj`), sem addons externos, consumindo `Wwpu.Core`.
-- Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs`, `Alu.ComputeNf()` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.
+- Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.
 
 ## Comandos Padrão
 - Compilar tudo: `dotnet build WwpuMiniSimulator.sln --nologo -v q`
