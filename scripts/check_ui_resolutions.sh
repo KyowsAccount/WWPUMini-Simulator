@@ -4,6 +4,9 @@
 #   GODOT=/caminho/Godot_v4.7.2-stable_mono_linux.x86_64 bash scripts/check_ui_resolutions.sh [--shots pasta]
 # Com --shots, também grava uma captura PNG de cada combinação (precisa do ImageMagick: import).
 set -u
+# sem o .NET no ambiente o Godot dá "signal 11" ao carregar a cena (log: "Failed to load hostfxr")
+export DOTNET_ROOT="${DOTNET_ROOT:-/root/.dotnet}"
+export PATH="$PATH:$DOTNET_ROOT"
 GODOT="${GODOT:-godot}"
 SHOTS=""
 if [ "${1:-}" = "--shots" ]; then SHOTS="$2"; mkdir -p "$SHOTS"; fi
