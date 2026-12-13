@@ -693,8 +693,10 @@ internal sealed class Resolver
             && call.Args[1] is not IntLit { Value: 0 })
         {
             string[] names = { "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode" };
-            _diag.Warning(call.Line, call.Col,
-                $"O modo {cfgMode.Value} ({names[cfgMode.Value]}) quebra o que o compilador assume (flags, RAM ou desvios): o programa gerado pode não funcionar.");
+            _diag.Error(call.Line, call.Col,
+                $"O modo {cfgMode.Value} ({names[cfgMode.Value]}) do CFG não pode ser ligado em C ou Python: ele muda o que o compilador assume " +
+                "(flags, RAM ou desvios) e o programa gerado funcionaria errado. Para usar este modo, escreva em assembly " +
+                "(\"Ver assembly gerado\" → \"Usar como assembly\", ou escolha Assembly na lista de linguagens).");
         }
 
         if (Builtins.Contains(call.Name))

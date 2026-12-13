@@ -51,7 +51,7 @@ public static class LanguageGuide
             "Todo valor é um inteiro de 8 bits sem sinal (0 a 255), como a máquina. As contas dão a volta: 200 + 100 vale 44 e 3 - 5 vale 254. " +
             "Por isso int, char, bool e uint8_t (C) viram o mesmo tipo, u8; long, float e ponteiros não existem. Números negativos escritos no código viram 256 - n."),
         ("Funções da máquina",
-            "inp(porta) lê a entrada IN 1 a 5. out(porta, valor) escreve na saída OUT 1 a 6. halt() para a CPU. cfg(modo, estado) liga (1) ou desliga (0) um modo do CFG (0 a 6). " +
+            "inp(porta) lê a entrada IN 1 a 5. out(porta, valor) escreve na saída OUT 1 a 6. halt() para a CPU. cfg(modo, estado) liga (1) ou desliga (0) um modo do CFG: 0 ZeroReg, 2 Debug e 6 SafeMode. Os modos 1 (FlagsLock), 3 (RomMode), 4 (IgnoreJMPs) e 5 (RCWCRAM) só aceitam ser desligados: ligados, quebram as comparações, a RAM ou os desvios que o compilador gera, então para usá-los escreva em assembly (o CFG funciona normalmente lá). " +
             "A porta e o modo são números escritos no código, nunca variáveis, porque a instrução carrega a porta."),
         ("O que cabe em C",
             "Variáveis globais e locais u8, const e #define, vetores de tamanho fixo (u8 v[4] = {1, 2, 3, 4};), funções, if/else, while, do/while, for, break, continue, return, " +
