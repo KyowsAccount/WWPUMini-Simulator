@@ -146,7 +146,11 @@ func _init() -> void:
 	_check(matrix.custom_minimum_size.x <= scroll.size.x and matrix.custom_minimum_size.y <= scroll.size.y,
 		"matriz %s cabe na área %s" % [matrix.custom_minimum_size, scroll.size])
 
-	# 5) laço infinito: "Até HLT/BP" volta rápido
+	# 5) laço infinito: "Até HLT/BP" volta rápido (com o log aberto, o pior caso: ele cria as linhas de UI)
+	var expand := _button(scene, "Expandir")
+	if expand != null:
+		expand.pressed.emit()
+		await create_timer(0.3).timeout
 	code.text = "loop:\n    JMP loop\n"
 	await _key(KEY_F5)
 	var t0 := Time.get_ticks_msec()

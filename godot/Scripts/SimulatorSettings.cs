@@ -18,7 +18,7 @@ public sealed class SimulatorSettings
     public CpuVariant Variant { get; set; } = CpuVariant.Normal;
     public bool KeyboardToIn2 { get; set; } = false;
     public int RunNCycles { get; set; } = 10;
-    public bool TraceExpanded { get; set; } = true;
+    public bool TraceExpanded { get; set; } = false;
     public NumberBase DisplayBase { get; set; } = NumberBase.Hexadecimal;
     public double UiScale { get; set; } = 1.0; // acessibilidade: Ctrl +/- /0
     public const double MinUiScale = 0.8;
