@@ -113,8 +113,11 @@ public partial class TraceBottomPanel : PanelContainer
 
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
         TreeItem? lastAdded = null;
-        foreach (StepTrace t in traces)
+        // Só as últimas MaxTraceLines linhas cabem no log: criar e apagar as anteriores congelava a UI em laços longos.
+        int first = Math.Max(0, traces.Count - SimulatorHost.MaxTraceLines);
+        for (int i = first; i < traces.Count; i++)
         {
+            StepTrace t = traces[i];
             if (!t.Executed)
             {
                 AddNoteRow(t.Warnings.IsEmpty ? "CPU parada." : string.Join("; ", t.Warnings), UiThemeFactory.AccentWarnAmber);
