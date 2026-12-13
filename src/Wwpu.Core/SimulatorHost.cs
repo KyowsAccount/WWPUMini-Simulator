@@ -80,11 +80,18 @@ public sealed class SimulatorHost
     public AssemblyResult AssembleOnly(string source) =>
         Assembler.Assemble(source, Cpu.Options.Variant);
 
-    public AssemblyResult AssembleAndLoad(string source, string? filePath = null)
+    public AssemblyResult AssembleAndLoad(string source, string? filePath = null) =>
+        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant), generatedAssembly: null, filePath);
+
+    /// <summary>
+    /// Carrega um programa já montado. As linhas do resultado são as do que o usuário vê no editor; para código gerado
+    /// por um compilador, <paramref name="generatedAssembly"/> guarda o assembly resultante (para exibição).
+    /// </summary>
+    public AssemblyResult LoadAssembled(AssemblyResult result, string? generatedAssembly, string? filePath = null)
     {
-        AssemblyResult result = Assembler.Assemble(source, Cpu.Options.Variant);
         LastAssembly = result;
         LastHexLoad = null;
+        GeneratedAssembly = generatedAssembly;
         if (filePath is not null)
         {
             CurrentFilePath = filePath;
@@ -102,6 +109,9 @@ public sealed class SimulatorHost
         return result;
     }
 
+    /// <summary>Assembly gerado pelo compilador para o programa carregado (null quando o código-fonte já é assembly ou .hex).</summary>
+    public string? GeneratedAssembly { get; private set; }
+
     public HexLoadResult LoadHex(string content, out string disassembledSource, string? filePath = null)
     {
         HexLoadResult result = HexLoader.Parse(content);
@@ -114,6 +124,7 @@ public sealed class SimulatorHost
             }
 
             LastAssembly = null;
+            GeneratedAssembly = null;
             Cpu.LoadProgram(result.Words);
             Cpu.Reset();
             ClearDisplaysAndTraces();
