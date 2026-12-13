@@ -19,5 +19,7 @@ Palavra de 16 bits: opcode [4:0], A/porta/flag/modo [7:5], B [10:8], escrita [13
 - **Aviso:** `.hex` salvos antes desta versão (layout antigo) não valem.
 
 
+- **Etapa 4a (núcleo/UI):** concluída. `SimulatorHost`, `NumberFormatter` e `ClockScale` foram para `Wwpu.Core` (testáveis sem o Godot); `RunBatch` devolve `StopReason`; `Main.cs` dividido em 4 arquivos parciais; abrir arquivo inexistente avisa no log. 370 testes, 13 verificações de interface.
+
 ## Próximo
-Etapa 4 (visual e código): visual próprio no estilo BatPU-2 (`unslop` + `design:accessibility-review`), separar a lógica do `SimulatorHost` e de `Main.cs` do Godot para o núcleo (consultar o advisor antes). Sugestões que dependem do seu ok: montagem ao digitar (painel "Problems" ao vivo), CI rodando `dotnet test` e os scripts Godot a cada push, "executar até o cursor".
+Etapa 4b (visual): aguardando o ok do autor para a direção (auditoria visual e as 5 linhas de direção foram apresentadas). Depois, `design:accessibility-review` e verificação de contraste (texto ≥ 4,5:1, bordas ≥ 3:1). Sugestões que dependem do seu ok: montagem ao digitar, CI que roda os testes e os scripts Godot, "executar até o cursor", registradores como fileiras de 8 lâmpadas.
