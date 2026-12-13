@@ -212,11 +212,19 @@ func _init() -> void:
 		view_asm.pressed.emit()
 		await create_timer(0.3).timeout
 		var gen_text := ""
+		var gen_window: Window = null
 		for w in _all(scene, "Window", []):
 			if (w as Window).title.begins_with("Assembly gerado") and (w as Window).visible:
 				gen_text = (_all(w, "CodeEdit", [])[0] as CodeEdit).text
-				(w as Window).hide()
+				gen_window = w
 		_check(gen_text.contains("HLT") and gen_text.contains("OUT 1"), "a janela mostra o assembly gerado")
+		if gen_window != null:
+			var esc_gen := InputEventKey.new()
+			esc_gen.keycode = KEY_ESCAPE
+			esc_gen.pressed = true
+			gen_window.push_input(esc_gen)
+			await create_timer(0.2).timeout
+			_check(not gen_window.visible, "Esc fecha a janela do assembly gerado")
 		_button(scene, "Até HLT").pressed.emit()
 		await create_timer(0.3).timeout
 		_check(_label_with(scene, "Pausada") or _label_with(scene, "HLT"), "o programa compilado roda até o fim ou o breakpoint")
