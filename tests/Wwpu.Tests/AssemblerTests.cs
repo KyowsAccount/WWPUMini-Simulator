@@ -70,7 +70,7 @@ public sealed class AssemblerTests
     {
         AssemblyResult fixedWords = Assembler.Assemble("NOP\nLDI R1, 0x2A\nHLT");
         Assert.True(fixedWords.Success);
-        Assert.Equal(new ushort[] { 0x0000, 0x892A, 0x9800 }, fixedWords.Words);
+        Assert.Equal(new ushort[] { 0x0000, 0x2A31, 0x0013 }, fixedWords.Words);
 
         // Cenário de exportação .hex após 1 passo: PC=1 e R1=42 permanecem intactos
         AssemblyResult program = Assembler.Assemble("LDI R1, 42\nHLT");
@@ -83,7 +83,7 @@ public sealed class AssemblerTests
         Assert.True(exportRes.Success);
         string hex = HexLoader.Export(exportRes.Words);
 
-        Assert.Equal("892A\n9800", hex);
+        Assert.Equal("2A31\n0013", hex);
         Assert.True(step1.Executed);
         Assert.Equal(1, cpu.Pc);
         Assert.Equal(42, cpu.GetRegister(1));

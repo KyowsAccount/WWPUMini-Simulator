@@ -68,6 +68,44 @@ public sealed class CpuEdgeTests
         Assert.Throws<System.ArgumentException>(() => cpu.LoadProgram(new ushort[257]));
     }
 
+    [Fact]
+    public void UnusedInstructionBits_AreIgnoredByEveryFormat()
+    {
+        // Autor: "cada instrução lê a parte desejada". Bits fora dos campos usados não podem mudar o resultado.
+        (ushort Clean, ushort Dirty)[] pairs =
+        {
+            (T.Add(1, 2, 3), (ushort)(T.Add(1, 2, 3) | 0xC000)),
+            (T.Str(1, 5), (ushort)(T.Str(1, 5) | 0x8000)),
+            (T.Lod(4, 5), (ushort)(T.Lod(4, 5) | 0x8000)),
+            (T.Out(1, 2), (ushort)(T.Out(1, 2) | 0xF800)),
+            (T.In(1, 3), (ushort)(T.In(1, 3) | 0xC700)),
+            (T.Mov(1, 3), (ushort)(T.Mov(1, 3) | 0xC700)),
+            (T.Jmp(9), (ushort)(T.Jmp(9) | 0x00E0)),
+            (T.Cfg(CfgMode.SafeMode, true), (ushort)(T.Cfg(CfgMode.SafeMode, true) | 0xFE00)),
+            (T.Hlt(), (ushort)(T.Hlt() | 0xFFE0)),
+            (T.Nop(), (ushort)(T.Nop() | 0xFFE0)),
+        };
+
+        static string Run(ushort word)
+        {
+            WwpuCpu cpu = T.Cpu(T.Ldi(1, 5), T.Ldi(2, 6), word, T.Hlt());
+            cpu.SetInput(1, 77);
+            cpu.WriteRam(5, 33);
+            for (int i = 0; i < 3; i++)
+            {
+                cpu.Step();
+            }
+
+            CpuSnapshot s = cpu.Snapshot();
+            return $"{s.Pc}|{string.Join(',', s.Registers)}|{string.Join(',', s.Ram.Take(8))}|{string.Join(',', s.Outputs)}|{s.Cfg}|{s.Halted}|{s.Flags}";
+        }
+
+        foreach ((ushort clean, ushort dirty) in pairs)
+        {
+            Assert.Equal(Run(clean), Run(dirty));
+        }
+    }
+
     // ---------- B2: BRC / JMP ----------
 
     [Fact]

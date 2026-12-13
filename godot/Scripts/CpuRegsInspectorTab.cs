@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using Wwpu.Core;
 
@@ -21,6 +22,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     private Label _countersLabel = null!;
     private Label _mnemonicLabel = null!;
     private RichTextLabel _wordBitsLabel = null!;
+    private Label _fieldLegendLabel = null!;
 
     // Flags & ALU
     private readonly PanelContainer[] _flagPanels = new PanelContainer[6];
@@ -97,14 +99,11 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         };
         body.AddChild(_wordBitsLabel);
 
-        Label legend = new Label
-        {
-            Text = "Campos: [15:11]=opcode (azul) | [10:8]=A/porta/cond/modo (ciano) | [7:5]=B (laranja) | [4:2]=D (verde) | imm/addr (amarelo)"
-        };
-        legend.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        legend.AddThemeFontSizeOverride("font_size", 11);
-        legend.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddChild(legend);
+        _fieldLegendLabel = new Label();
+        _fieldLegendLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        _fieldLegendLabel.AddThemeFontSizeOverride("font_size", 11);
+        _fieldLegendLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        body.AddChild(_fieldLegendLabel);
 
         return container;
     }
@@ -291,6 +290,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         _countersLabel.Text = $"Ciclos: {snap.Cycles}   |   Instruções: {snap.Instructions}   |   Efetivo: {hzText}";
         _mnemonicLabel.Text = $"Decodificada: {disasm}   (0x{word:X4})";
         _wordBitsLabel.Text = $"Palavra 16b: {FormatColoredInstructionBits(word, decoded)}";
+        _fieldLegendLabel.Text = FormatFieldLegend(decoded.Format);
     }
 
     private void RefreshFlagsSection(CpuSnapshot snap, StepTrace? last)
@@ -446,34 +446,32 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     private static string FormatColoredInstructionBits(ushort word, DecodedInstruction d)
     {
         string bits = Convert.ToString(word, 2).PadLeft(16, '0');
-        string opBits = $"[color=#82aaff]{bits[..5]}[/color]";
-        string aBits = bits[5..8];
-        string bBits = bits[8..11];
-        string dBits = bits[11..14];
-        string restBits = bits[14..];
-
-        return d.Format switch
-        {
-            InstructionFormat.Alu3 =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f78c6c]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.RegImm =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.RamDirect =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bits[8]}[/color][color=#f6c177]{bits[9..]}[/color]",
-            InstructionFormat.In =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.Out or InstructionFormat.Indirect =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f78c6c]{bBits}[/color] [color=#949eb2]{bits[11..]}[/color]",
-            InstructionFormat.Mov =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.Jmp =>
-                $"{opBits} [color=#949eb2]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.Brc =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.Cfg =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bits[8..15]}[/color][color=#f6c177]{bits[15]}[/color]",
-            _ =>
-                $"{opBits} [color=#949eb2]{bits[5..]}[/color]"
-        };
+        return string.Join(" ", Array.ConvertAll(
+            Isa.FieldSpans(d.Format).ToArray(),
+            span => $"[color={FieldColorHex(span.Kind)}]{bits.Substring(15 - span.Hi, span.Hi - span.Lo + 1)}[/color]"));
     }
+
+    private static string FormatFieldLegend(InstructionFormat format) =>
+        "Campos: " + string.Join(" | ", Isa.FieldSpans(format).Reverse()
+            .Where(span => span.Kind != FieldKind.Unused)
+            .Select(span => $"[{span.Hi}:{span.Lo}]={span.Name} ({FieldColorName(span.Kind)})"));
+
+    private static string FieldColorHex(FieldKind kind) => kind switch
+    {
+        FieldKind.Opcode => "#82aaff",
+        FieldKind.RegA or FieldKind.Port or FieldKind.Flag or FieldKind.Mode => "#7fdbca",
+        FieldKind.RegB => "#f78c6c",
+        FieldKind.RegD => "#54d17a",
+        FieldKind.Immediate or FieldKind.Target or FieldKind.RamAddress or FieldKind.State => "#f6c177",
+        _ => "#949eb2"
+    };
+
+    private static string FieldColorName(FieldKind kind) => kind switch
+    {
+        FieldKind.Opcode => "azul",
+        FieldKind.RegA or FieldKind.Port or FieldKind.Flag or FieldKind.Mode => "ciano",
+        FieldKind.RegB => "laranja",
+        FieldKind.RegD => "verde",
+        _ => "amarelo"
+    };
 }

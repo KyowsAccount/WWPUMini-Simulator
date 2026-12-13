@@ -87,7 +87,7 @@ public sealed class DisassemblerAndHexTests
         };
 
         string hex = HexLoader.Export(program);
-        Assert.Equal("897F\n8A01\n094C\n9800", hex);
+        Assert.Equal("7F31\n0151\n1A21\n0013", hex);
 
         HexLoadResult loaded = HexLoader.Parse(hex);
         Assert.True(loaded.Success);
@@ -99,15 +99,15 @@ public sealed class DisassemblerAndHexTests
     {
         const string content = """
             ; cabeçalho
-            0x897f
+            0x7f31
 
-            8a01 ; LDI R2, 1
-            9800
+            0151 ; LDI R2, 1
+            0013
             """;
 
         HexLoadResult loaded = HexLoader.Parse(content);
         Assert.True(loaded.Success);
-        Assert.Equal(new ushort[] { 0x897F, 0x8A01, 0x9800 }, loaded.Words);
+        Assert.Equal(new ushort[] { 0x7F31, 0x0151, 0x0013 }, loaded.Words);
     }
 
     [Fact]

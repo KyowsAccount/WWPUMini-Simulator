@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Linq;
+using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
 
@@ -43,8 +45,11 @@ public static class NumberFormatter
 
     public static string FormatBinary16(ushort value)
     {
+        // Agrupa nas fronteiras dos campos do layout (opcode, A, B, D), vindas do núcleo.
         string raw = Convert.ToString(value, 2).PadLeft(16, '0');
-        return $"{raw[..5]} {raw[5..8]} {raw[8..11]} {raw[11..14]} {raw[14..]}";
+        return string.Join(" ", Array.ConvertAll(
+            Isa.FieldSpans(InstructionFormat.Alu3).ToArray(),
+            span => raw.Substring(15 - span.Hi, span.Hi - span.Lo + 1)));
     }
 
     public static char ToAsciiChar(byte value) =>
