@@ -718,12 +718,23 @@ public partial class Main : Control
     {
         if (!File.Exists(path))
         {
+            _traceBottomPanel.AppendNote($"Arquivo não encontrado: {path}");
+            return;
+        }
+
+        string content;
+        try
+        {
+            content = File.ReadAllText(path, Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _traceBottomPanel.AppendNote($"Não foi possível ler '{Path.GetFileName(path)}': {ex.Message}");
             return;
         }
 
         SetRunning(false);
         _keyboardIn2Mask = 0;
-        string content = File.ReadAllText(path, Encoding.UTF8);
         string ext = Path.GetExtension(path);
         if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
         {

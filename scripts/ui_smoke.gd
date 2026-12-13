@@ -29,6 +29,19 @@ func _label_with(scene: Node, text_part: String) -> bool:
 			return true
 	return false
 
+func _tree_has(scene: Node, text_part: String) -> bool:
+	for t in _all(scene, "Tree", []):
+		var item: TreeItem = (t as Tree).get_root()
+		if item == null:
+			continue
+		item = item.get_first_child()
+		while item != null:
+			for col in range((t as Tree).columns):
+				if item.get_text(col).contains(text_part):
+					return true
+			item = item.get_next()
+	return false
+
 func _key(code: int, ctrl := false) -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = code
@@ -111,6 +124,11 @@ func _init() -> void:
 	await create_timer(0.3).timeout
 	_check(code.text == "    LDI R1, 2\n    HLT\n", "abrir carrega o arquivo no editor")
 	DirAccess.remove_absolute(path)
+
+	# 3c) arquivo inexistente: avisa no log em vez de falhar em silêncio
+	open_dialog.file_selected.emit("/nao/existe/programa.asm")
+	await create_timer(0.3).timeout
+	_check(_tree_has(scene, "não encontrado"), "abrir arquivo inexistente avisa no log")
 
 	# 4) a tela de lâmpadas cabe inteira no espaço disponível
 	var matrix: Control = _all(scene, "Control", []).filter(func(c): return c.get_script() != null and c.get_script().resource_path.ends_with("LampMatrixControl.cs"))[0]
