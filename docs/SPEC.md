@@ -5,13 +5,13 @@
 ## 1. Arquitetura e Variantes
 - **Baseline:** CPU de 8 bits (`byte`, bits `0..7`), organização Harvard (sem pipeline), 8 registradores gerais `R0..R7` de 8 bits com leitura dupla simulada (Ra e Rb).
 - **Memórias:** Memória de programa (PM) `256 × 16 bits` (512 B) e RAM de dados `128 × 8 bits` (128 B), espaços separados.
-- **PC e Instrução:** PC de 8 bits (wrap mod 256: `255 → 0`); palavra de 16 bits com opcode de 5 bits `[15:11]`.
+- **PC e Instrução:** PC de 8 bits (wrap mod 256: `255 → 0`); palavra de 16 bits com opcode de 5 bits em `[4:0]` (layout do autor, §5).
 - **Tempo:** Clock nominal `T_clk ≈ 7 s` (`f_clk ≈ 0,142857 Hz`). Hipótese do simulador: cada instrução ocupa 1 palavra e leva 1 ciclo (`CPI = 1`).
 - **E/S mapeada em portas:** 5 entradas (`IN 1..5`, 8 bits) e 6 saídas (`OUT 1..6`, 8 bits), bancos independentes por direção.
 - **Variantes (`CpuVariant`):**
   - `Normal`: 20 instruções principais + `NOP`, portas de uso geral.
   - `Gpu`: 20 instruções principais + `NOP` + subsistema 4BAGP mapeado em `OUT 2..6` e `IN 1`.
-  - `Network`: 22 instruções principais (`STRX`, `LODX`) + `NOP`. Rede externa fica fora do `Wwpu.Core` (M6).
+  - `Network`: 22 instruções principais (`STRX`, `LODX`) + `NOP`. Portas de rede conforme o documento oficial (§7b); o simulador não entrega pacotes (o hardware não definiu isso).
 
 ## 2. Conjunto de Instruções (ISA)
 | Opcode | Mnemônico | Efeito Lógico | Grupo / Notas |
@@ -43,51 +43,58 @@
 **Regras da ISA:**
 - Operações de 8 bits usam módulo 256 (`& 0xFF`). Nunca usar `~x` em C# sem máscara: usar `(byte)(255 - x)` ou `(byte)(~x & 0xFF)`.
 - **Somente** as 10 instruções ALU (`ADD..XNOR`, incl. `ADI/SUI`) alteram flags; todas as demais preservam os flags guardados.
-- `IN`/`OUT`: o número da porta vem **diretamente do campo seletor `[10:8]` da instrução**, nunca do conteúdo de `R[porta]`. Portas inválidas (`0` ou `>5` em `IN`, `0` ou `>6` em `OUT`): leitura retorna `0`, escrita ignorada, aviso no trace.
+- `IN`/`OUT`: o número da porta vem **diretamente do campo seletor `[7:5]` da instrução**, nunca do conteúdo de `R[porta]`. Portas inválidas (`0` ou `>5` em `IN`, `0` ou `>6` em `OUT`): leitura retorna `0`, escrita ignorada, aviso no trace.
 - Opcodes não definidos (ou `STRX`/`LODX` fora da variante `Network`): agem como `NOP` e registram aviso no `StepTrace`.
 
 ## 3. Flags, ALU e `BRC`
 Seja `q` (`int`, 9 bits, `0..511`) o resultado bruto da ALU e `r = (byte)(q & 0xFF)`:
-- `ADD` / `ADI`: `q = a + b` (`OF = 1` quando `a + b ≥ 256`).
-- `SUB` / `SUI`: `q = (a - b) & 0x1FF` (bit 8 = borrow quando `a < b`).
-- Lógicas (`AND`, `OR`, `XOR`, `NAND`, `NOR`, `XNOR`): `q = r` (`OF = 0`).
+- `ADD` / `ADI`: `q = a + b` (`OF = 1` quando `a + b ≥ 256`, carry real).
+- `SUB` / `SUI`: `q = 0x100 | ((a − b) & 0xFF)` — **9º bit sempre ligado** (autor, 12/12/2026).
+- `AND`, `OR`, `XOR`: `q = r` (`OF = 0`).
+- `NAND`, `NOR`, `XNOR`: `q = 0x100 | r` — 9º bit sempre ligado (o inversor também inverte o 9º bit).
 - **Definições do projeto (diferentes das convencionais):**
   - `OF = (q >> 8) & 1` (9º bit; **não** é overflow com sinal: `127 + 1` → `OF = 0`).
   - `PF = (r >> 7) & 1` (bit 7 = `1` para `128..255`; **não** é positividade com sinal).
-  - `ZF = (r == 0)`. Complementos: `!OF = !OF`, `!ZF = !ZF`.
-  - `NF = !PF` (hipótese isolada em `Alu.ComputeNf()` com comentário `TODO`).
-- **Seletores `BRC` (`[10:8]`):** `1=OF (OF)`, `2=!OF (NOF)`, `3=ZF (ZF)`, `4=!ZF (NZF)`, `5=PF (PF)`, `6=NF (NF)`. Valores `0` e `7` são reservados e nunca desviam.
+  - `ZF = (r == 0)`. Complementos: `!OF`, `!ZF`.
+  - `NF = PF AND NOT OF` (MSB e não carry out). Depois de SUB/SUI/NAND/NOR/XNOR, `NF = 0` e `OF = 1`.
+- **Seletores `BRC` (campo `[7:5]`):** `1=PF`, `2=NF`, `3=ZF`, `4=!ZF`, `5=!OF`, `6=OF`. Valores `0` e `7` são reservados e nunca desviam. No assembly o flag é número `1..6` ou nome (`PF`, `NF`, `ZF`, `NZF`/`!ZF`, `NOF`/`!OF`, `OF`).
 
 ## 4. Modos `CFG` (bits `0..7`, iniciam em `0`)
 | Bit | Modo | Efeito quando ligado (`1`) |
 |---|---|---|
-| `0` | `ZeroReg` | Ler `R0` devolve `0`; escrita em `R0` é ignorada. Byte guardado em `R0` permanece intacto. |
+| `0` | `ZeroReg` | `R0` fica bloqueado em hardware: lê `0`, escrita ignorada, não captura resultados; o byte guardado permanece. Desligado, `R0` **captura todo resultado escrito no banco de registradores** (ALU, `ADI`/`SUI`, `LDI`, `LOD`, `LODX`, `IN`, `MOV`). |
 | `1` | `FlagsLock` | Instruções ALU não atualizam os flags armazenados (o 9º bit combinacional `q` ainda é calculado). |
 | `2` | `Debug` | Pausa o clock automático; CPU avança apenas por `Step`. |
 | `3` | `RomMode` | Escritas na RAM (`STR`, `STRX`) são ignoradas; leituras normais. |
 | `4` | `IgnoreJMPs` | `JMP` e `BRC` não desviam (`PC` segue para `(PC + 1) & 0xFF`). |
 | `5` | `RCWCRAM` | Leituras da RAM devolvem `0` (sem apagar a célula); escritas gravam `0` na célula endereçada. |
-| `6` | `SafeMode` | Se `q_8 == 1` (`OF` bruto = 1), o byte gravado no destino é `255` (incl. `SUB`/`SUI`). |
+| `6` | `SafeMode` | Em `ADD`/`ADI`, se há carry real (`q_8 == 1`), o byte gravado é `255`. Nas demais o 9º bit é sempre 1 e não indica estouro: o byte não satura. |
 | `7` | `Reserved` | Sem efeito atribuído. |
 
 **Interações e opções (`SimulatorOptions`):**
 - `RomMode + RCWCRAM`: `RomMode` bloqueia escrita e leitura retorna `0` (`RomModeOverridesRcwCramWrite = true`).
 - `SafeMode`: flags observam `q`/`r` **brutos antes da saturação** (`SafeModeFlagsUseRawResult = true`).
-- `R0LatchesResult` (padrão `false`): quando `true` e `ZeroReg = 0`, todo resultado escrito em registrador também é copiado para `R0`.
+- Bits não usados por uma instrução são ignorados na execução e gravados como `0` ("cada instrução lê a parte desejada").
 
 ## 5. Codificação de 16 bits (`Isa.cs`) e Assembler
-| Formato | Layout `[15:0]` | Sintaxe Assembly |
-|---|---|---|
-| ALU 3-reg | `[15:11]=op [10:8]=A [7:5]=B [4:2]=D [1:0]=0` | `ADD Ra, Rb, Rd` |
-| `ADI`/`SUI`/`LDI` | `[15:11]=op [10:8]=A [7:0]=imm8` | `ADI Ra, imm` / `LDI Ra, imm` |
-| `STR`/`LOD` | `[15:11]=op [10:8]=A [6:0]=addr7` (`[7]=0`) | `STR Ra, [m]` / `LOD Ra, [m]` |
-| `IN` / `OUT` | `IN`: `[15:11]=op [10:8]=porta [4:2]=D` / `OUT`: `[15:11]=op [10:8]=porta [7:5]=B` | `IN Rd, porta` / `OUT Rb, porta` |
-| `MOV` | `[15:11]=op [10:8]=A [4:2]=D` | `MOV Ra, Rd` |
-| `JMP` / `BRC` | `JMP`: `[15:11]=op [7:0]=alvo8` / `BRC`: `[15:11]=op [10:8]=cond3 [7:0]=alvo8` | `JMP alvo` / `BRC ZF, alvo` |
-| `CFG` | `[15:11]=op [10:8]=modo3 [0]=estado1` | `CFG SafeMode, 1` |
-| `NOP` / `HLT` | `[15:11]=op [10:0]=0` | `NOP` / `HLT` |
-| `STRX`/`LODX` | `[15:11]=op [10:8]=A [7:5]=B` (`STRX`: `A=Rs,B=Rj`; `LODX`: `A=Rd,B=Rj`) | `STRX Rs, [Rj]` / `LODX Rd, [Rj]` |
+Layout do autor (bit 0 = LSB): **opcode `[4:0]`; A / porta / flag / modo `[7:5]`; B `[10:8]`; registrador de escrita D `[13:11]`; imediato, alvo do PC ou endereço da RAM `[15:8]`** (RAM tem 128 endereços = 7 bits, `[14:8]`). Os campos se sobrepõem e o opcode decide quais são lidos. `Isa.FieldSpans(formato)` descreve os campos de cada formato (a UI só colore e monta a legenda a partir dele).
 
+| Formato | Campos usados | Sintaxe Assembly (ordem dos campos) |
+|---|---|---|
+| ALU 3-reg | `op A[7:5] B[10:8] D[13:11]` | `ADD Ra, Rb, Rd` |
+| `ADI`/`SUI`/`LDI` | `op A[7:5] imm8[15:8]` (grava em A) | `ADI Ra, imm` / `LDI Ra, imm` |
+| `STR`/`LOD` | `op A[7:5] addr7[14:8]` (`LOD` grava em A) | `STR Ra, [m]` / `LOD Ra, [m]` |
+| `IN` | `op porta[7:5] D[13:11]` | `IN porta, Rd` |
+| `OUT` | `op porta[7:5] B[10:8]` | `OUT porta, Rb` |
+| `MOV` | `op A[7:5] D[13:11]` | `MOV Ra, Rd` |
+| `JMP` | `op alvo[15:8]` | `JMP alvo` |
+| `BRC` | `op flag[7:5] alvo[15:8]` | `BRC flag, alvo` |
+| `CFG` | `op modo[7:5] estado[8]` | `CFG modo, estado` |
+| `STRX`/`LODX` | `op A[7:5] B[10:8]` (`LODX` grava em A) | `STRX Rs, [Rj]` / `LODX Rd, [Rj]` |
+| `NOP` / `HLT` | `op` | `NOP` / `HLT` |
+
+- Só `ALU 3-reg`, `IN` e `MOV` gravam em `D`; `ADI`/`SUI`/`LDI`/`LOD`/`LODX` gravam no registrador do campo A.
+- Operandos separados por vírgula **ou** espaço (`OUT 1 7`, `BRC 3 127`); registrador `R7` (ou só `7` em `IN`/`OUT`); a porta vem sempre primeiro. Arquivos `.hex` gravados antes desta versão (layout antigo) não valem: o formato não tem cabeçalho de versão.
 - **Assembler / Desmontador / `.hex` (em `Wwpu.Core`, M2):** case-insensitive; `;` comentário; `rotulo:`; números decimal, `0x..`, `0b..`; `.define NOME valor`; apontar erros com número da linha; resolver rótulos; avisar se exceder 256 palavras; exportar/carregar lista `.hex` e mapear endereço ↔ linha do código-fonte.
 - **Network indireto (`SimulatorOptions.IndirectMode`):** `Port6` (padrão: endereço = último valor escrito em `OUT 6`) ou `Register` (`R[B]`). Endereços `128..255`: mascarar com `& 0x7F` (`MaskIndirectRamAddress = true`).
 
@@ -101,6 +108,9 @@ Seja `q` (`int`, 9 bits, `0..511`) o resultado bruto da ALU e `r = (byte)(q & 0x
 - **Grade:** `16 × 16` pixels (`0..15`), com `Buffer de Vídeo` e `Tela` separados.
 - **Comandos (`godot/gpu_commands.json`, códigos provisórios `1..14` na ordem do relatório):** `1=DRW`, `2=CHR`, `3=NMB`, `4=MBS`, `5=MBC`, `6=CSC`, `7=CSB`, `8=CCH`, `9=CCB`, `10=CNB`, `11=PXD`, `12=NMD`, `13=CEV`, `14=PND`.
 - **Semântica inicial:** `PND` liga `(x0,y0)` no buffer; `DRW` rasteriza linha de Bresenham de `(x0,y0)` a `(x1,y1)` no buffer (`dx=|x1-x0|`, `dy=-|y1-y0|`, `sx=x0<x1?1:-1`, `sy=y0<y1?1:-1`, `e=dx+dy`; emite `(x,y)`, se fim para, senão `e2=2*e`: se `e2>=dy` faz `e+=dy; x+=sx`, se `e2<=dx` faz `e+=dx; y+=sy`; `N_pixels ≤ 16`); `MBS` copia buffer → tela; `CSC` limpa tela; `CSB` limpa buffer; `CEV` limpa tela, buffer e stubs; `PXD` retorna pixel `(x0,y0)` do buffer em `IN 1`. `CHR, NMB, MBC, CCH, CCB, CNB, NMD` iniciam como stubs documentados.
+
+## 7b. Rede (Variante `Network`)
+Documento oficial do autor: `OUT 1` = controle, `OUT 2` = dado de rede, `OUT 3` = IP, `OUT 6` = índice de `STRX`/`LODX`; `IN 1` = usuário, `IN 2` = rede. Escrever `255` em `OUT 1` **limpa `IN 1` e `IN 2`** (hipótese: "as entradas" = as duas de rede). Mensagem de até 16 bytes terminada por Enter (`250`). O hardware não definiu entrega de pacotes; o simulador só mostra as portas no painel Rede.
 
 ## 8. Interface Godot (Seção 3 do Prompt Mestre)
 - **Layout:** barra de controle no topo; tela de lâmpadas à esquerda; painéis de estado ao centro; editor `CodeEdit` à direita (realce de sintaxe, nº linhas, erros do assembler, linha do `PC` destacada); trace recolhível embaixo. Tema escuro, fonte monoespaçada, textos em português.

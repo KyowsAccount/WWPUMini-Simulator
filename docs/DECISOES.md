@@ -2,6 +2,8 @@
 
 Este documento registra todas as decisões arquiteturais e hipóteses adotadas para os pontos deixados em aberto no **Apêndice B** de `docs/WWPU_Mini_Technical_Report.md` (v1.0) e indicados no **Anexo A** do Prompt Mestre. Nenhuma hipótese foi inventada em silêncio: todas estão isoladas em `src/Wwpu.Core/SimulatorOptions.cs`, `Isa.cs`, `Alu.cs` ou `godot/gpu_commands.json`.
 
+> **Atenção:** a seção final "Decisões do autor (12/12/2026)" substitui qualquer ponto abaixo que conflite com ela (B1, B2, B4, B5, B6, B10 e as decisões 7, 12, 13 e 24).
+
 ## Resumo por Ponto em Aberto (Apêndice B)
 
 | Ref. | Ponto em aberto no relatório | Hipótese adotada no simulador | Onde está isolado / Como alterar |
@@ -62,4 +64,21 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 
 24. **Switch virtual da variante `Network` (`VirtualNetworkSwitch`):** implementado em `src/Wwpu.Core/VirtualNetworkSwitch.cs` **fora** de `WwpuCpu` (conforme Anexo A6 / `SPEC §1`), interagindo exclusivamente via `StepTrace` e `SetInput`. Como o relatório técnico (§9.2) declara que o protocolo de pacotes não foi definido no hardware, adota-se protocolo provisório e desacoplado: `OUT 2` = nó destino (`0..N-1` ou `0xFF` broadcast), `OUT 1` = transmite byte, `IN 1` = lê/consome cabeça da fila FIFO RX (até 16 bytes/nó), `IN 2` = status RX (`bit 0=pronto`, `bits 1..2=nó origem`, `bits 4..7=quantidade`). `OUT 6` permanece reservada ao endereço indireto de `STRX`/`LODX`. Na UI, o switch inicia desligado para não sobrescrever `IN 1`/`IN 2` até o usuário ativá-lo na aba `Portas & Perif.`.
 25. **Exportação desktop:** `export_presets.cfg` fica fora do controle de versão (`.gitignore`); o modelo `godot/export_presets.cfg.example` e o script `scripts/export_desktop.sh` documentam e automatizam a geração dos pacotes Linux/Windows com `textures/` e `gpu_commands.json` editáveis ao lado do executável.
+
+## Decisões do autor (12/12/2026) — normativas
+
+| # | Decisão | Substitui |
+|---|---|---|
+| A1 | Palavra de 16 bits (bit 0 = LSB): opcode `[4:0]`; A/porta/flag/modo `[7:5]`; B `[10:8]`; escrita D `[13:11]`; imediato, alvo do PC e endereço da RAM `[15:8]`. Bits não usados são ignorados e gravados como 0. | B1 |
+| A2 | BRC: `1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF`; `0` e `7` nunca desviam. | B2, #13 |
+| A3 | `NF = PF AND NOT OF` (MSB e não carry out). | B4 |
+| A4 | 9º bit sempre ligado em `SUB`, `SUI`, `NAND`, `NOR` e `XNOR`. | B4 |
+| A5 | `SafeMode` satura em 255 só o carry real de `ADD`/`ADI` (P1); nas demais o 9º bit é sempre 1 e o byte não satura. Opção `SafeModeSaturatesSubtractionBorrow` removida. | B6 |
+| A6 | `ZeroReg` desligado: `R0` captura todo resultado escrito no banco de registradores. Ligado: `R0` bloqueado em hardware (não lê, não escreve, não captura). Opção `R0LatchesResult` removida. | B5, #7 |
+| A7 | Assembly na ordem dos campos: `OUT porta, Rb`, `IN porta, Rd`, `BRC flag, alvo`, `JMP alvo`. Separador vírgula ou espaço; `R7` ou só `7` em `IN`/`OUT` (P3, P4). | M2 (#12, #13) |
+| A8 | Rede conforme o documento oficial (`OUT 1` controle, `OUT 2` dado, `OUT 3` IP, `OUT 6` índice, `IN 1` usuário, `IN 2` rede; `255` em `OUT 1` limpa `IN 1` e `IN 2`; mensagem de até 16 bytes terminada em 250). Sem simulação de entrega de pacotes (P5). `VirtualNetworkSwitch`, eco, loopback e o exemplo 08 removidos. | #24 |
+| A9 | `CFG`: modo em `[7:5]`, estado em `[8]` (P6). | B1 (CFG) |
+| A10 | RAM de 128 endereços = 7 bits (`[14:8]`); indireto mascara com `& 0x7F`. | B10 |
+| A11 | Confirmados como estão (P7): Reset zera tudo menos a PM; HLT mantém o PC e só Reset retoma; `RomMode` vence `RCWCRAM`; PF/ZF olham o resultado bruto antes de saturar; opcodes 23–31 e `STRX`/`LODX` fora da Network agem como NOP com aviso. | — |
+| A12 | Códigos provisórios 1..14 da GPU mantidos (P8). `DEC` não existe no ISA (P2). | B8 |
 
