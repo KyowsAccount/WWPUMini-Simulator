@@ -55,6 +55,7 @@ public partial class Main : Control
     private FileDialog _saveDialog = null!;
 
     private bool _running;
+    private bool _assembleAfterSave;
     private double _stepAccumulator;
     private double _hzWindowElapsed;
     private long _hzWindowSteps;
@@ -196,7 +197,13 @@ public partial class Main : Control
         }
 
         bool ctrl = keyEvent.IsCommandOrControlPressed();
-        if (keyEvent.Keycode == Key.F5 || (ctrl && keyEvent.Keycode == Key.S))
+        if (ctrl && keyEvent.Keycode == Key.S && string.IsNullOrEmpty(_host.CurrentFilePath))
+        {
+            _assembleAfterSave = true;
+            _saveDialog.PopupCenteredRatio(0.6f);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F5 || (ctrl && keyEvent.Keycode == Key.S))
         {
             OnSaveAssembleAndLoad();
             GetViewport().SetInputAsHandled();
@@ -324,6 +331,7 @@ public partial class Main : Control
         _saveDialog.AddFilter("*.asm", "Assembly WWPU Mini");
         _saveDialog.AddFilter("*.hex", "Hexadecimal WWPU Mini");
         _saveDialog.FileSelected += OnSaveFileSelected;
+        _saveDialog.Canceled += () => _assembleAfterSave = false;
         AddChild(_saveDialog);
     }
 
@@ -423,7 +431,8 @@ public partial class Main : Control
         _keyboardIn2Check = new CheckBox
         {
             Text = "Teclado → IN 2 (WASD/TYJK)",
-            ButtonPressed = _settings.KeyboardToIn2
+            ButtonPressed = _settings.KeyboardToIn2,
+            TooltipText = "Na variante Network, IN 2 é a entrada de rede: o teclado a sobrescreve."
         };
         _keyboardIn2Check.Toggled += pressed =>
         {
@@ -556,6 +565,7 @@ public partial class Main : Control
 
         _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
         _pmTab.SourceLineRequested += line => _editorPanel.FocusSourceLine(line);
+        _editorPanel.BreakpointToggled += OnEditorBreakpointToggled;
         _editorPanel.CaretLineChanged += line => _pmTab.HighlightSourceLine(line);
 
         Window? win = GetWindow();
@@ -740,6 +750,8 @@ public partial class Main : Control
 
     private void OnSaveFileSelected(string path)
     {
+        bool assembleAfterSave = _assembleAfterSave;
+        _assembleAfterSave = false;
         string ext = Path.GetExtension(path);
         try
         {
@@ -764,6 +776,10 @@ public partial class Main : Control
                 File.WriteAllText(path, _editorPanel.Text, Encoding.UTF8);
                 _host.CurrentFilePath = path;
                 UpdateFileStatusLabel(path);
+                if (assembleAfterSave)
+                {
+                    OnAssembleAndLoadPressed();
+                }
             }
         }
         catch (Exception ex)
@@ -795,7 +811,38 @@ public partial class Main : Control
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
+        SyncEditorBreakpoints();
         RefreshCenterInspector(forceAllCenterTabs);
+    }
+
+    private void OnEditorBreakpointToggled(int line)
+    {
+        if (_host.LastAssembly is { Success: true } asm && asm.LineToAddress.TryGetValue(line, out int address))
+        {
+            _host.ToggleBreakpoint((byte)address); // dispara StateChanged, que sincroniza a margem
+            return;
+        }
+
+        _traceBottomPanel.AppendNote($"Breakpoint na linha {line}: monte o programa (F5) e escolha uma linha com instrução.");
+        SyncEditorBreakpoints();
+    }
+
+    /// <summary>Breakpoints do host (endereços da PM) viram marcas nas linhas de código correspondentes.</summary>
+    private void SyncEditorBreakpoints()
+    {
+        HashSet<int> lines = new HashSet<int>();
+        if (_host.LastAssembly is { Success: true } asm)
+        {
+            foreach (byte address in _host.Breakpoints)
+            {
+                if (address < asm.AddressToLine.Length)
+                {
+                    lines.Add(asm.AddressToLine[address]);
+                }
+            }
+        }
+
+        _editorPanel.SetBreakpointLines(lines);
     }
 
     private void RefreshCenterInspector(bool forceAll)

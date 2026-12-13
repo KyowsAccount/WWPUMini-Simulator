@@ -1,0 +1,105 @@
+extends SceneTree
+# Teste de fumaça da interface (sai com 1 se algo falhar). Depois de `dotnet build godot/Wwpu.Godot.csproj`:
+#   godot --headless --path godot -s ../scripts/ui_smoke.gd
+# Cobre: erro do montador com coluna e cursor, breakpoint na margem do editor, Ctrl+S sem arquivo,
+# tela de lâmpadas inteira visível e "Até HLT/BP" sem congelar num laço infinito.
+
+var _failed := false
+
+func _check(ok: bool, what: String) -> void:
+	print("%s %s" % ["OK   " if ok else "FALHA", what])
+	_failed = _failed or not ok
+
+func _all(n: Node, cls: String, out: Array) -> Array:
+	if n.is_class(cls):
+		out.append(n)
+	for c in n.get_children():
+		_all(c, cls, out)
+	return out
+
+func _button(scene: Node, text_start: String) -> Button:
+	for b in _all(scene, "Button", []):
+		if (b as Button).text.begins_with(text_start):
+			return b
+	return null
+
+func _label_with(scene: Node, text_part: String) -> bool:
+	for l in _all(scene, "Label", []):
+		if (l as Label).text.contains(text_part):
+			return true
+	return false
+
+func _key(code: int, ctrl := false) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.ctrl_pressed = ctrl
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await create_timer(0.3).timeout
+
+func _click_gutter(code: CodeEdit, line: int) -> void:
+	var rect := code.get_rect_at_line_column(line, 0)
+	var canvas_pos := code.get_global_position() + Vector2(10, rect.position.y + rect.size.y / 2.0)
+	var window_pos: Vector2 = root.get_final_transform() * canvas_pos
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = window_pos
+		ev.global_position = window_pos
+		root.push_input(ev)
+		await create_timer(0.15).timeout
+
+func _init() -> void:
+	var scene: Node = load("res://Scenes/Main.tscn").instantiate()
+	root.add_child(scene)
+	await create_timer(1.5).timeout
+	var code := _all(scene, "CodeEdit", [])[0] as CodeEdit
+
+	# 1) erro do montador: linha, coluna e sugestão; selecionar leva o cursor ao trecho
+	code.text = "    LDI R1, 5\n    ADDD R1, R2, R3\n    HLT\n"
+	await _key(KEY_F5)
+	var diag: ItemList = null
+	for l in _all(scene, "ItemList", []):
+		if (l as ItemList).item_count > 0 and (l as ItemList).get_item_text(0).begins_with("[Erro"):
+			diag = l
+	_check(diag != null and diag.get_item_text(0).begins_with("[Erro L2:C5]"), "erro mostra linha e coluna (L2:C5)")
+	_check(diag != null and diag.get_item_text(0).contains("Quis dizer 'ADD'?"), "erro sugere 'ADD'")
+	if diag != null:
+		diag.select(0)
+		diag.item_selected.emit(0)
+		_check(code.get_caret_line() == 1 and code.get_caret_column() == 4, "selecionar o erro leva o cursor à linha 2, coluna 5")
+
+	# 2) breakpoint na margem do editor
+	code.text = "    LDI R1, 0\nloop:\n    ADI R1, 1\n    OUT 1, R1\n    BRC NF, loop\n    HLT\n"
+	await _key(KEY_F5)
+	await _click_gutter(code, 3)
+	_check(code.get_breakpointed_lines() == PackedInt32Array([3]), "clique na margem marca a linha 4")
+	_check(_label_with(scene, "1 breakpoint(s)"), "aba PM mostra 1 breakpoint")
+	await _click_gutter(code, 1)
+	_check(code.get_breakpointed_lines() == PackedInt32Array([3]), "linha sem instrução (rótulo) não vira breakpoint")
+
+	# 3) Ctrl+S sem arquivo abre o diálogo de salvar
+	await _key(KEY_S, true)
+	var dialog_open := false
+	for d in _all(scene, "FileDialog", []):
+		if (d as FileDialog).visible:
+			dialog_open = true
+			(d as FileDialog).hide()
+	_check(dialog_open, "Ctrl+S sem arquivo abre o diálogo de salvar")
+
+	# 4) a tela de lâmpadas cabe inteira no espaço disponível
+	var matrix: Control = _all(scene, "Control", []).filter(func(c): return c.get_script() != null and c.get_script().resource_path.ends_with("LampMatrixControl.cs"))[0]
+	var scroll := matrix.get_parent().get_parent() as ScrollContainer
+	_check(matrix.custom_minimum_size.x <= scroll.size.x and matrix.custom_minimum_size.y <= scroll.size.y,
+		"matriz %s cabe na área %s" % [matrix.custom_minimum_size, scroll.size])
+
+	# 5) laço infinito: "Até HLT/BP" volta rápido
+	code.text = "loop:\n    JMP loop\n"
+	await _key(KEY_F5)
+	var t0 := Time.get_ticks_msec()
+	_button(scene, "Até HLT").pressed.emit()
+	var ms := Time.get_ticks_msec() - t0
+	_check(ms < 1500, "'Até HLT/BP' em laço infinito volta em %d ms (< 1500)" % ms)
+
+	quit(1 if _failed else 0)

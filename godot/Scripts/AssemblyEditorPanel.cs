@@ -17,6 +17,8 @@ public partial class AssemblyEditorPanel : PanelContainer
 
     private readonly HashSet<int> _errorLinesZeroBased = new HashSet<int>();
     private readonly List<int> _diagnosticLinesOneBased = new List<int>();
+    private readonly List<int> _diagnosticColumnsOneBased = new List<int>();
+    private bool _suppressBreakpointSignal;
     private CodeEdit _codeEdit = null!;
     private Label _statusLabel = null!;
     private ItemList _diagnosticsList = null!;
@@ -24,6 +26,9 @@ public partial class AssemblyEditorPanel : PanelContainer
     private bool _suppressCaretSignal;
 
     public event Action<int>? CaretLineChanged;
+
+    /// <summary>Clique na margem de breakpoints; a linha é 1-based.</summary>
+    public event Action<int>? BreakpointToggled;
 
     public string Text
     {
@@ -72,6 +77,7 @@ public partial class AssemblyEditorPanel : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             GuttersDrawLineNumbers = true,
+            GuttersDrawBreakpointsGutter = true,
             IndentAutomatic = false,
             SyntaxHighlighter = new AssemblySyntaxHighlighter(),
             Text = DefaultSampleProgram
@@ -80,6 +86,13 @@ public partial class AssemblyEditorPanel : PanelContainer
         {
             _statusLabel.Text = "Modificado (Ctrl+S / F5 para montar)";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        };
+        _codeEdit.BreakpointToggled += line =>
+        {
+            if (!_suppressBreakpointSignal)
+            {
+                BreakpointToggled?.Invoke((int)line + 1);
+            }
         };
         _codeEdit.CaretChanged += () =>
         {
@@ -105,11 +118,13 @@ public partial class AssemblyEditorPanel : PanelContainer
         _errorLinesZeroBased.Clear();
         _diagnosticsList.Clear();
         _diagnosticLinesOneBased.Clear();
+        _diagnosticColumnsOneBased.Clear();
 
         foreach (AssemblyDiagnostic err in result.Errors)
         {
-            _diagnosticsList.AddItem($"[Erro L{err.Line}] {err.Message}");
+            _diagnosticsList.AddItem($"[Erro {FormatPosition(err)}] {err.Message}");
             _diagnosticLinesOneBased.Add(err.Line);
+            _diagnosticColumnsOneBased.Add(err.Column);
             int idx = err.Line - 1;
             if (idx >= 0 && idx < _codeEdit.GetLineCount())
             {
@@ -120,8 +135,9 @@ public partial class AssemblyEditorPanel : PanelContainer
 
         foreach (AssemblyDiagnostic warn in result.Warnings)
         {
-            _diagnosticsList.AddItem($"[Aviso L{warn.Line}] {warn.Message}");
+            _diagnosticsList.AddItem($"[Aviso {FormatPosition(warn)}] {warn.Message}");
             _diagnosticLinesOneBased.Add(warn.Line);
+            _diagnosticColumnsOneBased.Add(warn.Column);
         }
 
         _diagnosticsList.Visible = _diagnosticsList.ItemCount > 0;
@@ -145,11 +161,13 @@ public partial class AssemblyEditorPanel : PanelContainer
         _errorLinesZeroBased.Clear();
         _diagnosticsList.Clear();
         _diagnosticLinesOneBased.Clear();
+        _diagnosticColumnsOneBased.Clear();
 
         foreach (AssemblyDiagnostic err in result.Errors)
         {
             _diagnosticsList.AddItem($"[Hex L{err.Line}] {err.Message}");
             _diagnosticLinesOneBased.Add(err.Line);
+            _diagnosticColumnsOneBased.Add(0);
         }
 
         _diagnosticsList.Visible = _diagnosticsList.ItemCount > 0;
@@ -208,6 +226,36 @@ public partial class AssemblyEditorPanel : PanelContainer
         int zeroLine = Math.Clamp(_diagnosticLinesOneBased[idx] - 1, 0, Math.Max(0, _codeEdit.GetLineCount() - 1));
         _codeEdit.GrabFocus();
         _codeEdit.SetCaretLine(zeroLine);
+        int column = _diagnosticColumnsOneBased[idx];
+        if (column > 0)
+        {
+            _codeEdit.SetCaretColumn(column - 1);
+        }
+
         _codeEdit.CenterViewportToCaret();
+    }
+
+    private static string FormatPosition(AssemblyDiagnostic d) =>
+        d.Column > 0 ? $"L{d.Line}:C{d.Column}" : $"L{d.Line}";
+
+    /// <summary>Marca na margem do editor as linhas (1-based) com breakpoint, sem disparar o evento.</summary>
+    public void SetBreakpointLines(IReadOnlySet<int> lines1Based)
+    {
+        _suppressBreakpointSignal = true;
+        try
+        {
+            for (int i = 0; i < _codeEdit.GetLineCount(); i++)
+            {
+                bool wanted = lines1Based.Contains(i + 1);
+                if (_codeEdit.IsLineBreakpointed(i) != wanted)
+                {
+                    _codeEdit.SetLineAsBreakpoint(i, wanted);
+                }
+            }
+        }
+        finally
+        {
+            _suppressBreakpointSignal = false;
+        }
     }
 }
