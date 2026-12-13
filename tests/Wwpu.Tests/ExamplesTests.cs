@@ -131,8 +131,8 @@ public sealed class ExamplesTests
         Assert.Equal(1, cpuD1.Pc);
         Assert.Equal(1, haltTrace.PcAfter);
 
-        // D2: R0LatchesResult marca R0Latched = true no StepTrace
-        WwpuCpu cpuD2 = T.Cpu(new SimulatorOptions { R0LatchesResult = true }, T.Ldi(2, 42));
+        // D2: a captura em R0 aparece como R0Latched = true no StepTrace
+        WwpuCpu cpuD2 = T.Cpu(T.Ldi(2, 42));
         StepTrace traceD2 = cpuD2.Step();
         Assert.True(traceD2.RegisterWrite!.R0Latched);
         Assert.Equal(42, cpuD2.GetRegister(0));

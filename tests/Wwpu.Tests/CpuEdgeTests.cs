@@ -172,14 +172,30 @@ public sealed class CpuEdgeTests
     }
 
     [Fact]
-    public void R0LatchesResult_CopiesEveryRegisterWriteToR0_WhenEnabled()
+    public void R0_WithZeroRegOff_CapturesEveryRegisterFileWrite()
     {
-        SimulatorOptions options = new SimulatorOptions { R0LatchesResult = true };
-        WwpuCpu cpu = T.RunToHalt(T.Cpu(options, T.Ldi(1, 42), T.Hlt()));
-        Assert.Equal(42, cpu.GetRegister(0));
+        // Autor (12/12/2026): com ZeroReg desligado, toda escrita no banco de registradores também vai para R0.
+        WwpuCpu cpu = T.Cpu(
+            T.Ldi(1, 42), T.Add(1, 1, 2), T.Adi(2, 1), T.Mov(1, 4), T.Lod(5, 3), T.In(1, 6), T.Hlt());
+        cpu.WriteRam(3, 7);
+        cpu.SetInput(1, 9);
+        byte[] expectedR0 = { 42, 84, 85, 42, 7, 9 };
+        foreach (byte expected in expectedR0)
+        {
+            cpu.Step();
+            Assert.Equal(expected, cpu.GetRegister(0));
+        }
+    }
 
-        WwpuCpu normal = T.RunToHalt(T.Cpu(T.Ldi(1, 42), T.Hlt()));
-        Assert.Equal(0, normal.GetRegister(0));
+    [Fact]
+    public void R0_WithZeroRegOn_IsHardWired_NeitherCapturesNorReadsNorWrites()
+    {
+        WwpuCpu cpu = T.RunToHalt(T.Cpu(
+            T.Ldi(0, 9), T.Cfg(CfgMode.ZeroReg, true),
+            T.Ldi(1, 42), T.Ldi(0, 5), T.Mov(0, 2),
+            T.Cfg(CfgMode.ZeroReg, false), T.Mov(0, 3), T.Hlt()));
+        Assert.Equal(0, cpu.GetRegister(2)); // leitura forçada a 0 enquanto bloqueado
+        Assert.Equal(9, cpu.GetRegister(3)); // byte guardado em R0 permaneceu (nada o capturou nem o escreveu)
     }
 
     // ---------- B6: RAM modes ----------
@@ -362,7 +378,7 @@ public sealed class CpuEdgeTests
         Assert.Equal(T.Add(1, 2, 3), trace.Word);
         Assert.Equal(Opcode.Add, trace.Decoded.Opcode);
         Assert.Equal(new AluTrace(Opcode.Add, 250, 10, 260, 4, 4, false, true), trace.Alu);
-        Assert.Equal(new RegisterWrite(3, 4, true), trace.RegisterWrite);
+        Assert.Equal(new RegisterWrite(3, 4, true, R0Latched: true), trace.RegisterWrite);
         Assert.Equal(new[] { 1, 2 }, trace.RegisterReads.Select(r => r.Index).ToArray());
         Assert.Equal(default, trace.FlagsBefore);
         Assert.True(trace.FlagsAfter.Of);

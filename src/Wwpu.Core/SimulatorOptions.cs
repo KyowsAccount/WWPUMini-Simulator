@@ -25,11 +25,6 @@ public sealed record SimulatorOptions
     public bool RcwCramReadClearsCell { get; init; } = false;
 
     /// <summary>
-    /// B5: Anotação antiga do autor; quando true e ZeroReg=0, gravações em registradores também copiam para R0.
-    /// </summary>
-    public bool R0LatchesResult { get; init; } = false;
-
-    /// <summary>
     /// B10: Origem do endereço indireto em STRX/LODX (Port6 por padrão; Register como alternativa do relatório).
     /// </summary>
     public IndirectAddressMode IndirectMode { get; init; } = IndirectAddressMode.Port6;

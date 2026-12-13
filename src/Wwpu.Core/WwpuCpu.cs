@@ -431,9 +431,9 @@ public sealed class WwpuCpu
         if (applied)
         {
             _registers[index] = value;
-            if (Options.R0LatchesResult && !zeroReg && index != 0)
+            if (!zeroReg && index != 0)
             {
-                _registers[0] = value; // B5: anotação antiga do autor (opção desligada por padrão)
+                _registers[0] = value; // autor: com ZeroReg desligado, R0 captura todo resultado escrito no banco
                 r0Latched = true;
             }
         }
