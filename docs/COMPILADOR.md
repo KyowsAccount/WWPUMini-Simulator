@@ -9,7 +9,7 @@ Implementado em `src/Wwpu.Compiler` (`net8.0`, depende só de `Wwpu.Core`, **sem
 | Tipos | Só `u8` (0 a 255, sem sinal). `int`, `char`, `bool`, `uint8_t` viram `u8` (C avisa sobre `int`). `long`, `float`, ponteiros, strings: erro explicado. |
 | Aritmética | Sempre de 8 bits, como a máquina: `200 + 100` é `44`. Constantes são dobradas com a mesma regra. |
 | Variantes | Normal e GPU (portas por `out`/`inp`); Network também usa `STRX`/`LODX` para índice de vetor variável. |
-| `CFG` | O compilador **não** liga nenhum modo por conta própria. R0 nunca é usado. `cfg(modo, estado)` deixa o programador pedir **ZeroReg (0), Debug (2) e SafeMode (6)**. Os modos **1 FlagsLock, 3 RomMode, 4 IgnoreJMPs e 5 RCWCRAM** só podem ser desligados (`cfg(m, 0)`): ligados quebrariam as flags, a RAM ou os desvios do código gerado, então são **erro de compilação** com o caminho para o assembly (Linguagem → Assembly, ou "Usar como assembly"). Com `SafeMode`, somas, `*` e `<<` constantes não são dobradas (a máquina satura). |
+| `CFG` | O compilador **não** liga nenhum modo por conta própria. R0 nunca é usado. `cfg(valor)` escreve o CFG como a instrução (um imediato de 8 bits que **substitui** todos os modos; `cfg(0)` desliga todos; constantes `ZeroReg`, `FlagsLock`, `Debug`, `RomMode`, `IgnoreJMPs`, `RCWCRAM`, `SafeMode`, `Bit7` ligadas por `\|`). Só **ZeroReg, Debug, SafeMode e Bit7** podem ficar ligados: um valor com **FlagsLock, RomMode, IgnoreJMPs ou RCWCRAM** quebraria as flags, a RAM ou os desvios do código gerado, então é **erro de compilação** com o caminho para o assembly (Linguagem → Assembly, ou "Usar como assembly"). Com `SafeMode`, somas, `*` e `<<` constantes não são dobradas (a máquina satura). |
 | Mapa de depuração | Sim: `AddressToLine`/`LineToAddress` do resultado são **linhas do código-fonte**; PC destacado e breakpoints funcionam em C e Python. |
 | Funções | Expandidas no ponto da chamada (a máquina não tem pilha). Recursão é erro. |
 
@@ -17,7 +17,7 @@ Implementado em `src/Wwpu.Compiler` (`net8.0`, depende só de `Wwpu.Core`, **sem
 Detalhe e exemplos na janela **F1 → "C e Python"** (`LanguageGuide`, testado).
 - **C:** `u8`/`const`/`#define`, vetores fixos, funções, `if/else`, `while`, `do/while`, `for`, `break`, `continue`, `return`, `?:`, `&& || !`, `+ - * / % & | ^ ~ << >>`, comparações, `op=`, `i++`/`i--` como comando. Começa em `main()`.
 - **Python:** variáveis, listas fixas (`[1, 2]`, `[0] * 8`, `len`), `def`, `if/elif/else`, `while`, `for i in range(...)` com passo constante, `break`, `continue`, `return`, `pass`, `global`, `and/or/not`, `a if c else b`, comparações encadeadas, `//`, `ord("a")`. O programa são os comandos fora das funções.
-- **Funções da máquina:** `inp(porta)`, `out(porta, valor)`, `halt()`, `cfg(modo, estado)`. Porta e modo são constantes.
+- **Funções da máquina:** `inp(porta)`, `out(porta, valor)`, `halt()`, `cfg(valor)`. Porta e valor do `cfg` são constantes.
 
 ## 3. Como o código sai (o que dá para ler em "Ver assembly gerado")
 - **Registradores:** R1..Rk são temporários (pilha de expressão); as variáveis escalares mais usadas (peso = acessos × 10^profundidade de laço) ocupam R7 para baixo. O resto vai para a RAM (128 bytes). A primeira passada mede quantos temporários o programa pede; a segunda usa todos os registradores que sobram.

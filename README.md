@@ -54,14 +54,14 @@ Para abrir e executar o simulador visual:
 - **Teclado opcional:** marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) com o editor sem foco.
 
 ## Sintaxe do Assembly (ordem dos campos da instrução)
-`ADD r1, r2, r3` (A, B, escrita) · `LDI r1, 127` · `STR r1, [5]` / `LOD r1, [5]` · `IN porta, rd` · `OUT porta, rb` · `JMP alvo` · `BRC flag, alvo` (flag `1..6` ou `PF`, `NF`, `ZF`, `NZF`, `NOF`, `OF`) · `CFG modo, estado`.
+`ADD r1, r2, r3` (A, B, escrita) · `LDI r1, 127` · `STR r1, [5]` / `LOD r1, [5]` · `IN porta, rd` · `OUT porta, rb` · `JMP alvo` · `BRC flag, alvo` (flag `1..6` ou `PF`, `NF`, `ZF`, `NZF`, `NOF`, `OF`) · `CFG imediato` (um imediato de 8 bits: cada bit liga um modo, tudo de uma vez; `CFG 0x41` = `CFG ZeroReg|SafeMode`, `CFG 0` desliga todos).
 Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem. Compilador de C e Python → assembly: [docs/COMPILADOR.md](docs/COMPILADOR.md).
 
 ## Programas de Exemplo (`examples/`)
 | Arquivo | Variante | O que demonstra |
 |---|---|---|
 | `01_contador.asm` | Normal | Contador `0..10` com `.define`, `ADI`, `SUB`, `BRC NZF` e saída em `OUT 1` |
-| `02_soma_com_overflow.asm` | Normal | Casos A7 (`127+1`, `255+1`, `250+10`) e saturação com `CFG SafeMode, 1` |
+| `02_soma_com_overflow.asm` | Normal | Casos A7 (`127+1`, `255+1`, `250+10`) e saturação com `CFG SafeMode` |
 | `03_loop_com_brc.asm` | Normal | Loop somando `1..10 = 55`, gravando em `RAM[0]` e `OUT 1` |
 | `04_uso_de_cfg.asm` | Normal | `ZeroReg`, `FlagsLock`, `RomMode` e `IgnoreJMPs` |
 | `05_teste_de_portas.asm` | Normal | Independência dos bancos `IN`/`OUT` e seleção de porta pelo campo da instrução |

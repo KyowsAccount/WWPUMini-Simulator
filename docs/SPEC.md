@@ -36,7 +36,7 @@
 | `10001` | `LDI` | `Ra ← imm` | Carga imediata de 8 bits |
 | `10010` | `MOV` | `Rd ← Ra` | Cópia entre registradores |
 | `10011` | `HLT` | Para execução | Estado `Halted = true`; preserva flags |
-| `10100` | `CFG` | `CFG[modo] ← estado` | Liga/desliga modo `0..6` (bit 7 reservado) |
+| `10100` | `CFG` | `CFG ← imm8` | O imediato de 8 bits **substitui** o CFG: cada bit `1` liga o modo daquele bit e cada bit `0` o desliga, todos de uma vez |
 | `10101` | `STRX` | `RAM[end] ← Ra` | Só variante `Network`; endereço indireto |
 | `10110` | `LODX` | `Ra ← RAM[end]` | Só variante `Network`; endereço indireto |
 
@@ -60,6 +60,8 @@ Seja `q` (`int`, 9 bits, `0..511`) o resultado bruto da ALU e `r = (byte)(q & 0x
 - **Seletores `BRC` (campo `[7:5]`):** `1=PF`, `2=NF`, `3=ZF`, `4=!ZF`, `5=!OF`, `6=OF`. Valores `0` e `7` são reservados e nunca desviam. No assembly o flag é número `1..6` ou nome (`PF`, `NF`, `ZF`, `NZF`/`!ZF`, `NOF`/`!OF`, `OF`).
 
 ## 4. Modos `CFG` (bits `0..7`, iniciam em `0`)
+O `CFG` é um **imediato de 8 bits** (`[15:8]` da palavra): `CFG 0x41` liga `ZeroReg` e `SafeMode` e desliga os outros seis; `CFG 0` desliga todos; `CFG 255` liga todos. Não existe "ligar só um": para manter um modo ligado, repita-o no próximo `CFG`.
+
 | Bit | Modo | Efeito quando ligado (`1`) |
 |---|---|---|
 | `0` | `ZeroReg` | `R0` fica bloqueado em hardware: lê `0`, escrita ignorada, não captura resultados; o byte guardado permanece. Desligado, `R0` **captura todo resultado escrito no banco de registradores** (ALU, `ADI`/`SUI`, `LDI`, `LOD`, `LODX`, `IN`, `MOV`). |
@@ -69,7 +71,7 @@ Seja `q` (`int`, 9 bits, `0..511`) o resultado bruto da ALU e `r = (byte)(q & 0x
 | `4` | `IgnoreJMPs` | `JMP` e `BRC` não desviam (`PC` segue para `(PC + 1) & 0xFF`). |
 | `5` | `RCWCRAM` | Leituras da RAM devolvem `0` (sem apagar a célula); escritas gravam `0` na célula endereçada. |
 | `6` | `SafeMode` | Em `ADD`/`ADI`, se há carry real (`q_8 == 1`), o byte gravado é `255`. Nas demais o 9º bit é sempre 1 e não indica estouro: o byte não satura. |
-| `7` | `Reserved` | Sem efeito atribuído. |
+| `7` | `Bit7` | O bit é guardado (e editável no modo bancada), mas ainda não tem função definida pelo autor. |
 
 **Interações e opções (`SimulatorOptions`):**
 - `RomMode + RCWCRAM`: `RomMode` bloqueia escrita e leitura retorna `0` (`RomModeOverridesRcwCramWrite = true`).
@@ -89,7 +91,7 @@ Layout do autor (bit 0 = LSB): **opcode `[4:0]`; A / porta / flag / modo `[7:5]`
 | `MOV` | `op A[7:5] D[13:11]` | `MOV Ra, Rd` |
 | `JMP` | `op alvo[15:8]` | `JMP alvo` |
 | `BRC` | `op flag[7:5] alvo[15:8]` | `BRC flag, alvo` |
-| `CFG` | `op modo[7:5] estado[8]` | `CFG modo, estado` |
+| `CFG` | `op imm8[15:8]` | `CFG imediato` (número, `.define`, ou nomes de modos ligados por `\|`: `CFG ZeroReg\|SafeMode`) |
 | `STRX`/`LODX` | `op A[7:5] B[10:8]` (`LODX` grava em A) | `STRX Rs, [Rj]` / `LODX Rd, [Rj]` |
 | `NOP` / `HLT` | `op` | `NOP` / `HLT` |
 
