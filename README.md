@@ -7,7 +7,7 @@ Simulador completo da CPU **WWPU Mini** (*Whiskworks Processing Unit*, 8 bits, a
 - [Godot Engine 4.7.2 — versão .NET](https://godotengine.org/) (com *Export Templates .NET* para gerar binários desktop)
 
 ## Estrutura do Projeto
-- `src/Wwpu.Core/`: núcleo puro em C# (`net8.0`, `Nullable=enable`, determinístico, **zero** dependência do Godot): `Isa.cs`, `Alu.cs`, `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs`, `Assembler.cs`, `Disassembler.cs`, `HexLoader.cs`, `Gpu4Bagp.cs`.
+- `src/Wwpu.Core/`: núcleo puro em C# (`net8.0`, `Nullable=enable`, determinístico, **zero** dependência do Godot): `Isa.cs`, `Alu.cs`, `CpuFlags.cs`, `CfgMode.cs`, `StepTrace.cs`, `WwpuCpu.cs`, `Assembler.cs`, `Disassembler.cs`, `HexLoader.cs`, `Gpu4Bagp.cs`, `SimulatorHost.cs` (sessão: traces, breakpoints, lotes de ciclos), `NumberBase.cs` (formatação), `ClockScale.cs` e `LampFit.cs`. A interface Godot só desenha: `Main.cs` + `Main.Layout.cs`/`Main.Run.cs`/`Main.Files.cs`.
 - `tests/Wwpu.Tests/`: suíte xUnit cobrindo os 15 casos obrigatórios do Anexo A7, hipóteses B1–B10, assembler/desmontador/hex, GPU 4BAGP, matriz de conformidade (um teste por instrução, flag e modo) e execução dos exemplos.
 - `godot/`: projeto Godot 4.7 .NET (`project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, texturas 16×16 em `godot/textures/` e tabela editável `godot/gpu_commands.json`).
 - `examples/`: programas prontos em assembly WWPU Mini (contador, overflow/SafeMode, loop BRC, modos CFG, portas, GPU 4BAGP, Network indireto).

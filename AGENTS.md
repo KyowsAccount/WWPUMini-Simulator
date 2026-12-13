@@ -7,7 +7,8 @@
 
 ## Arquitetura da Solução
 - `src/Wwpu.Core/`: biblioteca C# pura (`net8.0`, `Nullable=enable`, tipos explícitos, determinística, **ZERO** referência ao Godot).
-- Toda a lógica da CPU vive em `Wwpu.Core`. `Step()` executa 1 instrução e retorna `StepTrace` (registro imutável); a UI, o log e o datapath consomem apenas `StepTrace` e snapshots.
+- Toda a lógica vive em `Wwpu.Core`: a CPU (`Step()` devolve `StepTrace`, registro imutável), o montador e a **sessão** (`SimulatorHost`: programa montado, traces, histórico de OUT, breakpoints, `RunBatch` com `StopReason`), formatação numérica (`NumberFormatter`), escala do clock (`ClockScale`) e ajuste da tela (`LampFit`). A UI só desenha e liga eventos; não decide regra nenhuma.
+- Na UI, `Main` é uma classe parcial dividida por responsabilidade: `Main.cs` (ciclo de vida, laço por quadro, atalhos), `Main.Layout.cs`, `Main.Run.cs`, `Main.Files.cs`.
 - `tests/Wwpu.Tests/`: testes automatizados em xUnit (`net8.0`).
 - `godot/`: projeto Godot 4.7.2 .NET (`Wwpu.Godot.csproj`), sem addons externos, consumindo `Wwpu.Core`.
 - Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.
