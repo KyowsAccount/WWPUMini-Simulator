@@ -130,6 +130,12 @@ Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Wi
 - Arquivos `.hex` salvos antes desta versão (layout antigo da palavra) **não valem**; já avisado no README. Se o autor tiver `.hex` antigos, regerar a partir do `.asm`.
 - Comandos de GPU `1..14` continuam provisórios; `CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD` são stubs documentados.
 
+**Observações da auditoria final (advisor, 13/12/2026; nenhum erro de CPU; nada disso foi alterado)**
+- Breakpoints são guardados por **endereço da PM**: continuam valendo depois de remontar ou de carregar um `.hex` (`SimulatorHost.cs`, `AssembleAndLoad`/`LoadHex`). Depois de um `.hex` a margem do editor fica sem marcas e o F9 pede para montar (não há linhas), mas a aba Programa mostra e o lote ainda para neles. Depois de remontar com o código alterado, o endereço guardado pode cair em outra linha. É o comportamento herdado; decidir com o autor se remontar deve limpar ou deslocar os breakpoints.
+- `Main._Process` mantém um acúmulo de passos que não é limitado quando os quadros ficam lentos (só o lote por quadro é limitado a 200): após uma pausa longa, a CPU pode rodar em rajada por alguns quadros. Corrigir limitando o acúmulo (teste de interface necessário).
+- `Main._Process` repete a parada por HLT/Debug que o `RunBatch` já devolve em `StopReason`; e `ReferenceWindow.cs` escreve à mão a regra "só as 10 da ALU atualizam flags; 0 e 7 nunca desviam" (fora do `InstructionCatalog` e dos testes dele). Baixa prioridade.
+- Corrigidos nesta rodada (só texto): comentários de `Isa.cs` sobre o campo da porta (`[7:5]`, não `[10:8]`) e a linha do `LODX` na tabela de `SPEC.md` §2 (`Ra`, como na §5 e no código).
+
 **Sugestões**
 1. **Tela de lâmpadas pequena em 16:9** (observado nas capturas finais): em 1280×720 e 1920×1080 o ajuste automático escolhe 10 px por lâmpada (o painel esquerdo só tem ~260 px lógicos de altura); em 1024×768 cabe a 24 px. Opções: abrir o log (trace) recolhido por padrão, ou dar mais altura à coluna esquerda. Pede aval porque muda o layout.
 2. **CI a cada push:** rodar `dotnet test` e os três scripts Godot no GitHub Actions (hoje só o workflow de release roda os testes).

@@ -42,9 +42,9 @@ public enum InstructionFormat
     RegImm,
     /// <summary>STR/LOD: A e endereço de 7 bits.</summary>
     RamDirect,
-    /// <summary>IN: porta [10:8] e destino D.</summary>
+    /// <summary>IN: porta [7:5] e destino D [13:11].</summary>
     In,
-    /// <summary>OUT: porta [10:8] e Rb.</summary>
+    /// <summary>OUT: porta [7:5] e Rb [10:8].</summary>
     Out,
     /// <summary>MOV: A e D.</summary>
     Mov,

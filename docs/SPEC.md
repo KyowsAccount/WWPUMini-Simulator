@@ -38,7 +38,7 @@
 | `10011` | `HLT` | Para execução | Estado `Halted = true`; preserva flags |
 | `10100` | `CFG` | `CFG[modo] ← estado` | Liga/desliga modo `0..6` (bit 7 reservado) |
 | `10101` | `STRX` | `RAM[end] ← Ra` | Só variante `Network`; endereço indireto |
-| `10110` | `LODX` | `Rd ← RAM[end]` | Só variante `Network`; endereço indireto |
+| `10110` | `LODX` | `Ra ← RAM[end]` | Só variante `Network`; endereço indireto |
 
 **Regras da ISA:**
 - Operações de 8 bits usam módulo 256 (`& 0xFF`). Nunca usar `~x` em C# sem máscara: usar `(byte)(255 - x)` ou `(byte)(~x & 0xFF)`.
