@@ -80,7 +80,8 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 
 34. **Linguagens e tipo:** C e Python para a mesma AST; só `u8` (0..255), aritmética sempre de 8 bits (constantes dobradas com a mesma regra). `int` vira `u8` com aviso.
 35. **Comparações por carry:** `a > b` é o carry (`OF`) de `a + ~b` (`NAND; ADD; BRC OF`); igualdade por `SUB` + `ZF`. A técnica antiga do `docs/COMPILADOR.md` (XOR + SUB + PF) foi trocada: o carry do `ADD` é real (A4).
-36. **Registradores:** R0 nunca é usado e nenhum modo do `CFG` é ligado sem `cfg(modo, estado)` explícito. Variáveis mais usadas ficam em R7..; o resto na RAM. Com `cfg` do modo 6 (SafeMode) somas constantes não são dobradas.
+36. **Registradores:** R0 nunca é usado e nenhum modo do `CFG` é ligado sem `cfg(modo, estado)` explícito. Variáveis mais usadas ficam em R7..; o resto na RAM. Com `cfg` do modo 6 (SafeMode) somas, `*` e `<<` constantes não são dobradas.
+40. **`cfg` em C e Python (13/12/2026, a pedido do autor):** só os modos 0 (ZeroReg), 2 (Debug) e 6 (SafeMode) podem ser ligados; os modos 1, 3, 4 e 5 ligados são **erro de compilação** (a mensagem aponta o assembly). Desligá-los é aceito. No assembly o `CFG` continua valendo para todos os modos 0..6 (o bit 7 é reservado). Coberto por `CfgEndToEndTests`.
 37. **Funções expandidas no lugar** (sem pilha, sem recursão); divisão por zero em tempo de execução dá `/` = 255 e `%` = dividendo (a máquina não tem trap); divisor constante zero é erro.
 38. **Vetor com índice variável:** cadeia de comparações (4 instruções/elemento) em Normal/GPU; `OUT 6` + `STRX`/`LODX` na Network. Índice fora do vetor é indefinido (cai no último elemento).
 39. **Interface:** o `AssemblyResult` que a interface vê tem `AddressToLine`/`LineToAddress` em linhas do código-fonte (`ProgramBuilder`); o assembly gerado fica em `SimulatorHost.GeneratedAssembly`.

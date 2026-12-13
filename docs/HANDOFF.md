@@ -5,7 +5,7 @@ Documento vivo. Quem chega sem contexto deve conseguir continuar só com este ar
 ## 1. Em 12 linhas
 - **O que é:** simulador da **WWPU Mini** (CPU de 8 bits, Harvard, sem pipeline, construída em redstone no Minecraft por **ZeroFlagged**), no estilo do simulador da BatPU-2 do mattbatwings. C# (`net8.0`) + Godot 4.7.2 .NET. Repositório `KyowsAccount/WWPUMini-Simulator`.
 - **Branch de trabalho:** `claude/project-thread-cnpzvf` (tudo commitado e enviado; nenhum PR aberto — só abrir se o autor pedir).
-- **Estado verificado:** build 0 avisos; **531 testes**; layout 6/6; fumaça 40/40; contraste 14/14; **52/52** combinações de resolução × escala sem nada cortado (seção 4).
+- **Estado verificado:** build 0 avisos; **560 testes**; layout 6/6; fumaça 41/41; contraste 14/14; **52/52** combinações de resolução × escala sem nada cortado (seção 4).
 - **Novo neste ciclo (13/12):** **compilador de C e Python** para o assembly da Mini (`src/Wwpu.Compiler`, `docs/COMPILADOR.md`), seletor de linguagem no editor, "Ver assembly gerado", aba "C e Python" na janela F1, exemplos `09`–`11`, F9 = breakpoint, log recolhido por padrão, acessibilidade (contraste, nomes, dicas), checagem automática de resoluções.
 - **Antes de mexer:** rode a seção 4 e confira que está tudo verde. **Exporte o ambiente do .NET** (seção 3) ou o Godot dá `signal 11`.
 - **Regra de ouro do autor:** o que ele definiu de propósito não se "corrige" (OF = 9º bit, PF = bit 7, etc.). Seção 7.
@@ -49,9 +49,9 @@ unzip -q godot.zip   # o binário fica em Godot_v4.7.2-stable_mono_linux_x86_64/
 ## 4. Verificação (rodar tudo antes de dizer "pronto")
 ```bash
 dotnet build WwpuMiniSimulator.sln --nologo -v q            # 0 avisos, 0 erros (inclui o Godot e o compilador)
-dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 531 testes
+dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 560 testes
 $GODOT --headless --path godot -s ../scripts/check_ui_min_size.gd   # 6 OK: mínimo da UI 1244x547 <= 1280x720 em cada aba
-$GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 40 OK, 0 FALHA
+$GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 41 OK, 0 FALHA
 $GODOT --headless --path godot -s ../scripts/check_ui_contrast.gd   # 14 OK: texto >= 4,5:1, bordas >= 3:1
 GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 resoluções × 4 escalas); ~25 min; precisa de Xvfb
 ```
@@ -76,7 +76,7 @@ GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 
 - `AssemblyEditorPanel.cs` (editor, **seletor de linguagem**, "Ver assembly gerado"), `SourceHighlighters.cs` (realce de assembly, C e Python), `GeneratedAssemblyWindow.cs`, `ReferenceWindow.cs` (F1: 3 abas), `UiThemeFactory.cs`, `FieldColors.cs`, `InspectorSection.cs`, `PulseLamp.cs`.
 - Painéis: `LampPanel`, `LampMatrixControl`, `LampTextureProvider`, `CpuRegsInspectorTab`, `RamInspectorTab`, `ProgramMemoryTab`, `PortsPeripheralsTab`, `FullStateTab`, `DatapathPanel`, `TraceBottomPanel`, `SimulatorSettings`.
 
-**`tests/Wwpu.Tests`** (xUnit, 531): `SpecMatrixTests`, `Alu/Cpu*/Isa/Assembler/…`, `SimulatorHostTests`, `ProgramBuilderTests`, `ClockScaleTests`, `LampFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` e `CarryComparisonTests` (65.536 pares cada), e os do compilador: `CompilerBasicTests`, `CompilerFeatureTests`, `CompilerEdgeTests`, `CompilerErrorTests`, `CompilerRegressionTests` (achados da auditoria), `CompilerExamplesTests`, `LanguageGuideTests`, **`CompilerDifferentialTests` e `CompilerProgramDifferentialTests`** (expressões e programas aleatórios contra um interpretador em C#, em C e em Python, 30 sementes cada), com `CompilerHarness`.
+**`tests/Wwpu.Tests`** (xUnit, 560): `SpecMatrixTests`, `Alu/Cpu*/Isa/Assembler/…`, `SimulatorHostTests`, `ProgramBuilderTests`, `ClockScaleTests`, `LampFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` e `CarryComparisonTests` (65.536 pares cada), e os do compilador: `CompilerBasicTests`, `CompilerFeatureTests`, `CompilerEdgeTests`, `CompilerErrorTests`, `CompilerRegressionTests` (achados da auditoria), `CompilerExamplesTests`, `LanguageGuideTests`, **`CfgEndToEndTests`** (o CFG por assembly, C e Python), **`CompilerDifferentialTests` e `CompilerProgramDifferentialTests`** (expressões e programas aleatórios contra um interpretador em C#, em C e em Python, 30 sementes cada), com `CompilerHarness`.
 
 **`scripts/`:** `check_ui_min_size.gd`, `ui_smoke.gd`, `check_ui_contrast.gd`, `check_ui_fit.gd`, `check_ui_resolutions.sh`, `export_desktop.sh`, `generate_lamp_textures.py`. **`examples/`:** `01`–`08` (assembly), `09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`. **`.github/workflows/`:** só "Release Windows" (roda os testes e gera o `.exe`; **não** roda a cada push).
 
@@ -100,6 +100,7 @@ Detalhe das 23 instruções, flags e modos: `docs/SPEC.md` §2–§4 e a janela 
 11. **V1 (futuro, não implementar):** pipeline de 4 estágios, opcode de 6 bits, palavra de 19 bits, 16 registradores. Evitar decisões que prendam o simulador à Mini.
 
 ## 8. Histórico (mais recente primeiro dentro de cada grupo)
+- **CFG em C e Python (13/12):** `cfg` dos modos 1, 3, 4, 5 ligados é **erro** (decisão 40 do `DECISOES.md`); `CfgEndToEndTests` confere que assembly (nome, número, minúsculas), C e Python geram a mesma instrução `CFG` e que cada modo faz efeito.
 - **Compilador, revisão e resoluções (13/12):** `879ba87`/`5df00d2` scripts de resolução; `2460aff` correções da auditoria; `7c1026c` testes de borda; `ed5043b` e `96ea186` docs; `b85decb` diferencial de programas; `ede8c59` exemplos 09–11 e otimizações (vetor sem teste do último elemento, flags sem `ADI` redundante); `f74881b` interface de C/Python; `cbb0b4e` `ProgramBuilder` e `LoadAssembled`; `7ae0837` comparação por carry nos 65.536 pares; `6d7b160` o compilador.
 - **Rodada pós-auditoria:** `64b0d6d` docs; `0ab7eed` log recolhido por padrão (tela de lâmpadas 10 → 18 px em 1280×720); `f1e3604` clock sem rajada; `984ac27`, `258ca0b` HANDOFF e textos.
 - **Acessibilidade e referência:** `152c442` nomes e dicas; `d180fa8` bordas ≥ 3:1; `79245df` F9; `9ac923f` janela F1; `6e21bb0` `InstructionCatalog`; `3134d2c` `check_ui_contrast.gd`.
@@ -131,7 +132,6 @@ Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Wi
 - Arquivos `.hex` antigos (layout anterior da palavra) **não valem**.
 - Comandos de GPU `1..14` provisórios; `CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD` são stubs.
 - Breakpoints são por **endereço da PM**: sobrevivem a remontar/carregar `.hex`; remontar com o código alterado pode levá-los a outra linha. Decidir se remontar limpa ou desloca.
-- Compilador: `cfg` dos modos 1, 3, 4, 5 (FlagsLock, RomMode, IgnoreJMPs, RCWCRAM) quebra o código gerado; hoje só **avisa**. Decidir se vira erro.
 
 **Limites conhecidos (não corrigidos de propósito, baixa prioridade)**
 - Breakpoint por clique marca só o **primeiro endereço** da linha: numa função expandida em dois lugares só a primeira cópia para; num `for`, só a inicialização.

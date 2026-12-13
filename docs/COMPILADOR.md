@@ -9,7 +9,7 @@ Implementado em `src/Wwpu.Compiler` (`net8.0`, depende só de `Wwpu.Core`, **sem
 | Tipos | Só `u8` (0 a 255, sem sinal). `int`, `char`, `bool`, `uint8_t` viram `u8` (C avisa sobre `int`). `long`, `float`, ponteiros, strings: erro explicado. |
 | Aritmética | Sempre de 8 bits, como a máquina: `200 + 100` é `44`. Constantes são dobradas com a mesma regra. |
 | Variantes | Normal e GPU (portas por `out`/`inp`); Network também usa `STRX`/`LODX` para índice de vetor variável. |
-| `ZeroReg` | O compilador **não** liga nenhum modo por conta própria. R0 nunca é usado. `cfg(modo, estado)` existe para o programador pedir. Com `SafeMode` ligado, somas constantes não são dobradas. |
+| `CFG` | O compilador **não** liga nenhum modo por conta própria. R0 nunca é usado. `cfg(modo, estado)` deixa o programador pedir **ZeroReg (0), Debug (2) e SafeMode (6)**. Os modos **1 FlagsLock, 3 RomMode, 4 IgnoreJMPs e 5 RCWCRAM** só podem ser desligados (`cfg(m, 0)`): ligados quebrariam as flags, a RAM ou os desvios do código gerado, então são **erro de compilação** com o caminho para o assembly (Linguagem → Assembly, ou "Usar como assembly"). Com `SafeMode`, somas, `*` e `<<` constantes não são dobradas (a máquina satura). |
 | Mapa de depuração | Sim: `AddressToLine`/`LineToAddress` do resultado são **linhas do código-fonte**; PC destacado e breakpoints funcionam em C e Python. |
 | Funções | Expandidas no ponto da chamada (a máquina não tem pilha). Recursão é erro. |
 
