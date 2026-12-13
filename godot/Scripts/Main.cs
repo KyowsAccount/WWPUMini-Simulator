@@ -224,6 +224,11 @@ public partial class Main : Control
             ShowReference();
             GetViewport().SetInputAsHandled();
         }
+        else if (keyEvent.Keycode == Key.F9)
+        {
+            OnEditorBreakpointToggled(_editorPanel.CaretLine1Based);
+            GetViewport().SetInputAsHandled();
+        }
         else if (keyEvent.Keycode == Key.F10)
         {
             OnStepPressed();

@@ -92,6 +92,16 @@ func _init() -> void:
 	await _click_gutter(code, 1)
 	_check(code.get_breakpointed_lines() == PackedInt32Array([3]), "linha sem instrução (rótulo) não vira breakpoint")
 
+	# 2b) F9 liga/desliga o breakpoint na linha do cursor (alternativa ao clique, só com teclado)
+	code.set_caret_line(2)
+	await _key(KEY_F9)
+	_check(code.get_breakpointed_lines() == PackedInt32Array([2, 3]), "F9 marca a linha do cursor")
+	await _key(KEY_F9)
+	_check(code.get_breakpointed_lines() == PackedInt32Array([3]), "F9 de novo desmarca")
+	code.set_caret_line(1)
+	await _key(KEY_F9)
+	_check(code.get_breakpointed_lines() == PackedInt32Array([3]), "F9 numa linha sem instrução não marca")
+
 	# 3) Ctrl+S sem arquivo abre o diálogo de salvar
 	await _key(KEY_S, true)
 	var dialog_open := false

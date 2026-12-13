@@ -237,6 +237,9 @@ public partial class AssemblyEditorPanel : PanelContainer
     private static string FormatPosition(AssemblyDiagnostic d) =>
         d.Column > 0 ? $"L{d.Line}:C{d.Column}" : $"L{d.Line}";
 
+    /// <summary>Linha do cursor (1-based), para atalhos de teclado como F9.</summary>
+    public int CaretLine1Based => _codeEdit.GetCaretLine(0) + 1;
+
     /// <summary>Marca na margem do editor as linhas (1-based) com breakpoint, sem disparar o evento.</summary>
     public void SetBreakpointLines(IReadOnlySet<int> lines1Based)
     {
