@@ -385,7 +385,7 @@ public partial class Main : Control
             MinValue = 0.0,
             MaxValue = 1.0,
             Step = 0.005,
-            Value = SimulatorSettings.HzToSlider(_settings.ClockHz),
+            Value = ClockScale.HzToSlider(_settings.ClockHz),
             CustomMinimumSize = new Vector2(150, 20),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
@@ -663,15 +663,15 @@ public partial class Main : Control
 
     private void OnClockSliderChanged(double value)
     {
-        _settings.ClockHz = SimulatorSettings.SliderToHz(value);
+        _settings.ClockHz = ClockScale.SliderToHz(value);
         _settings.Save();
         UpdateClockLabel();
     }
 
     private void OnRealTimePressed()
     {
-        _settings.ClockHz = SimulatorSettings.RealTimeHz;
-        _clockSlider.Value = SimulatorSettings.HzToSlider(_settings.ClockHz);
+        _settings.ClockHz = ClockScale.RealTimeHz;
+        _clockSlider.Value = ClockScale.HzToSlider(_settings.ClockHz);
         _settings.Save();
         UpdateClockLabel();
     }

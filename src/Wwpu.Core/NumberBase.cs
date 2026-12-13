@@ -1,9 +1,8 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Wwpu.Core;
 
-namespace Wwpu.GodotApp;
+namespace Wwpu.Core;
 
 /// <summary>Seletor global de base numérica dos painéis de inspeção (SPEC §8).</summary>
 public enum NumberBase
