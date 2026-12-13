@@ -45,4 +45,12 @@ func _init() -> void:
 		border_worst = minf(border_worst, _ratio(color.call("border_control"), color.call(surface_name)))
 	_report("borda de controle sobre as superfícies", border_worst, BORDER_ON_SURFACE)
 
+	# Campos editáveis e o trilho do slider: a borda do estilo "normal" precisa se destacar da superfície onde ficam.
+	for item in [["CodeEdit", "normal"], ["LineEdit", "normal"], ["HSlider", "slider"]]:
+		var box := theme.get_stylebox(item[1], item[0]) as StyleBoxFlat
+		var worst := 99.0
+		for surface_name in ["bg_panel", "bg_inset"]:
+			worst = minf(worst, _ratio(box.border_color, color.call(surface_name)))
+		_report("borda de %s (%s) sobre painel/inset" % [item[0], item[1]], worst, BORDER_ON_SURFACE)
+
 	quit(1 if _failed else 0)

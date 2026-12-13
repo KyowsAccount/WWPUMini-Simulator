@@ -176,7 +176,7 @@ public static class UiThemeFactory
         theme.SetStylebox("normal", "LineEdit", Flat(BgInset, BorderControl, 1, 4, 6));
         theme.SetStylebox("focus", "LineEdit", Flat(BgInset, Accent, 2, 4, 6));
         theme.SetColor("font_color", "LineEdit", TextPrimary);
-        theme.SetStylebox("normal", "CodeEdit", Flat(BgInset, BorderSubtle, 1, 4, 6));
+        theme.SetStylebox("normal", "CodeEdit", Flat(BgInset, BorderControl, 1, 4, 6));
         theme.SetStylebox("focus", "CodeEdit", Flat(BgInset, Accent, 1, 4, 6));
         theme.SetColor("font_color", "CodeEdit", TextPrimary);
         theme.SetColor("current_line_color", "CodeEdit", new Color(1f, 1f, 1f, 0.04f));
@@ -198,7 +198,7 @@ public static class UiThemeFactory
         theme.SetStylebox("hover", "PopupMenu", Flat(BgControlHover, Colors.Transparent, 0, 2, 4));
 
         // ---- Controle deslizante do clock ----
-        theme.SetStylebox("slider", "HSlider", Flat(BgControl, BorderSubtle, 1, 3, 2));
+        theme.SetStylebox("slider", "HSlider", Flat(BgControl, BorderControl, 1, 3, 2));
         theme.SetStylebox("grabber_area", "HSlider", Flat(Accent, Accent, 0, 3, 2));
         theme.SetStylebox("grabber_area_highlight", "HSlider", Flat(Color.FromHtml("#ff8379"), Color.FromHtml("#ff8379"), 0, 3, 2));
 
