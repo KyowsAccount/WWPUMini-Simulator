@@ -388,10 +388,10 @@ public sealed class WwpuCpu
     private void ExecuteAlu(Opcode op, byte a, byte b, int destination, StepContext ctx)
     {
         AluResult result = Alu.Compute(op, a, b);
-        bool isSubtraction = op == Opcode.Sub || op == Opcode.Sui;
+        // SafeMode satura só o carry real de ADD/ADI; nas demais o 9º bit é sempre 1 e não indica estouro.
         bool saturate = IsCfgOn(CfgMode.SafeMode)
             && result.Flags.Of
-            && (!isSubtraction || Options.SafeModeSaturatesSubtractionBorrow);
+            && (op == Opcode.Add || op == Opcode.Adi);
         byte written = saturate ? (byte)255 : result.R;
 
         bool flagsUpdated = !IsCfgOn(CfgMode.FlagsLock);

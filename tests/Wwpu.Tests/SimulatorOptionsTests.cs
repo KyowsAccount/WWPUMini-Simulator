@@ -12,7 +12,6 @@ public sealed class SimulatorOptionsTests
 
         Assert.Equal(CpuVariant.Normal, options.Variant);
         Assert.True(options.SafeModeFlagsUseRawResult);
-        Assert.True(options.SafeModeSaturatesSubtractionBorrow);
         Assert.True(options.RomModeOverridesRcwCramWrite);
         Assert.False(options.RcwCramReadClearsCell);
         Assert.False(options.R0LatchesResult);

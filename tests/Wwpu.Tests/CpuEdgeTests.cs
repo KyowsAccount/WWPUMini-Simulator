@@ -114,21 +114,16 @@ public sealed class CpuEdgeTests
     }
 
     [Fact]
-    public void SafeMode_SaturatesSubtractionBorrowByDefault()
+    public void SafeMode_SaturatesOnlyAdditionCarry_NotSubtractionNorInvertingLogic()
     {
+        // O 9º bit fica sempre ligado em SUB/SUI/NAND/NOR/XNOR; a saturação só vale para ADD/ADI com carry real.
         WwpuCpu cpu = T.RunToHalt(T.Cpu(
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 3), T.Ldi(2, 10), T.Sub(1, 2, 3), T.Hlt()));
-        Assert.Equal(255, cpu.GetRegister(3));
-        Assert.True(cpu.Flags.Of); // borrow bruto
-    }
-
-    [Fact]
-    public void SafeMode_SubtractionSaturationCanBeDisabled()
-    {
-        SimulatorOptions options = new SimulatorOptions { SafeModeSaturatesSubtractionBorrow = false };
-        WwpuCpu cpu = T.RunToHalt(T.Cpu(options,
-            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 3), T.Ldi(2, 10), T.Sub(1, 2, 3), T.Hlt()));
+            T.Cfg(CfgMode.SafeMode, true), T.Ldi(1, 3), T.Ldi(2, 10), T.Sub(1, 2, 3),
+            T.Alu(Opcode.Nand, 2, 2, 4), T.Sui(1, 1), T.Hlt()));
         Assert.Equal(249, cpu.GetRegister(3));
+        Assert.Equal(245, cpu.GetRegister(4));
+        Assert.Equal(2, cpu.GetRegister(1));
+        Assert.True(cpu.Flags.Of);
     }
 
     [Fact]
