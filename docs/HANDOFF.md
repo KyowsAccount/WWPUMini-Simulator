@@ -1,11 +1,11 @@
 # HANDOFF — WWPU Mini Simulator
 
-Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 13/12/2026, fim do ciclo de melhoria (etapas 1 a 4 concluídas).
+Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 13/12/2026, ciclo de melhoria concluído (etapas 1 a 4) mais a rodada de correções pós-auditoria (seção 11).
 
 ## 1. Em 10 linhas
 - **O que é:** simulador da **WWPU Mini** (CPU de 8 bits, Harvard, sem pipeline, construída em redstone no Minecraft por **ZeroFlagged**), no estilo do simulador da BatPU-2 do mattbatwings. C# (`net8.0`) + Godot 4.7.2 .NET. Repositório `KyowsAccount/WWPUMini-Simulator`.
 - **Branch de trabalho:** `claude/project-thread-cnpzvf` (tudo commitado e enviado; nenhum PR aberto — só abrir se o autor pedir).
-- **Estado:** build com 0 avisos; **386 testes** passando; verificações de interface: layout 6/6, fumaça 25/25, contraste 14/14. Telas conferidas por captura em 1024×768, 1280×720, 1366×768 e 1920×1080.
+- **Estado:** build com 0 avisos; **388 testes** passando; verificações de interface: layout 6/6, fumaça 25/25, contraste 14/14. Telas conferidas por captura em 1024×768, 1280×720, 1366×768 e 1920×1080.
 - **Feito neste ciclo:** auditoria contra a especificação do autor → correções de fidelidade (cada uma com teste que falhava antes) → usabilidade → separação núcleo/UI → visual próprio → janela de instruções (F1) → projeto do compilador (`docs/COMPILADOR.md`, só desenho).
 - **Não feito (de propósito):** compilador (só projeto), V1 da CPU, entrega de pacotes na rede, registradores como fileiras de lâmpadas, montagem ao digitar. Ver seção 11.
 - **Antes de mexer:** rode os comandos da seção 4 e confira que está tudo verde.
@@ -47,7 +47,7 @@ unzip -q godot.zip   # o binário fica em Godot_v4.7.2-stable_mono_linux_x86_64/
 ## 4. Verificação (rodar tudo antes de dizer "pronto")
 ```bash
 dotnet build WwpuMiniSimulator.sln --nologo -v q            # 0 avisos, 0 erros
-dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 386 testes
+dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 388 testes
 dotnet build godot/Wwpu.Godot.csproj --nologo -v q          # necessário antes dos scripts Godot
 $GODOT --headless --path godot -s ../scripts/check_ui_min_size.gd   # 6 OK: mínimo da UI 1244x666 <= 1280x720 em cada aba
 $GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 25 OK, 0 FALHA
@@ -94,7 +94,8 @@ Detalhe das 23 instruções, flags e modos: `docs/SPEC.md` §2–§4 e a janela 
 10. RAM de 128 bytes (endereço de 7 bits; indireto mascara com `& 0x7F`).
 11. **V1 (futuro, não implementar):** pipeline de 4 estágios, opcode de 6 bits, palavra de 19 bits, 16 registradores. Evitar decisões que prendam o simulador à Mini (por isso o núcleo é separado da UI e a ISA vive em `Isa`/`InstructionCatalog`).
 
-## 8. Histórico (51 commits; mais recente primeiro dentro de cada grupo)
+## 8. Histórico (mais recente primeiro dentro de cada grupo)
+- **Rodada pós-auditoria (13/12):** `0ab7eed` log recolhido por padrão (tela de lâmpadas 10 → 18 px em 1280×720); `f1e3604` acúmulo de passos sem rajada; `984ac27` comentários de `Isa`/`LODX` na SPEC; `258ca0b` HANDOFF completo.
 - **Documentação final:** `099a3e4` README/SPEC/DECISOES/AGENTS; `d1aea73` projeto do compilador.
 - **Acessibilidade e referência:** `152c442` nomes acessíveis e dicas; `d180fa8` bordas do editor e do slider ≥ 3:1; `79245df` F9 = breakpoint; `9ac923f` janela F1; `6e21bb0` `InstructionCatalog`; `3134d2c` `check_ui_contrast.gd`.
 - **Etapa 4b (visual):** `fd7888f` "sala de máquinas de redstone" (acento `#ff6b5e`, âmbar só nas lâmpadas, sem-serifa nos rótulos, tema próprio, lâmpada-pulso no topo, abas renomeadas CPU/RAM/Programa/Portas/Estado/Datapath).
@@ -132,12 +133,13 @@ Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Wi
 
 **Observações da auditoria final (advisor, 13/12/2026; nenhum erro de CPU; nada disso foi alterado)**
 - Breakpoints são guardados por **endereço da PM**: continuam valendo depois de remontar ou de carregar um `.hex` (`SimulatorHost.cs`, `AssembleAndLoad`/`LoadHex`). Depois de um `.hex` a margem do editor fica sem marcas e o F9 pede para montar (não há linhas), mas a aba Programa mostra e o lote ainda para neles. Depois de remontar com o código alterado, o endereço guardado pode cair em outra linha. É o comportamento herdado; decidir com o autor se remontar deve limpar ou deslocar os breakpoints.
-- `Main._Process` mantém um acúmulo de passos que não é limitado quando os quadros ficam lentos (só o lote por quadro é limitado a 200): após uma pausa longa, a CPU pode rodar em rajada por alguns quadros. Corrigir limitando o acúmulo (teste de interface necessário).
-- `Main._Process` repete a parada por HLT/Debug que o `RunBatch` já devolve em `StopReason`; e `ReferenceWindow.cs` escreve à mão a regra "só as 10 da ALU atualizam flags; 0 e 7 nunca desviam" (fora do `InstructionCatalog` e dos testes dele). Baixa prioridade.
+- **Corrigido (`f1e3604`):** o acúmulo de passos do clock não era limitado quando os quadros ficavam lentos (rajada depois de uma pausa). Agora `ClockScale.TakeDueSteps` descarta o excedente além do teto por quadro (2 testes novos).
+- **Avaliado e mantido:** a checagem de HLT/Debug no início de `Main._Process` fica (cobre o estado já parado antes do lote; o `RunBatch` só avisa "Debug" com nota no log). A frase "só as 10 da ALU atualizam flags; 0 e 7 nunca desviam" em `ReferenceWindow.cs` é texto fixo, mas o número 10 já é garantido por `InstructionCatalogTests.UpdatesFlags_IsTrueExactlyForTheTenAluInstructions`.
+- **Observação visual:** em 1280×720 a barra de topo ocupa 3 linhas (o rótulo "Efetivo: 0 Hz" sozinho na terceira). Dá para fundir esse rótulo no estado ("Executando · 1998 Hz") e ganhar ~25 px; não feito (cosmético).
 - Corrigidos nesta rodada (só texto): comentários de `Isa.cs` sobre o campo da porta (`[7:5]`, não `[10:8]`) e a linha do `LODX` na tabela de `SPEC.md` §2 (`Ra`, como na §5 e no código).
 
 **Sugestões**
-1. **Tela de lâmpadas pequena em 16:9** (observado nas capturas finais): em 1280×720 e 1920×1080 o ajuste automático escolhe 10 px por lâmpada (o painel esquerdo só tem ~260 px lógicos de altura); em 1024×768 cabe a 24 px. Opções: abrir o log (trace) recolhido por padrão, ou dar mais altura à coluna esquerda. Pede aval porque muda o layout.
+1. **Tela de lâmpadas em 16:9 (feito, `0ab7eed`):** com o log aberto, o ajuste automático escolhia 10 px por lâmpada em 1280×720 (a janela tem sempre 720 px lógicos de altura em 16:9). O log agora **começa recolhido**: 18 px em 1280×720 e 1366×768, 24 px em 1024×768. Atenção: quem já tem `user://settings.cfg` com `trace_expanded=true` continua com o log aberto até clicar em **Recolher** uma vez (a escolha fica salva). Os testes de interface expandem o log de propósito para o pior caso do "Até HLT/BP". Se o autor preferir o log aberto, basta voltar o padrão em `SimulatorSettings.TraceExpanded`.
 2. **CI a cada push:** rodar `dotnet test` e os três scripts Godot no GitHub Actions (hoje só o workflow de release roda os testes).
 3. **Painel "Problemas" ao vivo:** montar enquanto digita (com atraso) e mostrar erros sem apertar F5.
 4. **"Executar até o cursor"** (Ctrl+F10) e breakpoint condicional.
