@@ -59,15 +59,15 @@ public enum InstructionFormat
     Undefined
 }
 
-/// <summary>Seletores de condição do BRC (hipótese A3: 0 e 7 reservados, nunca desviam).</summary>
+/// <summary>Seletores de condição do BRC definidos pelo autor: 1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF; 0 e 7 nunca desviam.</summary>
 public enum BrcCondition : byte
 {
-    Of = 1,
-    NotOf = 2,
+    Pf = 1,
+    Nf = 2,
     Zf = 3,
     NotZf = 4,
-    Pf = 5,
-    Nf = 6
+    NotOf = 5,
+    Of = 6
 }
 
 /// <summary>

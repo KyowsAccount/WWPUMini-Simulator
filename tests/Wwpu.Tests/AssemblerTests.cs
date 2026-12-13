@@ -91,6 +91,20 @@ public sealed class AssemblerTests
     }
 
     [Theory]
+    [InlineData("PF", 1)]
+    [InlineData("NF", 2)]
+    [InlineData("ZF", 3)]
+    [InlineData("NZF", 4)]
+    [InlineData("NOF", 5)]
+    [InlineData("OF", 6)]
+    public void Assemble_BrcNames_UseAuthorSelectorCodes(string condText, int selector)
+    {
+        AssemblyResult res = Assembler.Assemble($"BRC {condText}, 12");
+        Assert.True(res.Success);
+        Assert.Equal(selector, Isa.Decode(res.Words[0]).Cond);
+    }
+
+    [Theory]
     [InlineData("OF", BrcCondition.Of)]
     [InlineData("NOF", BrcCondition.NotOf)]
     [InlineData("!OF", BrcCondition.NotOf)]

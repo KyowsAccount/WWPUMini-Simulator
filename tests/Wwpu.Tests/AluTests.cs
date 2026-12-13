@@ -79,17 +79,18 @@ public sealed class AluTests
     }
 
     [Theory]
+    // Códigos definidos pelo autor (12/12/2026): 1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF.
     [InlineData(0, false)]
-    [InlineData(1, true)]   // OF
-    [InlineData(2, false)]  // !OF
+    [InlineData(1, true)]   // PF
+    [InlineData(2, false)]  // NF
     [InlineData(3, false)]  // ZF
     [InlineData(4, true)]   // !ZF
-    [InlineData(5, true)]   // PF
-    [InlineData(6, true)]   // NF
+    [InlineData(5, false)]  // !OF
+    [InlineData(6, true)]   // OF
     [InlineData(7, false)]
     public void Brc_SelectorMapping(byte selector, bool expected)
     {
-        CpuFlags flags = new CpuFlags(Of: true, Zf: false, Pf: true, Nf: true);
+        CpuFlags flags = new CpuFlags(Of: true, Zf: false, Pf: true, Nf: false);
         Assert.Equal(expected, flags.EvaluateBrc(selector));
     }
 
