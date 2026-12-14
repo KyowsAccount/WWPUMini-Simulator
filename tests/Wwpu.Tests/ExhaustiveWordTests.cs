@@ -109,6 +109,7 @@ public sealed class ExhaustiveWordTests
         public bool Of, Zf, Pf, Nf, Halted;
         public byte Cfg;
         public CpuVariant Variant;
+        public IndirectAddressMode Indirect;
 
         private bool Mode(int bit) => (Cfg & (1 << bit)) != 0;
 
@@ -140,6 +141,9 @@ public sealed class ExhaustiveWordTests
         }
 
         private byte RamRead(int addr) => Mode(5) ? (byte)0 : Ram[addr];
+
+        // Padrão do hardware: último byte de OUT 6; modo alternativo: conteúdo de Rb. Sempre & 0x7F (a RAM tem 128 bytes).
+        private int IndirectAddress(int b) => (Indirect == IndirectAddressMode.Port6 ? Out[6] : Read(b)) & 0x7F;
 
         private void Alu(Opcode op, byte a, byte b, int dest)
         {
@@ -241,10 +245,10 @@ public sealed class ExhaustiveWordTests
                     next = Pc;
                     break;
                 case Opcode.Strx when network:
-                    RamWrite(Out[6] & 0x7F, Read(a)); // endereço indireto padrão: último byte de OUT 6
+                    RamWrite(IndirectAddress(b), Read(a));
                     break;
                 case Opcode.Lodx when network:
-                    Write(a, RamRead(Out[6] & 0x7F));
+                    Write(a, RamRead(IndirectAddress(b)));
                     break;
                 default:
                     break; // STRX/LODX fora da Network e opcodes 23..31: NOP
@@ -256,9 +260,17 @@ public sealed class ExhaustiveWordTests
 
     private static readonly byte[] CfgValues = { 0x00, 0x01, 0x02, 0x08, 0x10, 0x20, 0x40, 0x41, 0x28, 0x68, 0x7F, 0xFF };
 
-    private static ushort[] Program(CpuVariant variant, ushort word) =>
-        // Na Network, OUT 6, R7 antes da palavra de teste dá um endereço indireto não nulo a STRX/LODX.
-        variant == CpuVariant.Network ? new[] { Isa.EncodeOut(6, 7), word } : new[] { word };
+    private static readonly Opcode[] SeedOps = { Opcode.Add, Opcode.Sub, Opcode.And, Opcode.Or, Opcode.Xor, Opcode.Nand, Opcode.Nor, Opcode.Xnor };
+
+    /// <summary>
+    /// Uma ALU antes da palavra de teste dá flags variados ao BRC e a quem deve preservá-los; na Network,
+    /// OUT 6, R7 dá um endereço indireto não nulo a STRX/LODX.
+    /// </summary>
+    private static ushort[] Program(CpuVariant variant, ushort word, Random rng)
+    {
+        ushort seed = Isa.EncodeAlu(SeedOps[rng.Next(SeedOps.Length)], rng.Next(8), rng.Next(8), rng.Next(1, 8));
+        return variant == CpuVariant.Network ? new[] { seed, Isa.EncodeOut(6, 7), word } : new[] { seed, word };
+    }
 
     private static string? Compare(Model m, WwpuCpu cpu, int steps)
     {
@@ -291,12 +303,13 @@ public sealed class ExhaustiveWordTests
     }
 
     [Theory]
-    [InlineData(CpuVariant.Normal)]
-    [InlineData(CpuVariant.Network)]
-    [InlineData(CpuVariant.Gpu)]
-    public void EveryWord_ExecutesLikeTheSpecModel_InEveryVariantAndCfg(CpuVariant variant)
+    [InlineData(CpuVariant.Normal, IndirectAddressMode.Port6)]
+    [InlineData(CpuVariant.Network, IndirectAddressMode.Port6)]
+    [InlineData(CpuVariant.Network, IndirectAddressMode.Register)]
+    [InlineData(CpuVariant.Gpu, IndirectAddressMode.Port6)]
+    public void EveryWord_ExecutesLikeTheSpecModel_InEveryVariantAndCfg(CpuVariant variant, IndirectAddressMode indirect)
     {
-        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant });
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant, IndirectMode = indirect });
         List<string> divergences = new List<string>();
         Random rng = new Random(12345);
 
@@ -311,9 +324,9 @@ public sealed class ExhaustiveWordTests
                     continue;
                 }
 
-                Model m = new Model { Variant = variant };
+                Model m = new Model { Variant = variant, Indirect = indirect };
                 cpu.Reset();
-                ushort[] program = Program(variant, w);
+                ushort[] program = Program(variant, w, rng);
                 cpu.LoadProgram(program);
                 for (int i = 0; i < 8; i++)
                 {
@@ -351,7 +364,7 @@ public sealed class ExhaustiveWordTests
                 string? diff = Compare(m, cpu, program.Length);
                 if (diff is not null && divergences.Count < 5)
                 {
-                    divergences.Add($"{variant} CFG=0x{cfg:X2} palavra=0x{w:X4} ({Disassembler.Disassemble(w)}): {diff}");
+                    divergences.Add($"{variant}/{indirect} CFG=0x{cfg:X2} palavra=0x{w:X4} ({Disassembler.Disassemble(w)}): {diff}");
                 }
                 else if (diff is not null)
                 {

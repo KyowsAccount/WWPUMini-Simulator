@@ -1,11 +1,12 @@
 # HANDOFF — WWPU Mini Simulator
 
-Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 13/12/2026 — ciclo de melhoria concluído (etapas 1 a 4), compilador de C e Python, revisão geral e análise de resoluções e acessibilidade.
+Documento vivo. Quem chega sem contexto deve conseguir continuar só com este arquivo, `CLAUDE.md`, `AGENTS.md`, `docs/SPEC.md` e `docs/DECISOES.md`. Última atualização: 14/12/2026 — PR #2 do Codex auditado e portado à base atual (`docs/REVISAO_EXECUCAO.md`), testes exaustivos e fuzz, primeira release do `.exe` (seção 9).
 
 ## 1. Em 12 linhas
 - **O que é:** simulador da **WWPU Mini** (CPU de 8 bits, Harvard, sem pipeline, construída em redstone no Minecraft por **ZeroFlagged**), no estilo do simulador da BatPU-2 do mattbatwings. C# (`net8.0`) + Godot 4.7.2 .NET. Repositório `KyowsAccount/WWPUMini-Simulator`.
-- **Branch de trabalho:** `claude/project-thread-cnpzvf` (tudo commitado e enviado; nenhum PR aberto — só abrir se o autor pedir).
-- **Estado verificado:** build 0 avisos; **610 testes**; layout 6/6; fumaça 43/43; contraste 14/14; **52/52** combinações de resolução × escala sem nada cortado (seção 4).
+- **Branch de trabalho:** `claude/project-thread-cnpzvf` (tudo commitado e enviado; nenhum PR aberto — só abrir se o autor pedir). A `main` (com o PR #2 do Codex) já está no histórico por um merge `-s ours`: um PR desta branch para a `main` sai sem os conflitos da base antiga. **A `main` não tem `.github/`**: o workflow de release só existe nesta branch, então o botão "Run workflow" do GitHub só aparece depois do merge.
+- **Estado verificado (14/12):** build 0 avisos; **655 testes**; layout 6/6; fumaça 43/43; contraste 14/14; **`ui_execucao.gd` 36/36**; **52/52** combinações de resolução × escala sem nada cortado (seção 4).
+- **Novo em 14/12:** correções do Codex que ainda valiam (Debug nos lotes, `.hex` com mapa de linhas, endereço da PM por base, `[Ra][Rb][Rd]`, campo IN com foco, arquivos alheios, nomes acessíveis, PM por teclado); `ExhaustiveWordTests` (ALU 655.360 casos + 65.536 palavras × 3 variantes × 12 CFG contra um modelo da SPEC) e `RobustnessTests` (fuzz); `scripts/ui_execucao.gd`.
 - **Novo neste ciclo (13/12):** **compilador de C e Python** para o assembly da Mini (`src/Wwpu.Compiler`, `docs/COMPILADOR.md`), seletor de linguagem no editor, "Ver assembly gerado", aba "C e Python" na janela F1, exemplos `09`–`11`, F9 = breakpoint, log recolhido por padrão, acessibilidade (contraste, nomes, dicas), checagem automática de resoluções.
 - **Antes de mexer:** rode a seção 4 e confira que está tudo verde. **Exporte o ambiente do .NET** (seção 3) ou o Godot dá `signal 11`.
 - **Regra de ouro do autor:** o que ele definiu de propósito não se "corrige" (OF = 9º bit, PF = bit 7, etc.). Seção 7.
@@ -40,6 +41,7 @@ unzip -q godot.zip   # o binário fica em Godot_v4.7.2-stable_mono_linux_x86_64/
 
 - **Sempre, em CADA comando (cada chamada de shell começa do zero):** `export PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1`. Sem isso o Godot **dá `signal 11`** ao carregar a cena (no log com `--verbose`: "Failed to load hostfxr"). Já custou uma hora de investigação falsa nesta rodada. `scripts/check_ui_resolutions.sh` exporta sozinho.
 - Nesta sessão o Godot estava em `/tmp/claude-0/s/318994540742/scratchpad/godot-dl/bin/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64` (pasta temporária, some). Abaixo, `$GODOT` é esse binário.
+- **Exportar o `.exe` aqui:** `$HOME/.local/share/godot/export_templates/4.7.2.stable.mono/` precisa dos templates (`Godot_v4.7.2-stable_mono_export_templates.tpz`, ~1,2 GB, de godot-builds; `unzip` e mover `templates/*` para essa pasta). Rode a exportação com o **HOME real**: com `HOME=$(mktemp -d)` o Godot não acha os templates. `cp godot/export_presets.cfg.example godot/export_presets.cfg; dotnet build godot/Wwpu.Godot.csproj -c Release; $GODOT --headless --path godot --export-release "Windows Desktop" ../exports/windows/WWPUMiniSimulator.exe` (~10 s). Gera `.exe` + `.pck` (o runtime do .NET vai dentro do `.pck`; os dois ficam juntos). Não há Wine neste container: o `.exe` não foi executado.
 - **Script com `-s` fora do headless:** use caminho **absoluto** (`-s /caminho/scripts/x.gd`); com `../scripts/x.gd` o Godot janelado já falhou. No `--headless` o caminho relativo `../scripts/x.gd` funciona.
 - **Janela de verdade sem monitor:** `Xvfb :N -screen 0 1280x720x24 &`, depois `DISPLAY=:N $GODOT --path godot --rendering-driver opengl3 ...`. Captura: `DISPLAY=:N import -window root arquivo.png` (ImageMagick). Matar o Godot e o Xvfb depois. O `--headless` **não** serve para medir layout (a janela vira 64×64).
 - **Configuração limpa do app:** rode com `HOME=$(mktemp -d)`. O app salva `user://settings.cfg` (inclusive se o log está recolhido); sem isso testes e capturas herdam o estado de execuções antigas.
@@ -49,10 +51,11 @@ unzip -q godot.zip   # o binário fica em Godot_v4.7.2-stable_mono_linux_x86_64/
 ## 4. Verificação (rodar tudo antes de dizer "pronto")
 ```bash
 dotnet build WwpuMiniSimulator.sln --nologo -v q            # 0 avisos, 0 erros (inclui o Godot e o compilador)
-dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 610 testes
+dotnet test  WwpuMiniSimulator.sln --nologo -v q            # 655 testes (os exaustivos levam ~6 s)
 $GODOT --headless --path godot -s ../scripts/check_ui_min_size.gd   # 6 OK: mínimo da UI 1244x547 <= 1280x720 em cada aba
 $GODOT --headless --path godot -s ../scripts/ui_smoke.gd            # 43 OK, 0 FALHA
 $GODOT --headless --path godot -s ../scripts/check_ui_contrast.gd   # 14 OK: texto >= 4,5:1, bordas >= 3:1
+HOME=$(mktemp -d) $GODOT --headless --path godot -s $PWD/scripts/ui_execucao.gd   # 36 OK (caminho ABSOLUTO): Debug nos lotes, .hex, PM, IN com foco, arquivo alheio, nomes
 GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 resoluções × 4 escalas); ~25 min; precisa de Xvfb
 ```
 - Os scripts `.gd` saem com código 1 se algo falhar. `ui_smoke.gd` cobre: erro do montador com coluna e sugestão, cursor indo ao erro, breakpoint por clique na margem e por **F9**, Ctrl+S, salvar/abrir, "Até HLT/BP" em laço infinito (< 1,5 s), janela F1, nomes acessíveis/dicas, **seletor de linguagem, F5 compilando C e Python, assembly gerado (e Esc fechando), erro de compilação com linha/coluna, breakpoint por linha do C, abrir `.py`**.
@@ -65,7 +68,7 @@ GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 
 - `Isa.cs`, `Alu.cs`, `WwpuCpu.cs`, `SimulatorOptions.cs`, `CfgMode.cs`, `CpuFlags.cs`, `CpuVariant.cs`, `StepTrace.cs`.
 - `Assembler.cs` (diagnósticos com coluna e "Quis dizer…?"), `Disassembler.cs`, `HexLoader.cs`, `Gpu4Bagp.cs`.
 - `SimulatorHost.cs`: sessão (programa, traces, OUT, breakpoints, `RunBatch` → `StopReason`); **`LoadAssembled(AssemblyResult, generatedAssembly)`** carrega um programa já montado e guarda o assembly gerado (`GeneratedAssembly`).
-- `NumberBase.cs`, `ClockScale.cs` (inclui `TakeDueSteps`), `LampFit.cs`, `WindowFit.cs`, `InstructionCatalog.cs`.
+- `RegisterRoles.cs` (papéis Ra/Rb/Rd da última instrução, a partir do `StepTrace`), `NumberBase.cs` (`FormatAddress`: endereço sem sinal), `ClockScale.cs` (inclui `TakeDueSteps`), `LampFit.cs`, `WindowFit.cs`, `InstructionCatalog.cs`.
 
 **`src/Wwpu.Compiler`** (C → assembly, Python → assembly; só depende de Wwpu.Core; detalhes em `docs/COMPILADOR.md`):
 - `Lexer.cs` → `ParserBase.cs` (expressões) + `CParser.cs` / `PyParser.cs` → `Ast.cs` → `Resolver.cs` (nomes, escopos, constantes, recursão, tamanhos de vetor, dobra de 8 bits) → `CodeGen.cs` (registradores, comparações por carry, funções expandidas, vetores) → `SourceCompiler.cs` (texto + mapa linha-fonte) → **`ProgramBuilder.cs`** (palavras montadas com as linhas do código-fonte).
@@ -76,9 +79,9 @@ GODOT=$GODOT bash scripts/check_ui_resolutions.sh                   # 52 OK (13 
 - `AssemblyEditorPanel.cs` (editor, **seletor de linguagem**, "Ver assembly gerado"), `SourceHighlighters.cs` (realce de assembly, C e Python), `GeneratedAssemblyWindow.cs`, `ReferenceWindow.cs` (F1: 3 abas), `UiThemeFactory.cs`, `FieldColors.cs`, `InspectorSection.cs`, `PulseLamp.cs`.
 - Painéis: `LampPanel`, `LampMatrixControl`, `LampTextureProvider`, `CpuRegsInspectorTab`, `RamInspectorTab`, `ProgramMemoryTab`, `PortsPeripheralsTab`, `FullStateTab`, `DatapathPanel`, `TraceBottomPanel`, `SimulatorSettings`.
 
-**`tests/Wwpu.Tests`** (xUnit, 610): `SpecMatrixTests`, `Alu/Cpu*/Isa/Assembler/…`, `SimulatorHostTests`, `ProgramBuilderTests`, `ClockScaleTests`, `LampFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` e `CarryComparisonTests` (65.536 pares cada), e os do compilador: `CompilerBasicTests`, `CompilerFeatureTests`, `CompilerEdgeTests`, `CompilerErrorTests`, `CompilerRegressionTests` (achados da auditoria), `CompilerExamplesTests`, `LanguageGuideTests`, **`CfgImmediateTests`** (o CFG como imediato de 8 bits) e **`CfgEndToEndTests`** (assembly, C e Python), **`CompilerDifferentialTests` e `CompilerProgramDifferentialTests`** (expressões e programas aleatórios contra um interpretador em C#, em C e em Python, 30 sementes cada), com `CompilerHarness`.
+**`tests/Wwpu.Tests`** (xUnit, 655): `SpecMatrixTests`, `Alu/Cpu*/Isa/Assembler/…`, `SimulatorHostTests`, `ProgramBuilderTests`, `ClockScaleTests`, `LampFitTests`, `InstructionCatalogTests`, `ComparisonTechniqueTests` e `CarryComparisonTests` (65.536 pares cada), e os do compilador: `CompilerBasicTests`, `CompilerFeatureTests`, `CompilerEdgeTests`, `CompilerErrorTests`, `CompilerRegressionTests` (achados da auditoria), `CompilerExamplesTests`, `LanguageGuideTests`, **`CfgImmediateTests`** (o CFG como imediato de 8 bits) e **`CfgEndToEndTests`** (assembly, C e Python), **`ExhaustiveWordTests`** (ALU e CPU inteira contra modelos da SPEC), **`RobustnessTests`** (fuzz), `RegisterRolesTests`, `ProgramFileTests`, **`CompilerDifferentialTests` e `CompilerProgramDifferentialTests`** (expressões e programas aleatórios contra um interpretador em C#, em C e em Python, 30 sementes cada), com `CompilerHarness`.
 
-**`scripts/`:** `check_ui_min_size.gd`, `ui_smoke.gd`, `check_ui_contrast.gd`, `check_ui_fit.gd`, `check_ui_resolutions.sh`, `export_desktop.sh`, `generate_lamp_textures.py`. **`examples/`:** `01`–`08` (assembly), `09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`. **`.github/workflows/`:** só "Release Windows" (roda os testes e gera o `.exe`; **não** roda a cada push).
+**`scripts/`:** `check_ui_min_size.gd`, `ui_smoke.gd`, `ui_execucao.gd`, `check_ui_contrast.gd`, `check_ui_fit.gd`, `check_ui_resolutions.sh`, `export_desktop.sh`, `generate_lamp_textures.py`. **`examples/`:** `01`–`08` (assembly), `09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`. **`.github/workflows/`:** só "Release Windows" (roda os testes e gera o `.exe`; **não** roda a cada push).
 
 **`docs/`:** `SPEC.md` e `DECISOES.md` (normativas; seção final = decisões do autor A1–A12; decisões 26–39 = ciclo de melhoria e compilador), `COMPILADOR.md`, `AUDITORIA_INICIAL.md`, `PROMPT_MESTRE.md` e `WWPU_Mini_Technical_Report.md` (originais, **parcialmente superados**), `AUDITORIA_M2.md` e `AUDITORIA_FINAL.md` (anteriores a este ciclo; desatualizadas).
 
@@ -100,6 +103,7 @@ Detalhe das 23 instruções, flags e modos: `docs/SPEC.md` §2–§4 e a janela 
 11. **V1 (futuro, não implementar):** pipeline de 4 estágios, opcode de 6 bits, palavra de 19 bits, 16 registradores. Evitar decisões que prendam o simulador à Mini.
 
 ## 8. Histórico (mais recente primeiro dentro de cada grupo)
+- **Revisão do PR #2 do Codex (14/12):** `0885dea` Debug nos lotes; `82ad4b3` `.hex` com mapa de linhas; `df9c229` `FormatAddress`; `4c9d5f7` `RegisterRoles`; `ef5f962` nomes acessíveis; `96eade9` campo IN com foco; `afd9149` só `.asm .as .c .h .py .hex` abrem; `e21761b` PM por teclado; `af923d5` testes exaustivos; `8da7a3c` fuzz; merge `-s ours` com a `main`. Tabela por achado, com o que **não** foi portado (o switch virtual, A8) em `docs/REVISAO_EXECUCAO.md`.
 - **CFG imediato (13/12, correção do autor):** `CFG` é um imediato de 8 bits em `[15:8]` que **substitui** todos os modos de uma vez (decisão A13, substitui a A9); o assembly aceita número, `.define` e nomes com `|`; C e Python têm `cfg(valor)` com as constantes de modo e recusam valores com FlagsLock, RomMode, IgnoreJMPs ou RCWCRAM ligados (decisão 40). Exemplos 02 e 04, testes, F1, modo bancada (8 bits) e docs migrados.
 - **Compilador, revisão e resoluções (13/12):** `879ba87`/`5df00d2` scripts de resolução; `2460aff` correções da auditoria; `7c1026c` testes de borda; `ed5043b` e `96ea186` docs; `b85decb` diferencial de programas; `ede8c59` exemplos 09–11 e otimizações (vetor sem teste do último elemento, flags sem `ADI` redundante); `f74881b` interface de C/Python; `cbb0b4e` `ProgramBuilder` e `LoadAssembled`; `7ae0837` comparação por carry nos 65.536 pares; `6d7b160` o compilador.
 - **Rodada pós-auditoria:** `64b0d6d` docs; `0ab7eed` log recolhido por padrão (tela de lâmpadas 10 → 18 px em 1280×720); `f1e3604` clock sem rajada; `984ac27`, `258ca0b` HANDOFF e textos.
@@ -134,6 +138,7 @@ Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Wi
 - Breakpoints são por **endereço da PM**: sobrevivem a remontar/carregar `.hex`; remontar com o código alterado pode levá-los a outra linha. Decidir se remontar limpa ou desloca.
 
 **Limites conhecidos (não corrigidos de propósito, baixa prioridade)**
+- Depois de uma montagem que **falha** (F5), o mapa linha↔endereço some (o texto do editor já não corresponde ao programa que continua carregado): o PC deixa de ser realçado e a margem não mostra os breakpoints, que seguem ativos no host. Vale para programa montado e para `.hex` (cujo texto desmontado pode ter `IN`/`OUT`/`BRC` com seletor inválido, que o montador recusa de propósito).
 - Breakpoint por clique marca só o **primeiro endereço** da linha: numa função expandida em dois lugares só a primeira cópia para; num `for`, só a inicialização.
 - Salvar C com extensão `.py` (ou o contrário) não troca a linguagem; ao reabrir vale a extensão.
 - `range(5, -1, -1)` em Python não roda (o fim `-1` vira 255; sem inteiros com sinal). Está documentado em `LanguageGuide`/`COMPILADOR.md`.
