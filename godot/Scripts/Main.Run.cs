@@ -12,11 +12,13 @@ namespace Wwpu.GodotApp;
 /// <summary>Controles de execução: executar, passo, clock, montar/carregar e variante.</summary>
 public partial class Main
 {
+    private const string DebugModeNote = "Modo Debug ligado: avance pelo botão Passo (F10).";
+
     private void ToggleRunPause()
     {
         if (!_running && _host.Cpu.IsCfgOn(CfgMode.Debug))
         {
-            _traceBottomPanel.AppendNote("Modo Debug ligado: avance pelo botão Passo (F10).");
+            _traceBottomPanel.AppendNote(DebugModeNote);
             return;
         }
 
@@ -65,11 +67,16 @@ public partial class Main
     {
         SetRunning(false);
         int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
-        BatchResult ran = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false);
+        BatchResult ran = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: true);
         _traceBottomPanel.AppendTraces(ran.Traces);
         if (ran.Traces.Count > 0)
         {
             _pulseLamp.Pulse();
+        }
+
+        if (ran.Reason == StopReason.DebugMode)
+        {
+            _traceBottomPanel.AppendNote(DebugModeNote);
         }
 
         RefreshAllViews(forceAllCenterTabs: true);
@@ -87,7 +94,7 @@ public partial class Main
 
         string? note = batch.Reason switch
         {
-            StopReason.DebugMode => "Parado: modo CFG Debug ativado.",
+            StopReason.DebugMode => DebugModeNote,
             StopReason.Breakpoint => $"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.",
             StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).",
             _ => null

@@ -164,7 +164,8 @@ public sealed class SimulatorHost
         List<StepTrace> batch = new List<StepTrace>();
         for (int i = 0; i < maxCycles; i++)
         {
-            if (Cpu.Halted)
+            // Debug ligado: o clock automático não avança (SPEC §4); só Step. Vale também para o primeiro ciclo do lote.
+            if (Cpu.Halted || (stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug)))
             {
                 break;
             }
@@ -184,11 +185,6 @@ public sealed class SimulatorHost
                 batch.Add(trace);
             }
             else
-            {
-                break;
-            }
-
-            if (stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug))
             {
                 break;
             }

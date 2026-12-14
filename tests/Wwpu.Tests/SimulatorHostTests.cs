@@ -142,6 +142,37 @@ public sealed class SimulatorHostTests
     }
 
     [Fact]
+    public void RunBatch_WithDebugAlreadyOn_ExecutesNothing_OnlyStepAdvances()
+    {
+        // SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step. CFG 4 liga o Debug, CFG 0 desliga.
+        SimulatorHost host = Loaded("CFG 4\nLDI R1, 42\nCFG 0\nADI R1, 1\nHLT");
+
+        BatchResult turnsOn = host.RunBatch(5, true, stopOnDebugMode: true);
+        Assert.Equal((1, StopReason.DebugMode, 1L), (turnsOn.Traces.Count, turnsOn.Reason, host.Cpu.Cycles));
+
+        BatchResult blocked = host.RunBatch(5, true, stopOnDebugMode: true);
+        Assert.Equal((0, StopReason.DebugMode, 1L), (blocked.Traces.Count, blocked.Reason, host.Cpu.Cycles));
+
+        host.Step();
+        host.Step();
+        Assert.Equal(3L, host.Cpu.Cycles);
+        Assert.False(host.Cpu.IsCfgOn(CfgMode.Debug));
+
+        BatchResult rest = host.RunBatch(5, true, stopOnDebugMode: true);
+        Assert.Equal((2, StopReason.Halted, 5L), (rest.Traces.Count, rest.Reason, host.Cpu.Cycles));
+        Assert.Equal(43, host.Cpu.GetRegister(1));
+    }
+
+    [Fact]
+    public void RunBatch_HaltedWithDebugOn_ReportsHalted()
+    {
+        SimulatorHost host = Loaded("CFG 4\nHLT");
+        host.RunBatch(1, true, true);
+        host.Step();
+        Assert.Equal(StopReason.Halted, host.RunBatch(5, true, true).Reason);
+    }
+
+    [Fact]
     public void RunBatch_CycleLimit_IsTheNormalWayAFrameBatchEnds()
     {
         SimulatorHost host = Loaded("loop: JMP loop");
