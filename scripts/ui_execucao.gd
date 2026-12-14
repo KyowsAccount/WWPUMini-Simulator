@@ -58,6 +58,7 @@ func _init() -> void:
 	await create_timer(1.5).timeout
 	_code = _all(_scene, "CodeEdit")[0] as CodeEdit
 	await _debug_em_lotes()
+	await _hex_mapeado()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -80,3 +81,35 @@ func _debug_em_lotes() -> void:
 		_check_cycles(5, action + " depois de desligar o Debug vai até o HLT")
 		await _press("Passo")
 		_check_cycles(5, "passo depois do HLT não avança")
+
+func _drop_file(extension: String, content: String) -> FileAccess:
+	var file := FileAccess.create_temp(FileAccess.READ_WRITE, "wwpu", extension)
+	file.store_string(content)
+	file.flush()
+	root.files_dropped.emit(PackedStringArray([file.get_path_absolute()]))
+	return file
+
+func _line_has_highlight(line: int) -> bool:
+	return _code.get_line_background_color(line).a > 0.0
+
+# Um .hex aberto aparece como desmontagem (uma linha por palavra): PC, breakpoint e a coluna Linha da PM seguem o mapa.
+# 2A31 = LDI R1, 42 ; 0013 = HLT
+func _hex_mapeado() -> void:
+	var file := _drop_file("hex", "; 2 palavras\n2A31\n\n0013")
+	await create_timer(0.3).timeout
+	_check(_code.text == "LDI R1, 42\nHLT", "abrir .hex mostra a desmontagem no editor")
+	_check(_line_has_highlight(0), "PC realçado na linha 1 da desmontagem")
+	await _key(KEY_F10)
+	_check(_line_has_highlight(1), "PC realçado na linha 2 depois de um passo")
+	_code.set_caret_line(1)
+	await _key(KEY_F9)
+	_check(_code.get_breakpointed_lines() == PackedInt32Array([1]), "F9 marca breakpoint numa linha da desmontagem")
+	var bad := _drop_file("hex", "ZZZZ")
+	await create_timer(0.3).timeout
+	_check(_code.text == "LDI R1, 42\nHLT", "um .hex inválido não troca o programa")
+	await _press("Reiniciar")
+	await _press("Até HLT/BP")
+	_check_cycles(1, "Até HLT/BP para no breakpoint antes do HLT (o .hex inválido não desfez o mapa)")
+	_code.set_caret_line(1)
+	await _key(KEY_F9)
+	_check(_code.get_breakpointed_lines().is_empty(), "F9 de novo desmarca")

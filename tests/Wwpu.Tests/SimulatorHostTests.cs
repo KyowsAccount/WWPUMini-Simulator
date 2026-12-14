@@ -236,6 +236,46 @@ public sealed class SimulatorHostTests
     }
 
     [Fact]
+    public void LoadedHex_MapsEachAddressToItsLineInTheDisassembly()
+    {
+        // O editor mostra a desmontagem (uma linha por palavra): PC, breakpoints e a coluna Linha da PM dependem do mapa.
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        string hex = "; duas palavras\n" + HexLoader.Export(new[] { T.Ldi(1, 42), T.Hlt() });
+        Assert.True(host.LoadHex(hex, out string source).Success);
+        Assert.Equal("LDI R1, 42\nHLT", source);
+
+        Assert.Equal(new int?[] { 1, 2, null }, new[] { host.GetSourceLine(0), host.GetSourceLine(1), host.GetSourceLine(2) });
+        Assert.Equal(new int?[] { null, 0, 1, null }, new[] { host.GetProgramAddress(0), host.GetProgramAddress(1), host.GetProgramAddress(2), host.GetProgramAddress(3) });
+        Assert.Equal(1, host.GetCurrentPcLine1Based());
+        host.Step();
+        Assert.Equal(2, host.GetCurrentPcLine1Based());
+    }
+
+    [Fact]
+    public void FailedHexLoad_KeepsTheMappingOfTheProgramThatIsStillLoaded()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        host.LoadHex(HexLoader.Export(new[] { T.Ldi(1, 42), T.Hlt() }), out _);
+
+        HexLoadResult bad = host.LoadHex("ZZZZ", out string source);
+
+        Assert.False(bad.Success);
+        Assert.Equal(string.Empty, source);
+        Assert.Equal((1, 2, 1), (host.GetSourceLine(0), host.GetSourceLine(1), host.GetProgramAddress(2)));
+    }
+
+    [Fact]
+    public void AssembledProgram_StillMapsBySourceLine_AfterAHexWasLoadedBefore()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        host.LoadHex(HexLoader.Export(new[] { T.Ldi(1, 42), T.Hlt() }), out _);
+        Assert.True(host.AssembleAndLoad("; c\n\nLDI R1, 1\nHLT").Success);
+
+        Assert.Equal((3, 4, null), (host.GetSourceLine(0), host.GetSourceLine(1), host.GetSourceLine(2)));
+        Assert.Equal((0, null), (host.GetProgramAddress(3), host.GetProgramAddress(1)));
+    }
+
+    [Fact]
     public void ExportTracesCsv_QuotesFieldsThatContainCommas()
     {
         SimulatorHost host = Loaded("ADD R1, R2, R3\nHLT");

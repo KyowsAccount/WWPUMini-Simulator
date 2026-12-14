@@ -102,7 +102,6 @@ public partial class ProgramMemoryTab : VBoxContainer
     {
         _base = numberBase;
         CpuSnapshot snap = _host.Cpu.Snapshot();
-        AssemblyResult? asm = _host.LastAssembly;
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
 
         _bpSummaryLabel.Text = $"{_host.Breakpoints.Count} breakpoint(s)";
@@ -121,10 +120,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             item.SetText(1, numberBase == NumberBase.Decimal ? $"{addr,3}" : $"0x{addr:X2}");
             item.SetText(2, $"0x{word:X4}");
 
-            string lineText = asm is { Success: true } && addr < asm.AddressToLine.Length
-                ? $"L{asm.AddressToLine[addr]}"
-                : "-";
-            item.SetText(3, lineText);
+            item.SetText(3, _host.GetSourceLine(addr) is int line ? $"L{line}" : "-");
 
             string disasm = Disassembler.Disassemble(word, labels);
             if (labels is not null && labels.TryGetValue(addr, out string? lbl))
@@ -167,12 +163,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
     public void HighlightSourceLine(int sourceLine1Based)
     {
-        if (_host.LastAssembly is not { Success: true } asm)
-        {
-            return;
-        }
-
-        int? nextLinked = asm.LineToAddress.TryGetValue(sourceLine1Based, out int addr) ? addr : null;
+        int? nextLinked = _host.GetProgramAddress(sourceLine1Based);
         if (nextLinked == _linkedAddress)
         {
             return;
@@ -231,9 +222,9 @@ public partial class ProgramMemoryTab : VBoxContainer
         }
 
         _linkedAddress = addr;
-        if (_host.LastAssembly is { Success: true } asm && addr < asm.AddressToLine.Length)
+        if (_host.GetSourceLine(addr) is int line)
         {
-            SourceLineRequested?.Invoke(asm.AddressToLine[addr]);
+            SourceLineRequested?.Invoke(line);
         }
     }
 

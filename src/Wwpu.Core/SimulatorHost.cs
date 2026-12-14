@@ -115,9 +115,9 @@ public sealed class SimulatorHost
     public HexLoadResult LoadHex(string content, out string disassembledSource, string? filePath = null)
     {
         HexLoadResult result = HexLoader.Parse(content);
-        LastHexLoad = result;
         if (result.Success)
         {
+            LastHexLoad = result; // um .hex inválido não mexe no programa nem no mapa de linhas do que já está carregado
             if (filePath is not null)
             {
                 CurrentFilePath = filePath;
@@ -271,15 +271,28 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public int? GetCurrentPcLine1Based()
+    public int? GetCurrentPcLine1Based() => GetSourceLine(Cpu.Pc);
+
+    /// <summary>Linha (a partir de 1) do editor que gerou o endereço da PM. Para um .hex, o editor mostra a desmontagem: uma linha por palavra.</summary>
+    public int? GetSourceLine(int address)
     {
-        if (LastAssembly is null || !LastAssembly.Success)
+        if (LastAssembly is { Success: true } asm)
         {
-            return null;
+            return address >= 0 && address < asm.AddressToLine.Length ? asm.AddressToLine[address] : null;
         }
 
-        int pc = Cpu.Pc;
-        return pc < LastAssembly.AddressToLine.Length ? LastAssembly.AddressToLine[pc] : null;
+        return LastHexLoad is { } hex && address >= 0 && address < hex.Words.Length ? address + 1 : null;
+    }
+
+    /// <summary>Primeiro endereço da PM da linha (a partir de 1) do editor; null se a linha não tem instrução.</summary>
+    public int? GetProgramAddress(int line)
+    {
+        if (LastAssembly is { Success: true } asm)
+        {
+            return asm.LineToAddress.TryGetValue(line, out int address) ? address : null;
+        }
+
+        return LastHexLoad is { } hex && line >= 1 && line <= hex.Words.Length ? line - 1 : null;
     }
 
     public IReadOnlyDictionary<int, string>? GetReverseLabels()

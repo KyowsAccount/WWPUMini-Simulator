@@ -299,7 +299,7 @@ public partial class Main : Control
 
     private void OnEditorBreakpointToggled(int line)
     {
-        if (_host.LastAssembly is { Success: true } asm && asm.LineToAddress.TryGetValue(line, out int address))
+        if (_host.GetProgramAddress(line) is int address)
         {
             _host.ToggleBreakpoint((byte)address); // dispara StateChanged, que sincroniza a margem
             return;
@@ -313,14 +313,11 @@ public partial class Main : Control
     private void SyncEditorBreakpoints()
     {
         HashSet<int> lines = new HashSet<int>();
-        if (_host.LastAssembly is { Success: true } asm)
+        foreach (byte address in _host.Breakpoints)
         {
-            foreach (byte address in _host.Breakpoints)
+            if (_host.GetSourceLine(address) is int line)
             {
-                if (address < asm.AddressToLine.Length)
-                {
-                    lines.Add(asm.AddressToLine[address]);
-                }
+                lines.Add(line);
             }
         }
 
