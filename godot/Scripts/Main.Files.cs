@@ -24,6 +24,13 @@ public partial class Main
 
     private void LoadFileFromPath(string path)
     {
+        // Um arquivo de outro tipo não vira programa nem arquivo corrente (Ctrl+S o sobrescreveria).
+        if (!SourceCompiler.IsProgramFile(path))
+        {
+            _traceBottomPanel.AppendNote($"Formato não suportado: abra um programa .asm, .as, .c, .py ou .hex ('{Path.GetFileName(path)}').");
+            return;
+        }
+
         if (!File.Exists(path))
         {
             _traceBottomPanel.AppendNote($"Arquivo não encontrado: {path}");

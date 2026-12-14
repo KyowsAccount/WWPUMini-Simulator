@@ -35,6 +35,10 @@ public static class SourceCompiler
         };
     }
 
+    /// <summary>Extensões que o simulador abre como programa (as mesmas dos filtros do diálogo Abrir).</summary>
+    public static bool IsProgramFile(string? path) =>
+        Path.GetExtension(path ?? "").ToLowerInvariant() is ".asm" or ".as" or ".c" or ".h" or ".py" or ".hex";
+
     public static string DefaultExtension(SourceLanguage language) => language switch
     {
         SourceLanguage.C => ".c",

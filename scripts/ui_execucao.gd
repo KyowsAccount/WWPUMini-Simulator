@@ -62,6 +62,7 @@ func _init() -> void:
 	await _pm_segue_a_base()
 	_nomes_acessiveis()
 	await _entrada_com_foco_apos_reset()
+	await _arquivo_incompativel()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -186,3 +187,19 @@ func _entrada_com_foco_apos_reset() -> void:
 	rx.release_focus()
 	await create_timer(0.2).timeout
 	_check(rx.text == "0x00", "sair do campo não restaura o valor anterior ao Reset (campo: %s)" % rx.text)
+
+# Só .asm, .as, .c, .h, .py e .hex abrem como programa. Um arquivo de outro tipo (aqui .txt) não pode virar o
+# arquivo corrente: senão Ctrl+S regravaria o texto do editor por cima dele.
+func _arquivo_incompativel() -> void:
+	var tabs := _all(_scene, "TabContainer")[0] as TabContainer
+	tabs.current_tab = 0
+	_code.text = "LDI R1, 7\nHLT"
+	await _press("Montar + Carregar")
+	var file := _drop_file("txt", "Outro documento")
+	await create_timer(0.3).timeout
+	_check(_code.text == "LDI R1, 7\nHLT", "um .txt arrastado não substitui o programa")
+	_code.text = "HLT"
+	await _key(KEY_S, true)
+	for d in _all(_scene, "FileDialog"):
+		(d as FileDialog).hide()
+	_check(FileAccess.get_file_as_string(file.get_path_absolute()) == "Outro documento", "Ctrl+S não sobrescreve o .txt arrastado")
