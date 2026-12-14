@@ -60,6 +60,7 @@ func _init() -> void:
 	await _debug_em_lotes()
 	await _hex_mapeado()
 	await _pm_segue_a_base()
+	_nomes_acessiveis()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -143,3 +144,19 @@ func _pm_segue_a_base() -> void:
 	_check(pm.get_root().get_child(255).get_text(1) == "255", "PM em decimal mostra 255")
 	await _select("Base numérica global", "Hexadecimal")
 	_check(pm.get_root().get_child(255).get_text(1) == "0xFF", "PM em hexadecimal mostra 0xFF")
+
+# Campos de texto, árvores e botões-bit sem rótulo próprio precisam de nome acessível (leitor de tela).
+func _nomes_acessiveis() -> void:
+	var sem_nome: Array = []
+	for cls in ["LineEdit", "CodeEdit", "Tree", "SpinBox", "HSlider", "OptionButton"]:
+		for c in _all(_scene, cls):
+			var ctrl := c as Control
+			if ctrl.accessibility_name == "" and not (ctrl.get_parent() is SpinBox):
+				sem_nome.append("%s em %s" % [cls, ctrl.get_path()])
+	for b in _all(_scene, "Button"):
+		var btn := b as Button
+		if btn.toggle_mode and (btn.text == "0" or btn.text == "1") and btn.accessibility_name == "":
+			sem_nome.append("botão de bit em %s" % btn.get_path())
+	_check(sem_nome.is_empty(), "todo campo, árvore e botão-bit tem nome acessível (sem nome: %d)" % sem_nome.size())
+	for item in sem_nome.slice(0, 12):
+		print("      sem nome: ", item)

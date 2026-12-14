@@ -55,6 +55,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Memória de programa",
             Columns = 5,
             ColumnTitlesVisible = true,
             HideRoot = true,

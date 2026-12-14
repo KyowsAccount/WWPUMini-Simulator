@@ -112,7 +112,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
             row.AddThemeConstantOverride("separation", 4);
 
             Label nameLbl = new Label { Text = $"IN {port}", CustomMinimumSize = new Vector2(44, 0) };
-            LineEdit edit = new LineEdit { CustomMinimumSize = new Vector2(88, 0), PlaceholderText = "0x00" };
+            LineEdit edit = new LineEdit { AccessibilityName = $"Valor de IN {port}", CustomMinimumSize = new Vector2(88, 0), PlaceholderText = "0x00" };
             edit.TextSubmitted += text => CommitInputText(port, text);
             edit.FocusExited += () => CommitInputText(port, edit.Text);
 
@@ -128,6 +128,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 {
                     Text = "0",
                     ToggleMode = true,
+                    AccessibilityName = $"Bit {capturedBit} de IN {port}",
                     CustomMinimumSize = new Vector2(24, 0),
                     TooltipText = $"Bit {capturedBit} de IN {port}"
                 };

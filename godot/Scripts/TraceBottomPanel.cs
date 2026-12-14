@@ -61,6 +61,7 @@ public partial class TraceBottomPanel : PanelContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Log de execução",
             Columns = 5,
             ColumnTitlesVisible = true,
             HideRoot = true,

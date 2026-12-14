@@ -48,6 +48,7 @@ public partial class FullStateTab : VBoxContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Estado completo",
             Columns = 5,
             ColumnTitlesVisible = true,
             HideRoot = true,

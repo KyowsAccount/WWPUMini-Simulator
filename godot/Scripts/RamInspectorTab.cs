@@ -41,6 +41,7 @@ public partial class RamInspectorTab : VBoxContainer
         Label searchLbl = new Label { Text = "Buscar end.:" };
         _searchEdit = new LineEdit
         {
+            AccessibilityName = "Endereço de RAM",
             PlaceholderText = "0..127 / 0x..",
             CustomMinimumSize = new Vector2(115, 0)
         };
@@ -60,6 +61,7 @@ public partial class RamInspectorTab : VBoxContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Memória RAM",
             Columns = 10,
             ColumnTitlesVisible = true,
             HideRoot = true,
@@ -225,7 +227,7 @@ public partial class RamInspectorTab : VBoxContainer
         VBoxContainer box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 6);
         box.AddChild(new Label { Text = "Novo byte (decimal, -128..255, 0x.. ou 0b..):" });
-        _editValueInput = new LineEdit();
+        _editValueInput = new LineEdit { AccessibilityName = "Novo valor da célula de RAM" };
         _editValueInput.TextSubmitted += _ =>
         {
             CommitEdit();

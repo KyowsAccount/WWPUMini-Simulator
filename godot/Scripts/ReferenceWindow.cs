@@ -72,6 +72,7 @@ public partial class ReferenceWindow : Window
 
         _search = new LineEdit
         {
+            AccessibilityName = "Buscar instrução",
             PlaceholderText = "Buscar por nome, grupo ou efeito (ex.: ADD, memória, rede)",
             ClearButtonEnabled = true
         };
@@ -80,6 +81,7 @@ public partial class ReferenceWindow : Window
 
         _tree = new Tree
         {
+            AccessibilityName = "Lista de instruções",
             Columns = 4,
             ColumnTitlesVisible = true,
             HideRoot = true,

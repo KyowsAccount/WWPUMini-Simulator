@@ -125,6 +125,7 @@ public partial class AssemblyEditorPanel : PanelContainer
 
         _codeEdit = new CodeEdit
         {
+            AccessibilityName = "Editor de código",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             GuttersDrawLineNumbers = true,
