@@ -347,6 +347,19 @@ public sealed class SimulatorHostTests
     }
 
     [Fact]
+    public void RunBatch_LongBatch_ExecutesEverythingButKeepsOnlyTheLastLogLines()
+    {
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        Assert.True(host.AssembleAndLoad("    LDI R1, 1\nloop:\n    ADI R1, 1\n    JMP loop").Success);
+        BatchResult result = host.RunBatch(50_000, stopOnBreakpoint: false, stopOnDebugMode: false);
+        Assert.Equal(StopReason.CycleLimit, result.Reason);
+        Assert.Equal(50_000, host.Cpu.Cycles);                                  // executou tudo
+        Assert.Equal(SimulatorHost.MaxTraceLines, result.Traces.Count);         // mas só devolve as últimas linhas do log
+        Assert.Equal(50_000, result.Traces[^1].Cycle);                          // e a última é a do último ciclo
+        Assert.Equal(50_000 - SimulatorHost.MaxTraceLines + 1, result.Traces[0].Cycle);
+    }
+
+    [Fact]
     public void GpuCommandTable_LoadFirstExisting_InvalidJsonFallsToNextCandidate_ThenToDefault()
     {
         string broken = TempJson("{ isso não é json");

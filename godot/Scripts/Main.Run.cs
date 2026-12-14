@@ -96,7 +96,7 @@ public partial class Main
         {
             StopReason.DebugMode => DebugModeNote,
             StopReason.Breakpoint => $"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.",
-            StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).",
+            StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt:N0} ciclos); clique de novo para continuar.",
             _ => null
         };
         if (note is not null)

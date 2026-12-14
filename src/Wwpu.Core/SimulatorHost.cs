@@ -157,7 +157,7 @@ public sealed class SimulatorHost
 
     /// <summary>
     /// Executa um lote de ciclos sem notificar a UI a cada passo. Um breakpoint no PC inicial não para o lote
-    /// (dá para retomar parado nele). Devolve os traces executados e o motivo da parada.
+    /// (dá para retomar parado nele). Devolve os últimos MaxTraceLines traces executados (o log não comporta mais) e o motivo da parada.
     /// </summary>
     public BatchResult RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
     {
@@ -183,6 +183,10 @@ public sealed class SimulatorHost
             {
                 RecordTrace(trace);
                 batch.Add(trace);
+                if (batch.Count >= 2 * MaxTraceLines)
+                {
+                    batch.RemoveRange(0, batch.Count - MaxTraceLines); // só as últimas MaxTraceLines cabem no log: lotes de milhões de ciclos não guardam tudo
+                }
             }
             else
             {
@@ -198,6 +202,11 @@ public sealed class SimulatorHost
         if (batch.Count > 0)
         {
             StateChanged?.Invoke();
+        }
+
+        if (batch.Count > MaxTraceLines)
+        {
+            batch.RemoveRange(0, batch.Count - MaxTraceLines);
         }
 
         StopReason reason =

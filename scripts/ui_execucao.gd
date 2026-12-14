@@ -336,3 +336,34 @@ func _ram_e_programa_grande() -> void:
 	_check(pagina != null and pagina.visible and pagina.max_value == 1, "programa de 305 palavras: a aba PM mostra o seletor de página (0..1)")
 	await _select("Tamanho da RAM", "128 B (WWPU)")
 	_check(_salvo_em_settings("ram_size", "cpu") == 128, "voltar a 128 B também fica salvo")
+	await _sha256_na_janela()
+
+# O SHA-256 de "abc" (examples/avancados/sha256.c, ~5.100 palavras, 1 KB de RAM, 4.961.313 ciclos) roda inteiro pela janela.
+func _sha256_na_janela() -> void:
+	var caminho := ProjectSettings.globalize_path("res://").path_join("../examples/avancados/sha256.c")
+	var arquivo := FileAccess.open(caminho, FileAccess.READ)
+	_check(arquivo != null, "o sha256.c está em examples/avancados")
+	if arquivo == null:
+		return
+	var fonte := arquivo.get_as_text()
+	await _select("Variante da CPU", "Network")
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	var lang := _option("Linguagem do programa")
+	lang.select(1)
+	lang.item_selected.emit(1)
+	await create_timer(0.2).timeout
+	_code.text = fonte
+	await _press("Compilar + Carregar")
+	_check(not _tem_texto("Compilado: "), "o SHA-256 não compila com 128 B de RAM")
+	await _select("Tamanho da RAM", "1 KB")
+	await create_timer(0.5).timeout
+	_check(_tem_texto("Compilado: "), "com 1 KB o SHA-256 compila")
+	# "Até HLT/BP" para a cada 2.000.000 de ciclos (limite de segurança): clica de novo para continuar
+	var espera := 0.0
+	for clique in 5:
+		await _press("Até HLT/BP")
+		if _cycles() >= 4961313:
+			break
+	_check(_cycles() == 4961313, "o SHA-256 terminou em 4.961.313 ciclos pela janela (%d, %.1f s)" % [_cycles(), espera])
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	await _select("Variante da CPU", "Normal")

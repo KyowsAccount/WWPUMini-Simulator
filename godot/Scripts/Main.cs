@@ -16,7 +16,7 @@ namespace Wwpu.GodotApp;
 public partial class Main : Control
 {
     private const int MaxStepsPerFrame = 200;
-    private const int MaxCyclesUntilHalt = 100000;
+    private const int MaxCyclesUntilHalt = 2_000_000;
 
     private SimulatorSettings _settings = null!;
     private SimulatorHost _host = null!;

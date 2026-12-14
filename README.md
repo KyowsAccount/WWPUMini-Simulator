@@ -52,6 +52,7 @@ Para abrir e executar o simulador visual:
 - **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo), a aba "Como escrever" (regras, flags, modos `CFG`, programa completo) e a aba "C e Python" (o que o compilador aceita). `Esc` ou `F1` fecham.
 - **C e Python:** em "Linguagem", no editor, escolha C ou Python (ou abra um `.c` / `.py`) e aperte `F5`: o compilador gera o assembly, monta e carrega. "Ver assembly gerado" mostra o resultado (dá para copiar ou editar como assembly). Erros, linha do PC e breakpoints são os do seu código. Veja `docs/COMPILADOR.md` e `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`.
 - **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`. Com o modo `Debug` do `CFG` ligado, só `Passo (F10)` avança: `Executar N`, `Até HLT/BP` e o clock não executam nada.
+- **Memória:** o programa não tem limite de instruções (passando de 256 palavras, o montador acrescenta `PAGE` antes dos saltos e a aba Programa ganha páginas). A RAM tem **128 bytes por padrão**; o seletor **RAM** da barra de cima oferece 256 B, 1 KB, 4 KB e 64 KB (instrução `BANK` e bancos de 256 bytes na aba RAM). Os dois são extensões do simulador (decisões A14/A15 em `docs/DECISOES.md`): com os padrões a máquina é a original.
 - **Janela ou tela cheia:** `F11` ou a caixa **Tela cheia (F11)** na barra de cima alterna entre os dois modos; a escolha fica salva e o programa abre do mesmo jeito da próxima vez.
 - **Teclado na aba Programa:** `Enter` na coluna BP alterna o breakpoint; nas outras colunas leva o foco à linha do editor. Arquivos que abrem como programa: `.asm`, `.as`, `.c`, `.h`, `.py`, `.hex`.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
@@ -66,6 +67,7 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 ## Programas de Exemplo (`examples/`)
 
 As [demos visuais](examples/demos/README.md) (Sierpinski, bolinha, espiral, crivo de Eratóstenes, Pong, Regra 30 e hélice) desenham na tela de lâmpadas em assembly, C e Python.
+Os [programas avançados](examples/avancados/README.md) (SHA-1 e SHA-256 de `abc`, CRC-32, teste de Network, teste de teclado e Tron) usam a memória estendida; o guia de comandos de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
 O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
 
 | Arquivo | Variante | O que demonstra |
