@@ -1620,6 +1620,13 @@ internal sealed class CodeGen
                 }
 
                 break;
+            case "clear_buffer":
+                if (GpuArgs(call, 0, "clear_buffer()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Csb);
+                }
+
+                break;
             case "read_pixel":
             {
                 if (!GpuArgs(call, 2, "read_pixel(x, y)"))

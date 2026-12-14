@@ -106,6 +106,19 @@ public sealed class CompilerGpuTests
     }
 
     [Fact]
+    public void ClearBuffer_ErasesTheDrawingButKeepsTheScreenUntilShow()
+    {
+        Outcome o = Gpu("pixel(3, 3)\nshow()\nclear_buffer()\npixel(4, 4)\nprint(\"oi\")\nprint(7)\n", SourceLanguage.Python);
+        Gpu4Bagp g = o.Cpu.Gpu;
+        Assert.True(g.GetScreenPixel(3, 3));              // a tela continua com o quadro anterior
+        Assert.False(g.GetVideoBufferPixel(3, 3));        // o buffer foi limpo...
+        Assert.True(g.GetVideoBufferPixel(4, 4));         // ...e já tem o desenho novo
+        Assert.False(g.GetScreenPixel(4, 4));
+        Assert.Equal("oi", g.CharDisplayText);            // os displays de texto e de número não são tocados
+        Assert.Equal(7, g.NumberDisplayValue);
+    }
+
+    [Fact]
     public void ReadPixel_ReturnsTheBufferBit_AndCoordinatesCanBeExpressions()
     {
         const string source = "pixel(3, 4)\nx = 2\nout(1, read_pixel(x + 1, 4))\nout(1, read_pixel(x, 4))\n";

@@ -166,7 +166,7 @@ pixel(15, 0)             # um ponto no buffer
 show()                   # o buffer passa para a tela de lâmpadas
 print(42)                # um número: display de número (sem buffer)
 ```
-Funções: `print(x)`/`number(x)`/`printf("%d", x)` (número), `pixel(x, y)`, `line(x0, y0, x1, y1)`, `show()`, `clear()` (limpa tudo) e `read_pixel(x, y)` (1 se o ponto do buffer está aceso). Coordenadas vão de 0 a 15. Exemplos prontos: `examples/demos/08_ola_mundo.py` e `09_escada.c`.
+Funções: `print(x)`/`number(x)`/`printf("%d", x)` (número), `pixel(x, y)`, `line(x0, y0, x1, y1)`, `show()`, `clear()` (limpa tudo), `clear_buffer()` (limpa só o desenho; a tela fica até o próximo `show()`) e `read_pixel(x, y)` (1 se o ponto do buffer está aceso). Coordenadas vão de 0 a 15. Exemplos prontos: `examples/demos/08_ola_mundo.py` e `09_escada.c`.
 
 ## Pegadinhas que já me morderam
 - **`OUT 2..6` na GPU são da tela**: não use como saída de dados (só o `OUT 1` é livre).
@@ -188,5 +188,7 @@ Com a memória de programa sem limite e a RAM escolhida no seletor, cabem progra
 | `teste_network.c` | Network | 128 B | autoteste da RAM indireta, eco de rede e relatório |
 | `teste_teclado.asm` | GPU | 128 B | cada tecla (W A S D T Y J K) acende uma lâmpada |
 | `tron.py` | GPU | 128 B | Tron com o teclado (W A S D, T/Y recomeça) |
+| `jogo_da_velha.c` | GPU | 128 B | Jogo da Velha para dois (W A S D, T joga, Y recomeça) com `print`, `pixel` e `number` |
+| `contador_0_255.c` | GPU | 128 B | Contador de 0 a 255 no display de número com `number(i)` |
 
 O `sha256.c` guarda a tabela K (64 constantes de 32 bits = 256 bytes) na RAM, por isso **não compila com 128 B**: o erro pede mais RAM no seletor. Com mais de 256 bytes, o compilador usa `BANK` sozinho (e volta ao banco 0), e cada vetor fica inteiro dentro de um banco.

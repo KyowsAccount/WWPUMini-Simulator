@@ -281,4 +281,180 @@ public sealed class AdvancedExamplesTests
         Assert.True(pressAt > 0, "a primeira partida devia terminar");
         Assert.Equal(1, restarts);                          // OUT 1 voltou a 0: partida nova
     }
+
+    // ---------- contador 0 a 255 ----------
+
+    [Fact]
+    public void Counter_ShowsEveryValueFrom0To255InOrderOnTheNumberDisplay_ThenStops()
+    {
+        WwpuCpu cpu = Load("contador_0_255.c", CpuVariant.Gpu);
+        List<int> shown = new();
+        for (int i = 0; i < 100_000 && !cpu.Halted; i++)
+        {
+            StepTrace t = cpu.Step();
+            if (t.Gpu is { Kind: GpuCommandKind.Nmb } g)
+            {
+                shown.Add((g.X1 << 4) | g.X0);
+            }
+        }
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(Enumerable.Range(0, 256), shown);
+        Assert.Equal(255, cpu.Gpu.NumberDisplayValue);
+        Assert.Equal("Chegou em 255", cpu.Gpu.CharDisplayText);
+    }
+
+    // ---------- jogo da velha ----------
+
+    /// <summary>Joga o jogo da velha como uma pessoa: segura a tecla por um tempo, solta, e espera o programa redesenhar.</summary>
+    private sealed class TicTacToe
+    {
+        private const int Hold = 12_000;
+        public readonly WwpuCpu Cpu = Load("jogo_da_velha.c", CpuVariant.Gpu);
+        private int _cx = 1;
+        private int _cy = 1;
+
+        public TicTacToe() => Run(40_000);
+
+        private void Run(int steps)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                Cpu.Step();
+            }
+        }
+
+        public void Press(byte keys)
+        {
+            Cpu.SetInput(2, keys);
+            Run(Hold);
+            Cpu.SetInput(2, 0);
+            Run(Hold);
+        }
+
+        /// <summary>Leva o cursor até a casa e joga.</summary>
+        public void Play(int x, int y)
+        {
+            while (_cx < x) { Press(8); _cx++; }
+            while (_cx > x) { Press(2); _cx--; }
+            while (_cy < y) { Press(4); _cy++; }
+            while (_cy > y) { Press(1); _cy--; }
+            Press(16);
+        }
+
+        public void Restart()
+        {
+            Press(32);
+            _cx = 1;
+            _cy = 1;
+        }
+
+        public bool Lit(int x, int y) => Cpu.Gpu.GetScreenPixel(x, y);
+
+        public string Text => Cpu.Gpu.CharDisplayText;
+    }
+
+    [Fact]
+    public void TicTacToe_StartsWithTheEmptyBoardTheCursorInTheMiddleAndXToPlay()
+    {
+        TicTacToe g = new();
+        Assert.Equal("Vez: X", g.Text);
+        Assert.Equal(0, g.Cpu.Gpu.NumberDisplayValue);
+        // casas vazias: um ponto no meio de cada uma (3, 7 e 11 nos dois eixos)
+        foreach (int cx in new[] { 3, 7, 11 })
+        {
+            foreach (int cy in new[] { 3, 7, 11 })
+            {
+                Assert.True(g.Lit(cx, cy), $"ponto da casa ({cx},{cy})");
+            }
+        }
+
+        // cursor da casa do meio: marcas nas quatro bordas e um "+" na casa vazia
+        Assert.True(g.Lit(7, 0) && g.Lit(7, 14) && g.Lit(0, 7) && g.Lit(14, 7));
+        Assert.True(g.Lit(7, 6) && g.Lit(7, 8) && g.Lit(6, 7) && g.Lit(8, 7));
+        Assert.Equal(4 + 9 + 4, Enumerable.Range(0, 256).Count(i => g.Lit(i % 16, i / 16)));  // 4 marcas de borda + 9 pontos + 4 braços do "+"
+        Assert.False(g.Lit(5, 7) || g.Lit(7, 5));                         // sem linhas de grade
+    }
+
+    [Fact]
+    public void TicTacToe_CursorMovesWithWasd_AndStopsAtTheEdges()
+    {
+        TicTacToe g = new();
+        g.Press(1);                                                      // W: casa de cima
+        Assert.True(g.Lit(7, 0) && g.Lit(0, 3));
+        g.Press(1);                                                      // já está em cima: não sai do tabuleiro
+        Assert.True(g.Lit(0, 3));
+        g.Press(2);                                                      // A
+        Assert.True(g.Lit(3, 0) && g.Lit(3, 14));
+        g.Press(2);
+        Assert.True(g.Lit(3, 0));
+        g.Press(8);                                                      // D, D, D
+        g.Press(8);
+        g.Press(8);
+        Assert.True(g.Lit(11, 0) && g.Lit(14, 3) && !g.Lit(7, 0));
+    }
+
+    [Fact]
+    public void TicTacToe_XWinsTheTopRow_DrawsTheMarks_UpdatesTheScore_AndTRestartsOnY()
+    {
+        TicTacToe g = new();
+        g.Play(0, 0);                                                    // X
+        Assert.Equal("Vez: O", g.Text);
+        g.Play(0, 1);                                                    // O
+        g.Play(1, 0);                                                    // X
+        g.Play(1, 1);                                                    // O
+        g.Play(2, 0);                                                    // X: três na linha de cima
+        Assert.Equal("X venceu!", g.Text);
+        Assert.Equal(10, g.Cpu.Gpu.NumberDisplayValue);                  // dezena = vitórias do X
+
+        // X da casa (0,0): origem (2,2): cantos e centro
+        Assert.True(g.Lit(2, 2) && g.Lit(4, 2) && g.Lit(3, 3) && g.Lit(2, 4) && g.Lit(4, 4));
+        Assert.False(g.Lit(3, 2) || g.Lit(2, 3));
+        // O da casa (0,1): origem (2,6): anel de 8, centro apagado
+        Assert.True(g.Lit(2, 6) && g.Lit(3, 6) && g.Lit(4, 6) && g.Lit(2, 7) && g.Lit(4, 7) && g.Lit(2, 8) && g.Lit(3, 8) && g.Lit(4, 8));
+        Assert.False(g.Lit(3, 7));
+        Assert.False(g.Lit(11, 0) || g.Lit(7, 0));                       // fim de jogo: sem cursor
+
+        g.Press(16);                                                     // depois do fim, jogar não faz nada
+        Assert.Equal("X venceu!", g.Text);
+
+        g.Restart();
+        Assert.Equal("Vez: X", g.Text);
+        Assert.Equal(10, g.Cpu.Gpu.NumberDisplayValue);                  // o placar fica
+        Assert.False(g.Lit(2, 2) || g.Lit(3, 6));                        // tabuleiro limpo
+        Assert.True(g.Lit(7, 0) && g.Lit(7, 7));                         // cursor de novo no meio
+    }
+
+    [Fact]
+    public void TicTacToe_OWinsAndTheScoreShowsItInTheUnits()
+    {
+        TicTacToe g = new();
+        g.Play(0, 0);                                                    // X
+        g.Play(1, 1);                                                    // O
+        g.Play(2, 0);                                                    // X
+        g.Play(1, 0);                                                    // O
+        g.Play(0, 2);                                                    // X
+        g.Play(1, 2);                                                    // O: coluna do meio
+        Assert.Equal("O venceu!", g.Text);
+        Assert.Equal(1, g.Cpu.Gpu.NumberDisplayValue);
+    }
+
+    [Fact]
+    public void TicTacToe_AFullBoardWithNoLineIsADraw_AndAnOccupiedSquareIsIgnored()
+    {
+        TicTacToe g = new();
+        g.Play(0, 0);                                                    // X
+        g.Play(1, 1);                                                    // O
+        g.Play(1, 1);                                                    // casa ocupada: nada acontece
+        Assert.Equal("Vez: X", g.Text);
+        g.Play(2, 0);                                                    // X
+        g.Play(1, 0);                                                    // O
+        g.Play(1, 2);                                                    // X
+        g.Play(0, 1);                                                    // O
+        g.Play(2, 1);                                                    // X
+        g.Play(2, 2);                                                    // O
+        g.Play(0, 2);                                                    // X: tabuleiro cheio
+        Assert.Equal("Empate!", g.Text);
+        Assert.Equal(0, g.Cpu.Gpu.NumberDisplayValue);
+    }
 }

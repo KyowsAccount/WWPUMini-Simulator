@@ -1,6 +1,6 @@
 # Programas avançados
 
-Seis programas maiores, que só cabem porque a memória de programa não tem limite e a RAM pode ser escolhida (seletor **RAM**, barra de cima). Cada um é conferido por `tests/Wwpu.Tests/AdvancedExamplesTests.cs`. O guia de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
+Oito programas maiores, que só cabem porque a memória de programa não tem limite e a RAM pode ser escolhida (seletor **RAM**, barra de cima). Cada um é conferido por `tests/Wwpu.Tests/AdvancedExamplesTests.cs`. O guia de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
 
 | Arquivo | Variante | RAM | Resultado |
 |---|---|---|---|
@@ -10,6 +10,8 @@ Seis programas maiores, que só cabem porque a memória de programa não tem lim
 | `teste_network.c` | Network | 128 B | OUT 4 = 0 (autoteste), OUT 5 = 224 (soma); eco de rede por IN 2 e relatório por IN 1 |
 | `teste_teclado.asm` | GPU | 128 B | cada tecla acende uma lâmpada |
 | `tron.py` | GPU | 128 B | Tron: W A S D viram a cobra, T ou Y recomeça |
+| `jogo_da_velha.c` | GPU | 128 B | Jogo da Velha para dois: W A S D movem o cursor, T joga, Y recomeça; `print` diz a vez e o resultado, `pixel` desenha o tabuleiro e o placar vai no display de número |
+| `contador_0_255.c` | GPU | 128 B | `number(i)` conta de 0 a 255 no display de número (~16.000 ciclos) e termina com `puts("Chegou em 255")` |
 
 ## Como rodar
 

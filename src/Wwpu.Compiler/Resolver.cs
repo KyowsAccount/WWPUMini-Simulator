@@ -14,7 +14,7 @@ internal sealed class Resolver
     public static readonly string[] Builtins = { "inp", "out", "halt", "cfg", "len" };
 
     /// <summary>Comandos da GPU como funções (só na variante GPU). Uma função do próprio programa com o mesmo nome tem prioridade.</summary>
-    public static readonly string[] GpuBuiltins = { "print", "puts", "printf", "number", "pixel", "line", "show", "clear", "read_pixel" };
+    public static readonly string[] GpuBuiltins = { "print", "puts", "printf", "number", "pixel", "line", "show", "clear", "clear_buffer", "read_pixel" };
 
     private sealed class Scope
     {

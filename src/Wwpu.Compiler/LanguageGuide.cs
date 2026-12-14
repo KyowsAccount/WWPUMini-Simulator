@@ -56,7 +56,7 @@ public static class LanguageGuide
         ("A GPU em C e Python (variante GPU)",
             "print(\"Hello, World!\") mostra o texto no display de caracteres (16 posições, ASCII de 32 a 126; cada print troca a linha). Em C: puts(\"texto\") e printf(\"texto\"). " +
             "print(x) ou printf(\"%d\", x) ou number(x) mostram um número no display de número. Na tela de lâmpadas 16 × 16: pixel(x, y) liga um ponto, line(x0, y0, x1, y1) desenha uma linha (Bresenham), " +
-            "show() puxa o desenho para a tela, clear() limpa tudo e read_pixel(x, y) devolve 1 se o ponto do desenho está aceso. Pixel e linha só aparecem na tela depois de show(). " +
+            "show() puxa o desenho para a tela, clear() limpa tudo, clear_buffer() limpa só o desenho (a tela fica até o próximo show(): é assim que se anima sem piscar) e read_pixel(x, y) devolve 1 se o ponto do desenho está aceso. Pixel e linha só aparecem na tela depois de show(). " +
             "Valem só na variante GPU (nas outras use out e inp). Uma função sua com o mesmo nome continua valendo no lugar da embutida."),
         ("O que cabe em C",
             "Variáveis globais e locais u8, const e #define, vetores de tamanho fixo (u8 v[4] = {1, 2, 3, 4};), funções, if/else, while, do/while, for, break, continue, return, " +
