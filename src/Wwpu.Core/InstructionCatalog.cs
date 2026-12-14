@@ -94,6 +94,7 @@ public static class InstructionCatalog
         ("Registradores", "R0 a R7. Em IN e OUT o registrador também pode ser só o número (OUT 1 2). Com ZeroReg desligado, R0 recebe cópia de todo resultado."),
         ("Memória", "A RAM tem 128 bytes (0 a 127) e o endereço vai entre colchetes: STR R1, [5]. Instrução e dados ficam em memórias separadas."),
         ("Portas", "Entradas IN 1 a 5, saídas OUT 1 a 6. GPU: OUT 2 a 5 são as coordenadas x1, x0, y1, y0, OUT 6 é o comando e IN 1 o retorno. Network: OUT 1 controle, OUT 2 dado, OUT 3 IP, OUT 6 índice; IN 1 usuário, IN 2 rede."),
+        ("GPU", GpuCommandCatalog.Guide),
         ("Tamanho", "A memória de programa tem 256 instruções de 16 bits e cresce em páginas de 256 (até 65.536) quando o programa é maior; cada linha de instrução ocupa um endereço (o montador acrescenta PAGE antes dos saltos, quando passa de 256)."),
         ("Erros", "O montador avisa a linha e a coluna do problema e sugere o nome mais parecido quando acha um.")
     };

@@ -133,10 +133,10 @@ public sealed class Gpu4BagpTests
         Assert.True(gpu.GetScreenPixel(2, 2));
         Assert.False(gpu.GetVideoBufferPixel(2, 2));
 
-        // CEV limpa tudo (incluindo stubs)
-        gpu.Execute(2, 4, 5, 0, 0); // CHR stub
-        gpu.Execute(5, 0, 0, 0, 0); // MBC stub
-        gpu.Execute(3, 9, 0, 1, 0); // NMB stub
+        // CEV limpa tudo (incluindo caracteres e número)
+        gpu.Execute(2, 4, 5, 0, 0); // CHR
+        gpu.Execute(5, 0, 0, 0, 0); // MBC
+        gpu.Execute(3, 9, 0, 1, 0); // NMB
         gpu.Execute(13, 0, 0, 0, 0); // CEV
         Assert.False(gpu.GetScreenPixel(2, 2));
         Assert.Equal(string.Empty, gpu.CharBufferText);
@@ -181,12 +181,8 @@ public sealed class Gpu4BagpTests
     [Theory]
     [InlineData(2, "CHR")]
     [InlineData(3, "NMB")]
-    [InlineData(5, "MBC")]
-    [InlineData(8, "CCH")]
-    [InlineData(9, "CCB")]
-    [InlineData(10, "CNB")]
     [InlineData(12, "NMD")]
-    public void StubCommands_FlagIsStubAndEmitWarning(int code, string expectedName)
+    public void ProvisionalOperandCommands_FlagIsStubAndEmitWarning(int code, string expectedName)
     {
         WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = CpuVariant.Gpu });
         cpu.LoadProgram(new[]
