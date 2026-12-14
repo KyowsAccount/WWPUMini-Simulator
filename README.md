@@ -65,6 +65,7 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 
 ## Programas de Exemplo (`examples/`)
 
+As [demos visuais](examples/demos/README.md) (Sierpinski, bolinha, espiral, crivo de Eratóstenes, Pong, Regra 30 e hélice) desenham na tela de lâmpadas em assembly, C e Python.
 O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
 
 | Arquivo | Variante | O que demonstra |
