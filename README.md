@@ -64,6 +64,9 @@ Para abrir e executar o simulador visual:
 Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentário com `;`; rótulos `nome:`; `.define NOME valor`. Layout da palavra de 16 bits e demais regras: [docs/SPEC.md](docs/SPEC.md). Arquivos `.hex` antigos (layout anterior) não valem. Compilador de C e Python → assembly: [docs/COMPILADOR.md](docs/COMPILADOR.md).
 
 ## Programas de Exemplo (`examples/`)
+
+O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
+
 | Arquivo | Variante | O que demonstra |
 |---|---|---|
 | `01_contador.asm` | Normal | Contador `0..10` com `.define`, `ADI`, `SUB`, `BRC NZF` e saída em `OUT 1` |

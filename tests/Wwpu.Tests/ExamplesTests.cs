@@ -197,6 +197,46 @@ public sealed class ExamplesTests
         Assert.Equal(new byte[] { 6, 3, 10, 5, 16, 8, 4, 2, 1 }, outputs);
     }
 
+    [Theory]
+    [InlineData("01_multiplicacao.asm", CpuVariant.Normal, 42, 0)]
+    [InlineData("02_overflow.asm", CpuVariant.Normal, 44, 255)]
+    [InlineData("03_fibonacci.asm", CpuVariant.Normal, 55, 89)]
+    [InlineData("04_entradas.asm", CpuVariant.Normal, 27, 19, 20, 7)]
+    [InlineData("04_entradas.asm", CpuVariant.Normal, 0, 254, 255, 1)]
+    [InlineData("05_debug.asm", CpuVariant.Normal, 41, 42)]
+    [InlineData("06_gpu_x.asm", CpuVariant.Gpu, 32, 224)]
+    [InlineData("07_network.asm", CpuVariant.Network, 165, 90)]
+    public void Kit_ConfereSaidas(string fileName, CpuVariant variant, int out1, int out2,
+        byte in1 = 0, byte in2 = 0)
+    {
+        AssemblyResult program = Assembler.Assemble(ReadExample(Path.Combine("kit", fileName)), variant);
+        Assert.True(program.Success, string.Join("; ", program.Errors));
+        Assert.Empty(program.Warnings);
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant });
+        cpu.LoadProgram(program.Words);
+        cpu.SetInput(1, in1);
+        cpu.SetInput(2, in2);
+        T.RunToHalt(cpu, maxSteps: 4000);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal(out1, cpu.GetOutput(1));
+        Assert.Equal(out2, cpu.GetOutput(2));
+        if (variant == CpuVariant.Gpu)
+        {
+            for (int y = 0; y < 16; y++)
+            {
+                for (int x = 0; x < 16; x++)
+                {
+                    Assert.Equal(x == y || x + y == 15, cpu.Gpu.GetScreenPixel(x, y));
+                }
+            }
+        }
+        if (variant == CpuVariant.Network)
+        {
+            Assert.Equal(165, cpu.ReadRam(5));
+        }
+    }
+
     private static WwpuCpu AssembleAndRun(string fileName, CpuVariant variant = CpuVariant.Normal)
     {
         AssemblyResult res = Assembler.Assemble(ReadExample(fileName), variant);
