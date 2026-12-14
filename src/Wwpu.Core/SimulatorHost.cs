@@ -2,16 +2,26 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using Godot;
-using Wwpu.Core;
 
-namespace Wwpu.GodotApp;
+namespace Wwpu.Core;
 
 public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, byte Pc);
 
+/// <summary>Por que um lote de ciclos terminou. Prioridade: Halted, DebugMode, Breakpoint, CycleLimit.</summary>
+public enum StopReason
+{
+    /// <summary>Executou todos os ciclos pedidos (fim normal de um lote por quadro).</summary>
+    CycleLimit,
+    Halted,
+    DebugMode,
+    Breakpoint
+}
+
+public sealed record BatchResult(IReadOnlyList<StepTrace> Traces, StopReason Reason);
+
 /// <summary>
-/// Ponte entre a interface Godot e <see cref="WwpuCpu"/>.
-/// Não contém nenhuma lógica da CPU; consome apenas APIs públicas e <see cref="StepTrace"/>.
+/// Sessão do simulador: CPU, programa montado, traces, histórico de OUT e breakpoints.
+/// Sem dependência do Godot: a interface só consome esta classe e <see cref="StepTrace"/>.
 /// </summary>
 public sealed class SimulatorHost
 {
@@ -24,21 +34,17 @@ public sealed class SimulatorHost
     private readonly List<OutHistoryEntry> _outHistory = new List<OutHistoryEntry>();
     private readonly HashSet<byte> _breakpoints = new HashSet<byte>();
 
-    public SimulatorHost(CpuVariant initialVariant)
+    public SimulatorHost(CpuVariant initialVariant, GpuCommandTable? gpuCommands = null)
     {
         Cpu = new WwpuCpu(new SimulatorOptions { Variant = initialVariant });
-        Cpu.Gpu.CommandTable = LoadGpuCommandTable();
-        NetworkSwitch = new VirtualNetworkSwitch(nodeCount: 2) { Enabled = false };
-        NetworkSwitch.AttachCpu(0, Cpu);
+        if (gpuCommands is not null)
+        {
+            Cpu.Gpu.CommandTable = gpuCommands;
+        }
+
     }
 
     public WwpuCpu Cpu { get; }
-
-    public VirtualNetworkSwitch NetworkSwitch { get; }
-
-    public bool NetworkActive => Cpu.Options.Variant == CpuVariant.Network && NetworkSwitch.Enabled;
-
-    public bool IsNetworkInput(int port) => NetworkActive && port is 1 or 2;
 
     public AssemblyResult? LastAssembly { get; private set; }
 
@@ -74,11 +80,18 @@ public sealed class SimulatorHost
     public AssemblyResult AssembleOnly(string source) =>
         Assembler.Assemble(source, Cpu.Options.Variant);
 
-    public AssemblyResult AssembleAndLoad(string source, string? filePath = null)
+    public AssemblyResult AssembleAndLoad(string source, string? filePath = null) =>
+        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant), generatedAssembly: null, filePath);
+
+    /// <summary>
+    /// Carrega um programa já montado. As linhas do resultado são as do que o usuário vê no editor; para código gerado
+    /// por um compilador, <paramref name="generatedAssembly"/> guarda o assembly resultante (para exibição).
+    /// </summary>
+    public AssemblyResult LoadAssembled(AssemblyResult result, string? generatedAssembly, string? filePath = null)
     {
-        AssemblyResult result = Assembler.Assemble(source, Cpu.Options.Variant);
         LastAssembly = result;
         LastHexLoad = null;
+        GeneratedAssembly = generatedAssembly;
         if (filePath is not null)
         {
             CurrentFilePath = filePath;
@@ -96,18 +109,22 @@ public sealed class SimulatorHost
         return result;
     }
 
+    /// <summary>Assembly gerado pelo compilador para o programa carregado (null quando o código-fonte já é assembly ou .hex).</summary>
+    public string? GeneratedAssembly { get; private set; }
+
     public HexLoadResult LoadHex(string content, out string disassembledSource, string? filePath = null)
     {
         HexLoadResult result = HexLoader.Parse(content);
         if (result.Success)
         {
-            LastHexLoad = result;
+            LastHexLoad = result; // um .hex inválido não mexe no programa nem no mapa de linhas do que já está carregado
             if (filePath is not null)
             {
                 CurrentFilePath = filePath;
             }
 
             LastAssembly = null;
+            GeneratedAssembly = null;
             Cpu.LoadProgram(result.Words);
             Cpu.Reset();
             ClearDisplaysAndTraces();
@@ -138,12 +155,16 @@ public sealed class SimulatorHost
         return trace;
     }
 
-    /// <summary>Executa um lote de ciclos sem notificar a UI a cada passo; retorna os traces executados.</summary>
-    public List<StepTrace> RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
+    /// <summary>
+    /// Executa um lote de ciclos sem notificar a UI a cada passo. Um breakpoint no PC inicial não para o lote
+    /// (dá para retomar parado nele). Devolve os traces executados e o motivo da parada.
+    /// </summary>
+    public BatchResult RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
     {
         List<StepTrace> batch = new List<StepTrace>();
         for (int i = 0; i < maxCycles; i++)
         {
+            // Debug ligado: o clock automático não avança (SPEC §4); só Step. Vale também para o primeiro ciclo do lote.
             if (Cpu.Halted || (stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug)))
             {
                 break;
@@ -167,6 +188,11 @@ public sealed class SimulatorHost
             {
                 break;
             }
+
+            if (stopOnBreakpoint && _breakpoints.Contains(Cpu.Pc))
+            {
+                break;
+            }
         }
 
         if (batch.Count > 0)
@@ -174,7 +200,12 @@ public sealed class SimulatorHost
             StateChanged?.Invoke();
         }
 
-        return batch;
+        StopReason reason =
+            Cpu.Halted ? StopReason.Halted
+            : stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug) ? StopReason.DebugMode
+            : stopOnBreakpoint && _breakpoints.Contains(Cpu.Pc) ? StopReason.Breakpoint
+            : StopReason.CycleLimit;
+        return new BatchResult(batch, reason);
     }
 
     public void Reset()
@@ -192,7 +223,7 @@ public sealed class SimulatorHost
         }
 
         Cpu.Options = Cpu.Options with { Variant = variant };
-        RefreshNetworkInputs();
+        StateChanged?.Invoke();
     }
 
     public void SetIndirectMode(IndirectAddressMode mode)
@@ -203,52 +234,6 @@ public sealed class SimulatorHost
         }
 
         Cpu.Options = Cpu.Options with { IndirectMode = mode };
-        StateChanged?.Invoke();
-    }
-
-    public void SetNetworkSwitchEnabled(bool enabled)
-    {
-        NetworkSwitch.Enabled = enabled;
-        RefreshNetworkInputs();
-    }
-
-    private void RefreshNetworkInputs()
-    {
-        if (NetworkActive)
-        {
-            // A fila RX pode ter ficado pendente enquanto outra variante usava IN 1 e IN 2.
-            NetworkSwitch.AttachCpu(0, Cpu);
-        }
-
-        StateChanged?.Invoke();
-    }
-
-    public void SetNetworkLoopback(bool loopback)
-    {
-        NetworkSwitch.LoopbackEnabled = loopback;
-        StateChanged?.Invoke();
-    }
-
-    public void SetNetworkAutoEcho(bool autoEcho)
-    {
-        NetworkSwitch.AutoEchoPeer = autoEcho;
-        StateChanged?.Invoke();
-    }
-
-    public void SendFromVirtualPeer(byte payload)
-    {
-        if (!NetworkActive)
-        {
-            return;
-        }
-
-        NetworkSwitch.InjectPacket(1, 0, payload, Cpu.Cycles);
-        StateChanged?.Invoke();
-    }
-
-    public void ClearNetworkLog()
-    {
-        NetworkSwitch.ClearLog();
         StateChanged?.Invoke();
     }
 
@@ -266,11 +251,6 @@ public sealed class SimulatorHost
 
     public void SetInputPort(int port, byte value)
     {
-        if (IsNetworkInput(port))
-        {
-            return;
-        }
-
         Cpu.SetInput(port, value);
         StateChanged?.Invoke();
     }
@@ -293,6 +273,7 @@ public sealed class SimulatorHost
 
     public int? GetCurrentPcLine1Based() => GetSourceLine(Cpu.Pc);
 
+    /// <summary>Linha (a partir de 1) do editor que gerou o endereço da PM. Para um .hex, o editor mostra a desmontagem: uma linha por palavra.</summary>
     public int? GetSourceLine(int address)
     {
         if (LastAssembly is { Success: true } asm)
@@ -300,10 +281,10 @@ public sealed class SimulatorHost
             return address >= 0 && address < asm.AddressToLine.Length ? asm.AddressToLine[address] : null;
         }
 
-        // O editor mostra a desmontagem do .hex, uma linha por palavra, sem os comentários do arquivo.
         return LastHexLoad is { } hex && address >= 0 && address < hex.Words.Length ? address + 1 : null;
     }
 
+    /// <summary>Primeiro endereço da PM da linha (a partir de 1) do editor; null se a linha não tem instrução.</summary>
     public int? GetProgramAddress(int line)
     {
         if (LastAssembly is { Success: true } asm)
@@ -455,11 +436,6 @@ public sealed class SimulatorHost
             DisplayChanged?.Invoke();
         }
 
-        if (NetworkActive)
-        {
-            NetworkSwitch.ProcessTrace(0, trace);
-            NetworkSwitch.PumpAutoEcho(1, trace.Cycle);
-        }
     }
 
     private void ClearDisplaysAndTraces()
@@ -469,36 +445,6 @@ public sealed class SimulatorHost
         LastAluTrace = null;
         _traces.Clear();
         _outHistory.Clear();
-        NetworkSwitch.Reset();
         DisplayChanged?.Invoke();
-    }
-
-    private static GpuCommandTable LoadGpuCommandTable()
-    {
-        string exeDir = OS.GetExecutablePath().GetBaseDir();
-        string[] candidates = new string[]
-        {
-            Path.Combine(exeDir, "gpu_commands.json"),
-            ProjectSettings.GlobalizePath("res://gpu_commands.json")
-        };
-
-        foreach (string path in candidates)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                return GpuCommandTable.LoadFromJson(File.ReadAllText(path, Encoding.UTF8));
-            }
-            catch
-            {
-                // Se o JSON estiver inválido, cai para o próximo candidato ou tabela padrão.
-            }
-        }
-
-        return GpuCommandTable.Default;
     }
 }

@@ -21,18 +21,99 @@ public sealed class IsaTests
         Assert.Equal(0b10110, (byte)Opcode.Lodx);
     }
 
+    // Layout do autor (12/12/2026), bit 0 = LSB: opcode [4:0]; A/porta/flag/modo [7:5]; B [10:8];
+    // registrador de escrita [13:11]; imediato, alvo do PC ou endereço da RAM [15:8]. Palavras calculadas à mão.
     [Fact]
-    public void EncodeAlu_HasExpectedBitPattern()
+    public void Encode_MatchesAuthorLayout()
     {
-        // ADD R1,R2,R3 = 00001 001 010 011 00
-        Assert.Equal((ushort)0b0000_1001_0100_1100, Isa.EncodeAlu(Opcode.Add, 1, 2, 3));
+        Assert.Equal((ushort)0x1A21, Isa.EncodeAlu(Opcode.Add, 1, 2, 3));
+        Assert.Equal((ushort)0x3582, Isa.EncodeAlu(Opcode.Sub, 4, 5, 6));
+        Assert.Equal((ushort)0xFFE6, Isa.EncodeImmediate(Opcode.Adi, 7, 255));
+        Assert.Equal((ushort)0x0347, Isa.EncodeImmediate(Opcode.Sui, 2, 3));
+        Assert.Equal((ushort)0x7F31, Isa.EncodeImmediate(Opcode.Ldi, 1, 127));
+        Assert.Equal((ushort)0x642B, Isa.EncodeMemory(Opcode.Str, 1, 100));
+        Assert.Equal((ushort)0x056C, Isa.EncodeMemory(Opcode.Lod, 3, 5));
+        Assert.Equal((ushort)0x284D, Isa.EncodeIn(2, 5));
+        Assert.Equal((ushort)0x072E, Isa.EncodeOut(1, 7));
+        Assert.Equal((ushort)0x7F0F, Isa.EncodeJmp(127));
+        Assert.Equal((ushort)0x7F70, Isa.EncodeBrc(3, 127));
+        Assert.Equal((ushort)0x3052, Isa.EncodeMov(2, 6));
+        Assert.Equal((ushort)0x4014, Isa.EncodeCfg(0x40));
+        Assert.Equal((ushort)0x0000, Isa.EncodeSimple(Opcode.Nop));
+        Assert.Equal((ushort)0x0013, Isa.EncodeSimple(Opcode.Hlt));
+        Assert.Equal((ushort)0x0355, Isa.EncodeIndirect(Opcode.Strx, 2, 3));
+        Assert.Equal((ushort)0x0596, Isa.EncodeIndirect(Opcode.Lodx, 4, 5));
     }
 
     [Fact]
-    public void EncodeImmediate_HasExpectedBitPattern()
+    public void Decode_ReadsFieldsFromAuthorLayout_AndRamAddressIsSevenBits()
     {
-        // LDI R1,127 = 10001 001 01111111
-        Assert.Equal((ushort)0b1000_1001_0111_1111, Isa.EncodeImmediate(Opcode.Ldi, 1, 127));
+        DecodedInstruction alu = Isa.Decode(0x1A21);
+        Assert.Equal((Opcode.Add, 1, 2, 3), (alu.Opcode, alu.A, alu.B, alu.D));
+
+        // RAM tem 128 endereços (7 bits em [14:8]); o bit 15 não faz parte do endereço.
+        Assert.Equal(127, Isa.Decode(0xFF2B).Addr7);
+        Assert.Equal(0x7F, Isa.Decode(0x7F2B).Addr7);
+        Assert.Equal(255, Isa.Decode(0xFF31).Imm8);
+    }
+
+    [Fact]
+    public void FieldSpans_CoverTheWholeWordWithoutOverlap_ForEveryFormat()
+    {
+        foreach (InstructionFormat format in Enum.GetValues<InstructionFormat>())
+        {
+            System.Collections.Generic.IReadOnlyList<FieldSpan> spans = Isa.FieldSpans(format);
+            int next = 15;
+            foreach (FieldSpan span in spans)
+            {
+                Assert.Equal(next, span.Hi);
+                Assert.True(span.Lo <= span.Hi);
+                next = span.Lo - 1;
+            }
+
+            Assert.Equal(-1, next);
+            Assert.Equal(FieldKind.Opcode, spans[^1].Kind);
+        }
+    }
+
+    [Fact]
+    public void FieldSpans_UsedBitsAreExactlyTheBitsEncodeWrites()
+    {
+        // Todos os campos no máximo: cada bit "usado" (fora o opcode) vai a 1 e nenhum bit "n/u" é gravado.
+        (InstructionFormat Format, ushort Word)[] maxed =
+        {
+            (InstructionFormat.Alu3, Isa.EncodeAlu(Opcode.Add, 7, 7, 7)),
+            (InstructionFormat.RegImm, Isa.EncodeImmediate(Opcode.Ldi, 7, 255)),
+            (InstructionFormat.RamDirect, Isa.EncodeMemory(Opcode.Str, 7, 127)),
+            (InstructionFormat.In, Isa.EncodeIn(7, 7)),
+            (InstructionFormat.Out, Isa.EncodeOut(7, 7)),
+            (InstructionFormat.Mov, Isa.EncodeMov(7, 7)),
+            (InstructionFormat.Jmp, Isa.EncodeJmp(255)),
+            (InstructionFormat.Brc, Isa.EncodeBrc(7, 255)),
+            (InstructionFormat.Cfg, Isa.EncodeCfg(0xFF)),
+            (InstructionFormat.Indirect, Isa.EncodeIndirect(Opcode.Strx, 7, 7)),
+            (InstructionFormat.None, Isa.EncodeSimple(Opcode.Hlt)),
+        };
+
+        foreach ((InstructionFormat format, ushort word) in maxed)
+        {
+            Assert.Equal(format, Isa.Decode(word).Format);
+            int used = 0;
+            foreach (FieldSpan span in Isa.FieldSpans(format))
+            {
+                if (span.Kind == FieldKind.Unused)
+                {
+                    continue;
+                }
+
+                for (int bit = span.Lo; bit <= span.Hi; bit++)
+                {
+                    used |= 1 << bit;
+                }
+            }
+
+            Assert.Equal(used & ~Isa.OpcodeMask, word & ~Isa.OpcodeMask);
+        }
     }
 
     [Fact]
@@ -70,8 +151,8 @@ public sealed class IsaTests
         DecodedInstruction brc = Isa.Decode(Isa.EncodeBrc(3, 42));
         Assert.Equal((3, 42), (brc.Cond, brc.Target));
 
-        DecodedInstruction cfg = Isa.Decode(Isa.EncodeCfg(6, true));
-        Assert.Equal((6, true), (cfg.Mode, cfg.State));
+        DecodedInstruction cfg = Isa.Decode(Isa.EncodeCfg(0x41));
+        Assert.Equal(0x41, cfg.Imm8);
 
         DecodedInstruction ind = Isa.Decode(Isa.EncodeIndirect(Opcode.Lodx, 1, 2));
         Assert.Equal(Opcode.Lodx, ind.Opcode);

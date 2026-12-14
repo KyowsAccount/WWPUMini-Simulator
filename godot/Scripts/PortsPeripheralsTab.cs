@@ -27,19 +27,12 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private Label _gpuStateLabel = null!;
     private VBoxContainer _networkSection = null!;
     private OptionButton _indirectModeOption = null!;
-    private CheckBox _switchEnabledCheck = null!;
-    private CheckBox _switchLoopbackCheck = null!;
-    private CheckBox _switchAutoEchoCheck = null!;
-    private LineEdit _peerInjectInput = null!;
-    private Button _sendPeerButton = null!;
-    private TextEdit _networkLogEdit = null!;
     private Label _networkStateLabel = null!;
 
     public void Initialize(SimulatorHost host)
     {
         _host = host;
         Name = "Portas & Perif.";
-        FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
 
@@ -68,11 +61,9 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 bool isRead = lastPort is { Direction: PortDirection.Input, Valid: true } lp && lp.Port == p;
                 _inTitleLabels[p].AddThemeColorOverride("font_color", isRead ? UiThemeFactory.AccentReadBlue : UiThemeFactory.TextPrimary);
 
-                bool fromNetwork = _host.IsNetworkInput(p);
-                _inEdits[p].Editable = !fromNetwork;
-                _inEdits[p].TooltipText = fromNetwork ? "Entrada controlada pelo switch virtual" : "";
-                // Reset e periféricos podem mudar a entrada enquanto o campo tem foco.
-                if (fromNetwork || !_inEdits[p].HasFocus() || _displayedInputs[p] != val)
+                // Com o campo em foco o texto só é preservado enquanto a entrada não mudou por fora (Reset, teclado):
+                // senão, ao sair do campo, o valor antigo seria regravado na CPU.
+                if (!_inEdits[p].HasFocus() || _displayedInputs[p] != val)
                 {
                     _displayedInputs[p] = val;
                     _inEdits[p].Text = NumberFormatter.FormatByte(val, _base);
@@ -82,7 +73,6 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 {
                     bool on = (val & (1 << bit)) != 0;
                     Button btn = _inBitButtons[p, bit];
-                    btn.Disabled = fromNetwork;
                     btn.ButtonPressed = on;
                     btn.Text = on ? "1" : "0";
                     btn.AddThemeColorOverride("font_color", on ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
@@ -118,7 +108,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildInputsSection()
     {
-        VBoxContainer body = CreateSection("Portas de Entrada (IN 1–5)", UiThemeFactory.AccentReadBlue, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Portas de entrada (IN 1–5)", out VBoxContainer container);
         for (int p = 1; p <= WwpuCpu.InputPortCount; p++)
         {
             int port = p;
@@ -170,7 +160,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildOutputsSection()
     {
-        VBoxContainer body = CreateSection("Portas de Saída (OUT 1–6) e Histórico", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Portas de saída (OUT 1–6) e histórico", out VBoxContainer container);
         for (int p = 1; p <= WwpuCpu.OutputPortCount; p++)
         {
             HBoxContainer row = new HBoxContainer();
@@ -201,7 +191,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildGpuSection()
     {
-        VBoxContainer body = CreateSection("GPU 4BAGP (portas mapeadas)", UiThemeFactory.AccentWarnAmber, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("GPU 4BAGP (portas mapeadas)", out VBoxContainer container);
         _gpuStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_gpuStateLabel);
         return container;
@@ -209,11 +199,11 @@ public partial class PortsPeripheralsTab : ScrollContainer
 
     private VBoxContainer BuildNetworkSection()
     {
-        VBoxContainer body = CreateSection("Rede (variante Network)", UiThemeFactory.AccentReadBlue, out _networkSection);
+        VBoxContainer body = InspectorSection.Create("Rede (variante Network)", out _networkSection);
         HBoxContainer modeRow = new HBoxContainer();
         modeRow.AddThemeConstantOverride("separation", 6);
         modeRow.AddChild(new Label { Text = "Modo indireto:" });
-        _indirectModeOption = new OptionButton();
+        _indirectModeOption = new OptionButton { AccessibilityName = "Modo de endereço indireto", TooltipText = "Como STRX/LODX recebem o endereço: pela porta OUT 6 (hardware) ou por um registrador." };
         _indirectModeOption.AddItem("OUT 6 (padrão hardware)", (int)IndirectAddressMode.Port6);
         _indirectModeOption.AddItem("Registrador Rj (relatório)", (int)IndirectAddressMode.Register);
         _indirectModeOption.ItemSelected += index =>
@@ -225,57 +215,9 @@ public partial class PortsPeripheralsTab : ScrollContainer
         modeRow.AddChild(_indirectModeOption);
         body.AddChild(modeRow);
 
-        HFlowContainer swRow = new HFlowContainer();
-        swRow.AddThemeConstantOverride("h_separation", 8);
-        _switchEnabledCheck = new CheckBox { Text = "Switch virtual (provisório)" };
-        _switchEnabledCheck.Toggled += on =>
-        {
-            if (!_updatingUi) _host.SetNetworkSwitchEnabled(on);
-        };
-        _switchLoopbackCheck = new CheckBox { Text = "Loopback (Nó 0→0)" };
-        _switchLoopbackCheck.Toggled += on =>
-        {
-            if (!_updatingUi) _host.SetNetworkLoopback(on);
-        };
-        _switchAutoEchoCheck = new CheckBox { Text = "Eco Nó 1" };
-        _switchAutoEchoCheck.Toggled += on =>
-        {
-            if (!_updatingUi) _host.SetNetworkAutoEcho(on);
-        };
-        swRow.AddChild(_switchEnabledCheck);
-        swRow.AddChild(_switchLoopbackCheck);
-        swRow.AddChild(_switchAutoEchoCheck);
-        body.AddChild(swRow);
-
-        HFlowContainer injectRow = new HFlowContainer();
-        injectRow.AddThemeConstantOverride("h_separation", 6);
-        injectRow.AddChild(new Label { Text = "Enviar Nó 1 → Nó 0:" });
-        _peerInjectInput = new LineEdit { Text = "0x2A", CustomMinimumSize = new Vector2(72, 0) };
-        _sendPeerButton = new Button { Text = "Enviar pacote" };
-        _sendPeerButton.Pressed += () =>
-        {
-            if (NumberFormatter.TryParseByte(_peerInjectInput.Text, out byte payload))
-            {
-                _host.SendFromVirtualPeer(payload);
-            }
-        };
-        Button clearNetBtn = new Button { Text = "Limpar log" };
-        clearNetBtn.Pressed += () => _host.ClearNetworkLog();
-        injectRow.AddChild(_peerInjectInput);
-        injectRow.AddChild(_sendPeerButton);
-        injectRow.AddChild(clearNetBtn);
-        body.AddChild(injectRow);
-
         _networkStateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_networkStateLabel);
 
-        _networkLogEdit = new TextEdit
-        {
-            Editable = false,
-            CustomMinimumSize = new Vector2(0, 86),
-            WrapMode = TextEdit.LineWrappingMode.None
-        };
-        body.AddChild(_networkLogEdit);
         return _networkSection;
     }
 
@@ -316,15 +258,10 @@ public partial class PortsPeripheralsTab : ScrollContainer
             return;
         }
 
-        VirtualNetworkSwitch sw = _host.NetworkSwitch;
         _updatingUi = true;
         try
         {
             _indirectModeOption.Selected = (int)_host.Cpu.Options.IndirectMode;
-            _switchEnabledCheck.ButtonPressed = sw.Enabled;
-            _switchLoopbackCheck.ButtonPressed = sw.LoopbackEnabled;
-            _switchAutoEchoCheck.ButtonPressed = sw.AutoEchoPeer;
-            _sendPeerButton.Disabled = !sw.Enabled;
         }
         finally
         {
@@ -338,20 +275,12 @@ public partial class PortsPeripheralsTab : ScrollContainer
             ? $"{lastInd.Kind} RAM[0x{lastInd.Address:X2}] = {NumberFormatter.FormatByte(lastInd.ValueOut, _base)}"
             : "nenhum";
 
+        string F(byte v) => NumberFormatter.FormatByte(v, _base);
         _networkStateLabel.Text =
             $"Índice OUT 6: {out6} (&7F={masked}/0x{masked:X2}) | Último STRX/LODX: {lastText}\n" +
-            $"Switch {(sw.Enabled ? "ATIVO" : "desligado")} (OUT1=TX, OUT2=dest, IN1=RX, IN2=status) | Filas RX: Nó0={sw.GetRxQueueCount(0)}, Nó1={sw.GetRxQueueCount(1)}";
-
-        StringBuilder pktSb = new StringBuilder();
-        for (int i = sw.Packets.Count - 1; i >= 0; i--)
-        {
-            NetworkPacket p = sw.Packets[i];
-            string dest = p.Broadcast ? "ALL" : $"Nó{p.ToNode}";
-            string drop = p.Dropped ? " [DESCARTADO]" : string.Empty;
-            pktSb.AppendLine($"#{p.Sequence} (C{p.Cycle}): Nó{p.FromNode} → {dest} dado={NumberFormatter.FormatByte(p.Payload, _base)} (0x{p.Payload:X2}){drop}");
-        }
-
-        _networkLogEdit.Text = pktSb.Length > 0 ? pktSb.ToString() : "Nenhum pacote trafegado.";
+            $"Saídas: OUT 1 controle={F(snap.Outputs[1])} | OUT 2 dado de rede={F(snap.Outputs[2])} | OUT 3 IP={F(snap.Outputs[3])}\n" +
+            $"Entradas: IN 1 usuário={F(snap.Inputs[1])} | IN 2 rede={F(snap.Inputs[2])}\n" +
+            "255 em OUT 1 limpa IN 1 e IN 2. Mensagem: até 16 bytes, terminada por Enter (250).";
     }
 
     private void CommitInputText(int port, string text)
@@ -380,31 +309,5 @@ public partial class PortsPeripheralsTab : ScrollContainer
         }
 
         return count;
-    }
-
-    private static VBoxContainer CreateSection(string title, Color color, out VBoxContainer container)
-    {
-        container = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        PanelContainer frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        VBoxContainer col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 6);
-        frame.AddChild(col);
-
-        Button toggle = new Button { Text = $"▼ {title}", Alignment = HorizontalAlignment.Left };
-        toggle.AddThemeColorOverride("font_color", color);
-        col.AddChild(toggle);
-
-        VBoxContainer body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 4);
-        col.AddChild(body);
-
-        toggle.Pressed += () =>
-        {
-            body.Visible = !body.Visible;
-            toggle.Text = (body.Visible ? "▼ " : "▶ ") + title;
-        };
-
-        container.AddChild(frame);
-        return body;
     }
 }

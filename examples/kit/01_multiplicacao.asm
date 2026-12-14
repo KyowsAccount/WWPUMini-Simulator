@@ -9,6 +9,6 @@ repetir:
     BRC NZF, repetir    ; repita enquanto o contador for diferente de zero
     STR R3, [0]
     LOD R4, [0]
-    OUT R4, 1
-    OUT R2, 2
+    OUT 1, R4
+    OUT 2, R2
     HLT

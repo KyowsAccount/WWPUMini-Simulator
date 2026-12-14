@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Wwpu.Core;
 using Xunit;
 
@@ -55,6 +56,8 @@ public sealed class ExamplesTests
         Assert.Equal(77, cpu.GetRegister(6));
         Assert.Equal(42, cpu.GetRegister(7));
         Assert.Equal(77, cpu.ReadRam(5));
+        Assert.Equal(255, cpu.ReadRam(9)); // ZeroReg|SafeMode num único CFG
+        Assert.Equal(0, cpu.Cfg);          // o último CFG 0 desligou tudo
         Assert.True(cpu.Flags.Of);
         Assert.True(cpu.Flags.Zf);
     }
@@ -97,27 +100,27 @@ public sealed class ExamplesTests
         Assert.Equal(55, cpu.GetRegister(5));
     }
 
-    [Fact]
-    public void Example08_NetworkSwitchLoopback_TransfersAndConsumesRxPacket()
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(31, 5)]
+    [InlineData(58, 9)]
+    [InlineData(100, 15)]
+    [InlineData(0, 255)]     // menor que todos
+    [InlineData(4, 255)]     // entre dois valores
+    [InlineData(101, 255)]   // maior que todos
+    [InlineData(127, 255)]
+    public void Example08_BinarySearch_FindsIndexOrReports255(int target, int expectedOutput)
     {
-        AssemblyResult res = Assembler.Assemble(ReadExample("08_network_switch_loopback.asm"), CpuVariant.Network);
-        Assert.True(res.Success);
+        AssemblyResult res = Assembler.Assemble(ReadExample("08_busca_binaria.asm"), CpuVariant.Network);
+        Assert.True(res.Success, string.Join("; ", res.Errors.Select(e => $"L{e.Line}: {e.Message}")));
 
         WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = CpuVariant.Network });
         cpu.LoadProgram(res.Words);
-        VirtualNetworkSwitch sw = new VirtualNetworkSwitch(nodeCount: 2) { LoopbackEnabled = true };
-        sw.AttachCpu(0, cpu);
-
-        for (int i = 0; i < 200 && !cpu.Halted; i++)
-        {
-            sw.ProcessTrace(0, cpu.Step());
-        }
+        cpu.SetInput(1, (byte)target);
+        T.RunToHalt(cpu, maxSteps: 2000);
 
         Assert.True(cpu.Halted);
-        Assert.Equal(42, cpu.ReadRam(5));
-        Assert.Equal(50, cpu.ReadRam(6));
-        Assert.Equal(50, cpu.GetRegister(6));
-        Assert.Equal(0, sw.GetRxQueueCount(0));
+        Assert.Equal(expectedOutput, cpu.GetOutput(1));
     }
 
     [Fact]
@@ -131,8 +134,8 @@ public sealed class ExamplesTests
         Assert.Equal(1, cpuD1.Pc);
         Assert.Equal(1, haltTrace.PcAfter);
 
-        // D2: R0LatchesResult marca R0Latched = true no StepTrace
-        WwpuCpu cpuD2 = T.Cpu(new SimulatorOptions { R0LatchesResult = true }, T.Ldi(2, 42));
+        // D2: a captura em R0 aparece como R0Latched = true no StepTrace
+        WwpuCpu cpuD2 = T.Cpu(T.Ldi(2, 42));
         StepTrace traceD2 = cpuD2.Step();
         Assert.True(traceD2.RegisterWrite!.R0Latched);
         Assert.Equal(42, cpuD2.GetRegister(0));
@@ -147,10 +150,10 @@ public sealed class ExamplesTests
     public void Integration_CollatzSequence_ProducesExpectedOutputs()
     {
         const string source = """
-            IN  R1, 1
+            IN  1, R1
             LDI R7, 1
         loop:
-            OUT R1, 1
+            OUT 1, R1
             SUB R1, R7, R2
             BRC ZF, fim
             AND R1, R7, R2

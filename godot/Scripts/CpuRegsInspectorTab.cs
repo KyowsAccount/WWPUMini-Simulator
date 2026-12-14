@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using Wwpu.Core;
 
@@ -21,6 +22,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     private Label _countersLabel = null!;
     private Label _mnemonicLabel = null!;
     private RichTextLabel _wordBitsLabel = null!;
+    private Label _fieldLegendLabel = null!;
 
     // Flags & ALU
     private readonly PanelContainer[] _flagPanels = new PanelContainer[6];
@@ -43,7 +45,6 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     {
         _host = host;
         Name = "CPU & Regs";
-        FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
 
@@ -73,7 +74,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildCpuSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("CPU Interna", UiThemeFactory.AccentReadBlue, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("CPU interna", out VBoxContainer container);
 
         HBoxContainer rowTop = new HBoxContainer();
         rowTop.AddThemeConstantOverride("separation", 12);
@@ -83,11 +84,11 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         rowTop.AddChild(_stateLabel);
         body.AddChild(rowTop);
 
-        _countersLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        _countersLabel = new Label();
         _countersLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         body.AddChild(_countersLabel);
 
-        _mnemonicLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        _mnemonicLabel = new Label();
         body.AddChild(_mnemonicLabel);
 
         _wordBitsLabel = new RichTextLabel
@@ -98,21 +99,18 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         };
         body.AddChild(_wordBitsLabel);
 
-        Label legend = new Label
-        {
-            Text = "Campos: [15:11]=opcode (azul) | [10:8]=A/porta/cond/modo (ciano) | [7:5]=B (laranja) | [4:2]=D (verde) | imm/addr (amarelo)"
-        };
-        legend.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        legend.AddThemeFontSizeOverride("font_size", 11);
-        legend.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddChild(legend);
+        _fieldLegendLabel = new Label();
+        _fieldLegendLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        _fieldLegendLabel.AddThemeFontSizeOverride("font_size", 11);
+        _fieldLegendLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        body.AddChild(_fieldLegendLabel);
 
         return container;
     }
 
     private VBoxContainer BuildFlagsSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("Flags e Última ALU", UiThemeFactory.AccentWarnAmber, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Flags e última ALU", out VBoxContainer container);
 
         HBoxContainer ledRow = new HBoxContainer();
         ledRow.AddThemeConstantOverride("separation", 6);
@@ -153,9 +151,9 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildRegistersSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("Registradores (R0–R7)", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("Registradores (R0–R7)", out VBoxContainer container);
 
-        _r0StateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        _r0StateLabel = new Label();
         _r0StateLabel.AddThemeFontSizeOverride("font_size", 11);
         body.AddChild(_r0StateLabel);
 
@@ -174,7 +172,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             row.AddThemeConstantOverride("separation", 6);
 
             Label nameLbl = new Label { Text = $"R{r}", CustomMinimumSize = new Vector2(28, 0) };
-            Label valLbl = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            Label valLbl = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             Label roleLbl = new Label { HorizontalAlignment = HorizontalAlignment.Right };
             roleLbl.AddThemeFontSizeOverride("font_size", 11);
 
@@ -195,9 +193,9 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private VBoxContainer BuildCfgSection()
     {
-        VBoxContainer body = CreateCollapsibleSection("CFG (Modos de Configuração)", UiThemeFactory.TextPrimary, out VBoxContainer container);
+        VBoxContainer body = InspectorSection.Create("CFG (modos de configuração)", out VBoxContainer container);
 
-        _benchModeCheck = new CheckBox { Text = "Modo bancada (editar CFG em pausa)" };
+        _benchModeCheck = new CheckBox { Text = "Modo bancada (editar CFG à mão quando pausado)" };
         _benchModeCheck.Toggled += _ => RefreshCfgEditability();
         body.AddChild(_benchModeCheck);
 
@@ -214,7 +212,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             "4: IgnoreJMPs",
             "5: RCWCRAM",
             "6: SafeMode",
-            "7: Reserved"
+            "7: Bit7 (sem função)"
         };
 
         for (int bit = 0; bit < 8; bit++)
@@ -225,18 +223,15 @@ public partial class CpuRegsInspectorTab : ScrollContainer
                 Text = labels[bit],
                 Disabled = true
             };
-            if (capturedBit < 7)
+            cb.Toggled += pressed =>
             {
-                cb.Toggled += pressed =>
+                if (_updatingCfgUi)
                 {
-                    if (_updatingCfgUi)
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    _host.SetBenchCfg((CfgMode)capturedBit, pressed);
-                };
-            }
+                _host.SetBenchCfg((CfgMode)capturedBit, pressed);
+            };
 
             grid.AddChild(cb);
             _cfgChecks[bit] = cb;
@@ -246,52 +241,21 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         return container;
     }
 
-    private static VBoxContainer CreateCollapsibleSection(string title, Color titleColor, out VBoxContainer outerContainer)
-    {
-        outerContainer = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        outerContainer.AddThemeConstantOverride("separation", 4);
-
-        PanelContainer frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        VBoxContainer frameCol = new VBoxContainer();
-        frameCol.AddThemeConstantOverride("separation", 6);
-        frame.AddChild(frameCol);
-
-        Button toggleBtn = new Button
-        {
-            Text = $"▼ {title}",
-            Alignment = HorizontalAlignment.Left
-        };
-        toggleBtn.AddThemeColorOverride("font_color", titleColor);
-        frameCol.AddChild(toggleBtn);
-
-        VBoxContainer body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 4);
-        frameCol.AddChild(body);
-
-        toggleBtn.Pressed += () =>
-        {
-            body.Visible = !body.Visible;
-            toggleBtn.Text = (body.Visible ? "▼ " : "▶ ") + title;
-        };
-
-        outerContainer.AddChild(frame);
-        return body;
-    }
-
     private void RefreshCpuSection(CpuSnapshot snap)
     {
         ushort word = snap.ProgramMemory[snap.Pc];
         DecodedInstruction decoded = Isa.Decode(word);
         string disasm = Disassembler.Disassemble(decoded, _host.GetReverseLabels());
 
-        _pcLabel.Text = $"PC: {NumberFormatter.FormatByte(snap.Pc, _base)} (0x{snap.Pc:X2})";
+        _pcLabel.Text = $"PC: {NumberFormatter.FormatAddress(snap.Pc, _base)} (0x{snap.Pc:X2})";
         _stateLabel.Text = snap.Halted ? "Estado: HALT (HLT)" : (_isRunning ? "Estado: Executando" : "Estado: Pausada");
         _stateLabel.AddThemeColorOverride("font_color", snap.Halted ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextPrimary);
 
         string hzText = _effectiveHz > 0.0 ? $"{_effectiveHz:0.0} Hz" : "0 Hz";
-        _countersLabel.Text = $"Ciclos: {snap.Cycles} | Instruções: {snap.Instructions} | Efetivo: {hzText}";
+        _countersLabel.Text = $"Ciclos: {snap.Cycles}   |   Instruções: {snap.Instructions}   |   Efetivo: {hzText}";
         _mnemonicLabel.Text = $"Decodificada: {disasm}   (0x{word:X4})";
         _wordBitsLabel.Text = $"Palavra 16b: {FormatColoredInstructionBits(word, decoded)}";
+        _fieldLegendLabel.Text = FormatFieldLegend(decoded.Format);
     }
 
     private void RefreshFlagsSection(CpuSnapshot snap, StepTrace? last)
@@ -346,7 +310,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             : "Estado de R0: Normal (leitura/escrita comum)";
         _r0StateLabel.AddThemeColorOverride("font_color", zeroReg ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
 
-        (int? ra, int? rb, int? rd) = GetInstructionRoles(last);
+        (int? ra, int? rb, int? rd) = RegisterRoles.Of(last);
         for (int r = 0; r < WwpuCpu.RegisterCount; r++)
         {
             byte raw = snap.Registers[r];
@@ -413,68 +377,22 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     private void RefreshCfgEditability()
     {
         bool editable = _benchModeCheck.ButtonPressed && !_isRunning;
-        for (int bit = 0; bit < 7; bit++)
+        for (int bit = 0; bit < 8; bit++)
         {
             _cfgChecks[bit].Disabled = !editable;
         }
-
-        _cfgChecks[7].Disabled = true; // bit 7 sempre reservado
-    }
-
-    private static (int? Ra, int? Rb, int? Rd) GetInstructionRoles(StepTrace? last)
-    {
-        if (last is null || !last.Executed || (last.RegisterReads.IsEmpty && last.RegisterWrite is null))
-        {
-            return (null, null, null);
-        }
-
-        DecodedInstruction d = last.Decoded;
-        return d.Format switch
-        {
-            InstructionFormat.Alu3 => (d.A, d.B, d.D),
-            InstructionFormat.RegImm => d.Opcode == Opcode.Ldi ? (null, null, d.A) : (d.A, null, d.A),
-            InstructionFormat.RamDirect => d.Opcode == Opcode.Str ? (d.A, null, null) : (null, null, d.A),
-            InstructionFormat.In => (null, null, d.D),
-            InstructionFormat.Out => (null, d.B, null),
-            InstructionFormat.Mov => (d.A, null, d.D),
-            InstructionFormat.Indirect => d.Opcode == Opcode.Strx
-                ? (d.A, last.RegisterReads.Length > 1 ? d.B : null, null)
-                : (null, last.RegisterReads.Length > 0 ? d.B : null, d.A),
-            _ => (null, null, null)
-        };
     }
 
     private static string FormatColoredInstructionBits(ushort word, DecodedInstruction d)
     {
         string bits = Convert.ToString(word, 2).PadLeft(16, '0');
-        string opBits = $"[color=#82aaff]{bits[..5]}[/color]";
-        string aBits = bits[5..8];
-        string bBits = bits[8..11];
-        string dBits = bits[11..14];
-        string restBits = bits[14..];
-
-        return d.Format switch
-        {
-            InstructionFormat.Alu3 =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f78c6c]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.RegImm =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.RamDirect =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bits[8]}[/color][color=#f6c177]{bits[9..]}[/color]",
-            InstructionFormat.In =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.Out or InstructionFormat.Indirect =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f78c6c]{bBits}[/color] [color=#949eb2]{bits[11..]}[/color]",
-            InstructionFormat.Mov =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bBits}[/color] [color=#54d17a]{dBits}[/color] [color=#949eb2]{restBits}[/color]",
-            InstructionFormat.Jmp =>
-                $"{opBits} [color=#949eb2]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.Brc =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#f6c177]{bits[8..]}[/color]",
-            InstructionFormat.Cfg =>
-                $"{opBits} [color=#7fdbca]{aBits}[/color] [color=#949eb2]{bits[8..15]}[/color][color=#f6c177]{bits[15]}[/color]",
-            _ =>
-                $"{opBits} [color=#949eb2]{bits[5..]}[/color]"
-        };
+        return string.Join(" ", Array.ConvertAll(
+            Isa.FieldSpans(d.Format).ToArray(),
+            span => $"[color={FieldColors.Hex(span.Kind)}]{bits.Substring(15 - span.Hi, span.Hi - span.Lo + 1)}[/color]"));
     }
+
+    private static string FormatFieldLegend(InstructionFormat format) =>
+        "Campos: " + string.Join(" | ", Isa.FieldSpans(format).Reverse()
+            .Where(span => span.Kind != FieldKind.Unused)
+            .Select(span => $"[{span.Hi}:{span.Lo}]={span.Name} ({FieldColors.Name(span.Kind)})"));
 }

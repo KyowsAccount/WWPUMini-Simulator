@@ -54,6 +54,32 @@ public sealed class GpuCommandTable
         return (_kinds[idx], _names[idx]);
     }
 
+    /// <summary>
+    /// Carrega a primeira tabela válida entre os caminhos candidatos (vazios, ausentes ou com JSON inválido
+    /// são pulados). Sem nenhuma válida, devolve <see cref="Default"/>.
+    /// </summary>
+    public static GpuCommandTable LoadFirstExisting(IEnumerable<string?> candidatePaths)
+    {
+        foreach (string? path in candidatePaths)
+        {
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                return LoadFromJson(System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8));
+            }
+            catch (Exception ex) when (ex is JsonException or System.IO.IOException or InvalidOperationException)
+            {
+                // JSON inválido ou ilegível: tenta o próximo candidato.
+            }
+        }
+
+        return Default;
+    }
+
     public static GpuCommandTable LoadFromJson(string json)
     {
         using JsonDocument doc = JsonDocument.Parse(json);

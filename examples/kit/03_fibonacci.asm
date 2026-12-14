@@ -9,6 +9,6 @@ proximo:
     MOV R4, R2
     SUI R3, 1
     BRC NZF, proximo
-    OUT R1, 1           ; F(10)
-    OUT R2, 2           ; F(11)
+    OUT 1, R1           ; F(10)
+    OUT 2, R2           ; F(11)
     HLT

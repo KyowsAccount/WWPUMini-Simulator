@@ -7,15 +7,15 @@ namespace Wwpu.GodotApp;
 /// <summary>Realce de sintaxe case-insensitive para o assembly da WWPU Mini.</summary>
 public partial class AssemblySyntaxHighlighter : SyntaxHighlighter
 {
-    private static readonly Color DefaultColor = new Color(0.847f, 0.871f, 0.914f);
-    private static readonly Color CommentColor = new Color(0.600f, 0.650f, 0.720f);
-    private static readonly Color MnemonicColor = new Color(0.510f, 0.667f, 1.000f);
-    private static readonly Color RegisterColor = new Color(0.969f, 0.549f, 0.424f);
-    private static readonly Color NumberColor = new Color(0.965f, 0.757f, 0.467f);
-    private static readonly Color LabelColor = new Color(0.498f, 0.859f, 0.792f);
-    private static readonly Color DirectiveColor = new Color(0.780f, 0.573f, 0.918f);
-    private static readonly Color KeywordColor = new Color(0.678f, 0.859f, 0.404f);
-    private static readonly Color BracketColor = new Color(0.537f, 0.867f, 1.000f);
+    internal static readonly Color DefaultColor = new Color(0.847f, 0.871f, 0.914f);
+    internal static readonly Color CommentColor = new Color(0.600f, 0.650f, 0.720f);
+    internal static readonly Color MnemonicColor = new Color(0.510f, 0.667f, 1.000f);
+    internal static readonly Color RegisterColor = new Color(0.969f, 0.549f, 0.424f);
+    internal static readonly Color NumberColor = new Color(0.965f, 0.757f, 0.467f);
+    internal static readonly Color LabelColor = new Color(0.498f, 0.859f, 0.792f);
+    internal static readonly Color DirectiveColor = new Color(0.780f, 0.573f, 0.918f);
+    internal static readonly Color KeywordColor = new Color(0.678f, 0.859f, 0.404f);
+    internal static readonly Color BracketColor = new Color(0.537f, 0.867f, 1.000f);
 
     private static readonly HashSet<string> Mnemonics = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -27,7 +27,7 @@ public partial class AssemblySyntaxHighlighter : SyntaxHighlighter
     private static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "OF", "NOF", "!OF", "ZF", "NZF", "!ZF", "PF", "NF",
-        "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode"
+        "ZeroReg", "FlagsLock", "Debug", "RomMode", "IgnoreJMPs", "RCWCRAM", "SafeMode", "Bit7"
     };
 
     public override Godot.Collections.Dictionary _GetLineSyntaxHighlighting(int line)

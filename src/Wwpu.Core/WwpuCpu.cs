@@ -116,14 +116,8 @@ public sealed class WwpuCpu
 
     public byte GetOutput(int port) => _outputs[port];
 
-    /// <summary>Modo bancada: liga/desliga um bit do CFG à mão. O bit 7 é reservado e ignorado.</summary>
-    public void SetCfg(CfgMode mode, bool state)
-    {
-        if (mode != CfgMode.Reserved)
-        {
-            _cfg = CfgBits.With(_cfg, mode, state);
-        }
-    }
+    /// <summary>Modo bancada: liga/desliga um bit do CFG à mão (qualquer um dos 8, o bit 7 inclusive).</summary>
+    public void SetCfg(CfgMode mode, bool state) => _cfg = CfgBits.With(_cfg, mode, state);
 
     public CpuSnapshot Snapshot() => new CpuSnapshot(
         _pc,
@@ -296,6 +290,13 @@ public sealed class WwpuCpu
                 if (valid)
                 {
                     _outputs[port] = value;
+                    if (port == 1 && value == 255 && Options.Variant == CpuVariant.Network)
+                    {
+                        // Rede (autor): 255 na saída 1 limpa as entradas de rede (1 = usuário, 2 = rede).
+                        _inputs[1] = 0;
+                        _inputs[2] = 0;
+                    }
+
                     if (port == 6 && Options.Variant == CpuVariant.Gpu)
                     {
                         GpuExecutionResult gpuRes = Gpu.Execute(
@@ -347,15 +348,7 @@ public sealed class WwpuCpu
                 break;
 
             case Opcode.Cfg:
-                if (d.Mode == (byte)CfgMode.Reserved)
-                {
-                    ctx.Warnings.Add("CFG: bit 7 é reservado; nenhum efeito.");
-                }
-                else
-                {
-                    _cfg = CfgBits.With(_cfg, (CfgMode)d.Mode, d.State);
-                }
-
+                _cfg = d.Imm8; // o imediato substitui todos os modos de uma vez
                 break;
 
             case Opcode.Strx:
@@ -388,10 +381,10 @@ public sealed class WwpuCpu
     private void ExecuteAlu(Opcode op, byte a, byte b, int destination, StepContext ctx)
     {
         AluResult result = Alu.Compute(op, a, b);
-        bool isSubtraction = op == Opcode.Sub || op == Opcode.Sui;
+        // SafeMode satura só o carry real de ADD/ADI; nas demais o 9º bit é sempre 1 e não indica estouro.
         bool saturate = IsCfgOn(CfgMode.SafeMode)
             && result.Flags.Of
-            && (!isSubtraction || Options.SafeModeSaturatesSubtractionBorrow);
+            && (op == Opcode.Add || op == Opcode.Adi);
         byte written = saturate ? (byte)255 : result.R;
 
         bool flagsUpdated = !IsCfgOn(CfgMode.FlagsLock);
@@ -431,9 +424,9 @@ public sealed class WwpuCpu
         if (applied)
         {
             _registers[index] = value;
-            if (Options.R0LatchesResult && !zeroReg && index != 0)
+            if (!zeroReg && index != 0)
             {
-                _registers[0] = value; // B5: anotação antiga do autor (opção desligada por padrão)
+                _registers[0] = value; // autor: com ZeroReg desligado, R0 captura todo resultado escrito no banco
                 r0Latched = true;
             }
         }

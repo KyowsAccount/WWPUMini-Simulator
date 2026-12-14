@@ -23,14 +23,14 @@ public sealed class AssemblerTests
             XNOR R3, R4, R5
             STR R1, [5]
             LOD R2, [127]
-            IN  R1, 3
-            OUT R2, 4
+            IN  3, R1
+            OUT 4, R2
             JMP 42
             BRC ZF, 99
             LDI R7, 255
             MOV R3, R4
             HLT
-            CFG SafeMode, 1
+            CFG SafeMode
             STRX R1, [R2]
             LODX R3, [R4]
             """;
@@ -60,7 +60,7 @@ public sealed class AssemblerTests
         Assert.Equal(Isa.EncodeImmediate(Opcode.Ldi, 7, 255), res.Words[17]);
         Assert.Equal(Isa.EncodeMov(3, 4), res.Words[18]);
         Assert.Equal(Isa.EncodeSimple(Opcode.Hlt), res.Words[19]);
-        Assert.Equal(Isa.EncodeCfg((int)CfgMode.SafeMode, true), res.Words[20]);
+        Assert.Equal(Isa.EncodeCfg(1 << (int)CfgMode.SafeMode), res.Words[20]);
         Assert.Equal(Isa.EncodeIndirect(Opcode.Strx, 1, 2), res.Words[21]);
         Assert.Equal(Isa.EncodeIndirect(Opcode.Lodx, 3, 4), res.Words[22]);
     }
@@ -70,7 +70,7 @@ public sealed class AssemblerTests
     {
         AssemblyResult fixedWords = Assembler.Assemble("NOP\nLDI R1, 0x2A\nHLT");
         Assert.True(fixedWords.Success);
-        Assert.Equal(new ushort[] { 0x0000, 0x892A, 0x9800 }, fixedWords.Words);
+        Assert.Equal(new ushort[] { 0x0000, 0x2A31, 0x0013 }, fixedWords.Words);
 
         // Cenário de exportação .hex após 1 passo: PC=1 e R1=42 permanecem intactos
         AssemblyResult program = Assembler.Assemble("LDI R1, 42\nHLT");
@@ -83,11 +83,25 @@ public sealed class AssemblerTests
         Assert.True(exportRes.Success);
         string hex = HexLoader.Export(exportRes.Words);
 
-        Assert.Equal("892A\n9800", hex);
+        Assert.Equal("2A31\n0013", hex);
         Assert.True(step1.Executed);
         Assert.Equal(1, cpu.Pc);
         Assert.Equal(42, cpu.GetRegister(1));
         Assert.Equal(1, cpu.Cycles);
+    }
+
+    [Theory]
+    [InlineData("PF", 1)]
+    [InlineData("NF", 2)]
+    [InlineData("ZF", 3)]
+    [InlineData("NZF", 4)]
+    [InlineData("NOF", 5)]
+    [InlineData("OF", 6)]
+    public void Assemble_BrcNames_UseAuthorSelectorCodes(string condText, int selector)
+    {
+        AssemblyResult res = Assembler.Assemble($"BRC {condText}, 12");
+        Assert.True(res.Success);
+        Assert.Equal(selector, Isa.Decode(res.Words[0]).Cond);
     }
 
     [Theory]
@@ -107,19 +121,22 @@ public sealed class AssemblerTests
     }
 
     [Theory]
-    [InlineData("ZeroReg", CfgMode.ZeroReg, 1)]
-    [InlineData("FlagsLock", CfgMode.FlagsLock, 1)]
-    [InlineData("Debug", CfgMode.Debug, 0)]
-    [InlineData("RomMode", CfgMode.RomMode, 1)]
-    [InlineData("IgnoreJMPs", CfgMode.IgnoreJmps, 1)]
-    [InlineData("RCWCRAM", CfgMode.RcwCram, 1)]
-    [InlineData("SafeMode", CfgMode.SafeMode, 1)]
-    [InlineData("6", CfgMode.SafeMode, 0)]
-    public void Assemble_CfgModes_NamedAndNumeric(string modeText, CfgMode expected, int state)
+    [InlineData("ZeroReg", 0x01)]
+    [InlineData("FlagsLock", 0x02)]
+    [InlineData("Debug", 0x04)]
+    [InlineData("RomMode", 0x08)]
+    [InlineData("IgnoreJMPs", 0x10)]
+    [InlineData("RCWCRAM", 0x20)]
+    [InlineData("SafeMode", 0x40)]
+    [InlineData("Bit7", 0x80)]
+    [InlineData("6", 6)]
+    [InlineData("0x41", 0x41)]
+    [InlineData("0", 0)]
+    public void Assemble_CfgImmediate_NamedAndNumeric(string valueText, int expected)
     {
-        AssemblyResult res = Assembler.Assemble($"cfg {modeText}, {state}");
+        AssemblyResult res = Assembler.Assemble($"cfg {valueText}");
         Assert.True(res.Success);
-        Assert.Equal(Isa.EncodeCfg((int)expected, state != 0), Assert.Single(res.Words));
+        Assert.Equal(Isa.EncodeCfg(expected), Assert.Single(res.Words));
     }
 
     [Fact]
@@ -136,7 +153,7 @@ public sealed class AssemblerTests
                 jmp fim
             meio:
                 nop
-            fim: out r1, PORTA_SAIDA
+            fim: out PORTA_SAIDA, r1
                 hlt
             """;
 
@@ -190,6 +207,138 @@ public sealed class AssemblerTests
         Assert.Equal(2, res.LineToAddress[7]);
     }
 
+    // Sintaxe na ordem dos campos da instrução (autor, 12/12/2026): porta/flag primeiro, depois o registrador ou o alvo.
+    [Theory]
+    [InlineData("OUT 1 7")]
+    [InlineData("OUT 1, R7")]
+    [InlineData("OUT 1, 7")]
+    [InlineData("out 1 r7")]
+    public void Assemble_Out_PortFirstThenRegisterB(string source)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeOut(1, 7), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("IN 2, R5")]
+    [InlineData("IN 2 5")]
+    [InlineData("in 2 r5")]
+    public void Assemble_In_PortFirstThenWriteRegister(string source)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeIn(2, 5), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("BRC 3 127", 3)]
+    [InlineData("BRC 3, 127", 3)]
+    [InlineData("BRC ZF, 127", 3)]
+    [InlineData("BRC PF 127", 1)]
+    [InlineData("BRC 2 127", 2)]
+    [InlineData("BRC !ZF 127", 4)]
+    [InlineData("BRC NOF 127", 5)]
+    [InlineData("BRC 6 127", 6)]
+    public void Assemble_Brc_AcceptsFlagNumberOrNameWithCommaOrSpace(string source, int selector)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.True(res.Success);
+        Assert.Equal(Isa.EncodeBrc(selector, 127), res.Words[0]);
+    }
+
+    [Theory]
+    [InlineData("BRC 0, 1")]
+    [InlineData("BRC 7, 1")]
+    [InlineData("BRC 9, 1")]
+    public void Assemble_Brc_RejectsFlagOutsideOneToSix(string source)
+    {
+        Assert.False(Assembler.Assemble(source).Success);
+    }
+
+    [Theory]
+    [InlineData("OUT R7, 1", "OUT")]
+    [InlineData("IN R5, 2", "IN")]
+    public void Assemble_OldOperandOrder_GetsHintAboutPortFirst(string source, string mnemonic)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Contains(res.Errors, e => e.Line == 1 && e.Message.Contains($"{mnemonic} espera a porta primeiro"));
+    }
+
+    [Fact]
+    public void Assemble_SpaceSeparatedOperands_WorkForEveryOperandShape()
+    {
+        AssemblyResult res = Assembler.Assemble(
+            "ADD r1 r2 r3\nLDI R1 0x7F\nSTR R1 [5]\nLOD R2 [ 127 ]\nMOV R3 R4\nCFG SafeMode\nADI R1 10\nJMP 9");
+        Assert.True(res.Success);
+        Assert.Equal(
+            new[]
+            {
+                Isa.EncodeAlu(Opcode.Add, 1, 2, 3), Isa.EncodeImmediate(Opcode.Ldi, 1, 0x7F),
+                Isa.EncodeMemory(Opcode.Str, 1, 5), Isa.EncodeMemory(Opcode.Lod, 2, 127),
+                Isa.EncodeMov(3, 4), Isa.EncodeCfg(1 << (int)CfgMode.SafeMode),
+                Isa.EncodeImmediate(Opcode.Adi, 1, 10), Isa.EncodeJmp(9)
+            },
+            res.Words.ToArray());
+    }
+
+    [Theory]
+    [InlineData("ADD R1,,R2, R3")]
+    [InlineData("JMP 5,")]
+    [InlineData("ADD ,R1, R2, R3")]
+    public void Assemble_EmptyOperandOrStrayComma_IsAnError(string source)
+    {
+        Assert.False(Assembler.Assemble(source).Success);
+    }
+
+    // Coluna (1-based) do trecho com problema, para o editor apontar o lugar exato.
+    [Theory]
+    [InlineData("    FOO R1", 5)]
+    [InlineData("loop: FOO R1", 7)]
+    [InlineData("ADD R1, R2, R9", 13)]
+    [InlineData("LDI R1, 256", 9)]
+    [InlineData("JMP nowhere", 5)]
+    [InlineData("BRC XYZ, 0", 5)]
+    [InlineData("OUT 1, R9", 8)]
+    [InlineData("ADD R1, R2", 1)]
+    public void Assemble_ErrorsCarryTheColumnOfTheOffendingText(string source, int column)
+    {
+        AssemblyResult res = Assembler.Assemble(source);
+        Assert.False(res.Success);
+        Assert.Equal(column, res.Errors[0].Column);
+    }
+
+    [Fact]
+    public void Assemble_UnknownMnemonic_SuggestsTheClosestOne()
+    {
+        AssemblyDiagnostic error = Assert.Single(Assembler.Assemble("ADDD R1, R2, R3").Errors);
+        Assert.Contains("Quis dizer 'ADD'?", error.Message);
+    }
+
+    [Fact]
+    public void Assemble_UndefinedLabel_SuggestsDefinedLabelsAndDefines()
+    {
+        AssemblyResult res = Assembler.Assemble("inicio:\n    JMP inicioo\n.define LIMITE 5\n    LDI R1, LIMTE");
+        Assert.Contains(res.Errors, e => e.Line == 2 && e.Message.Contains("Quis dizer 'inicio'?"));
+        Assert.Contains(res.Errors, e => e.Line == 4 && e.Message.Contains("Quis dizer 'LIMITE'?"));
+    }
+
+    [Fact]
+    public void Assemble_UnknownFlagAndCfgMode_SuggestNames()
+    {
+        AssemblyResult res = Assembler.Assemble("BRC ZFF, 0\nCFG SafeMod");
+        Assert.Contains(res.Errors, e => e.Line == 1 && e.Message.Contains("Quis dizer 'ZF'?"));
+        Assert.Contains(res.Errors, e => e.Line == 2 && e.Message.Contains("Quis dizer 'SafeMode'?"));
+    }
+
+    [Fact]
+    public void Assemble_NothingCloseEnough_AddsNoSuggestion()
+    {
+        AssemblyDiagnostic error = Assert.Single(Assembler.Assemble("XYZZY R1").Errors);
+        Assert.DoesNotContain("Quis dizer", error.Message);
+    }
+
     [Theory]
     [InlineData("FOO R1, R2", 1)]
     [InlineData("ADD R1, R2", 1)]
@@ -197,13 +346,13 @@ public sealed class AssemblerTests
     [InlineData("LDI R1, 256", 1)]
     [InlineData("STR R1, [128]", 1)]
     [InlineData("STR R1, 5", 1)]
-    [InlineData("IN R1, 0", 1)]
-    [InlineData("IN R1, 6", 1)]
-    [InlineData("OUT R1, 7", 1)]
+    [InlineData("IN 0, R1", 1)]
+    [InlineData("IN 6, R1", 1)]
+    [InlineData("OUT 7, R1", 1)]
     [InlineData("BRC XYZ, 0", 1)]
-    [InlineData("CFG InvalidMode, 1", 1)]
+    [InlineData("CFG InvalidMode", 1)]
     [InlineData("CFG SafeMode, 2", 1)]
-    [InlineData("CFG 7, 1", 1)]
+    [InlineData("CFG 256", 1)]
     [InlineData("JMP indefinido", 1)]
     [InlineData("NOP\nl1:\nl1: HLT", 3)]
     [InlineData(".define A 1\n.define A 2", 2)]

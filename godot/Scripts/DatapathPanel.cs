@@ -42,7 +42,7 @@ public partial class DatapathPanel : VBoxContainer
             float w = MathF.Max(size.X, 680f);
             float h = MathF.Max(size.Y, 460f);
 
-            DrawRect(new Rect2(0, 0, w, h), new Color(0.082f, 0.090f, 0.114f));
+            DrawRect(new Rect2(0, 0, w, h), UiThemeFactory.BgInset);
 
             StepTrace? trace = _host.LastTrace;
             CpuSnapshot snap = _host.Cpu.Snapshot();
@@ -83,7 +83,7 @@ public partial class DatapathPanel : VBoxContainer
             Color cActiveData = UiThemeFactory.AccentWriteGreen;
             Color cActiveRead = UiThemeFactory.AccentReadBlue;
             Color cActiveCtrl = UiThemeFactory.AccentWarnAmber;
-            Color cIdleWire = new Color(0.30f, 0.34f, 0.42f, 0.85f);
+            Color cIdleWire = new Color(0.40f, 0.44f, 0.48f, 0.85f);
 
             // Barramentos e setas (sólidas = dados/endereço, tracejadas = controle/status)
             // PC -> PM (endereço)
@@ -143,9 +143,9 @@ public partial class DatapathPanel : VBoxContainer
             }
 
             bool netVariant = _host.Cpu.Options.Variant == CpuVariant.Network;
-            bool usedNet = hasStep && netVariant && _host.NetworkSwitch.Enabled && trace!.Port is { Valid: true, Port: 1 or 2 };
+            bool usedNet = hasStep && netVariant && trace!.Port is { Valid: true };
             bool usedPerif = usedGpu || usedNet;
-            bool perifActive = gpuVariant || (netVariant && _host.NetworkSwitch.Enabled);
+            bool perifActive = gpuVariant || netVariant;
 
             // E/S <-> Periférico (4BAGP ou Switch Rede)
             string linkLabel = gpuVariant ? "OUT2..6/IN1" : (netVariant ? "OUT1..2/IN1..2" : "desligada");
@@ -174,11 +174,11 @@ public partial class DatapathPanel : VBoxContainer
             DrawBlock(font, rIo, "Portas E/S", ioInfo, usedIo, trace?.Port?.Direction == PortDirection.Output ? cActiveData : cActiveRead);
 
             Color gpuAccent = perifActive ? cActiveCtrl : UiThemeFactory.TextMuted;
-            string blockTitle = netVariant ? "Rede (Switch M6)" : "4BAGP (GPU)";
+            string blockTitle = netVariant ? "Rede" : "4BAGP (GPU)";
             string blockInfo = gpuVariant
                 ? (trace?.Gpu is GpuEvent g ? $"{g.Name} ({g.X0},{g.Y0})→({g.X1},{g.Y1})" : $"OUT6={snap.Outputs[6] & 0xF}")
                 : (netVariant
-                    ? (_host.NetworkSwitch.Enabled ? $"RX0={_host.NetworkSwitch.GetRxQueueCount(0)} OUT6={snap.Outputs[6] & 0x7F}" : $"Switch OFF | OUT6={snap.Outputs[6] & 0x7F}")
+                    ? $"OUT1={snap.Outputs[1]} OUT6={snap.Outputs[6] & 0x7F}"
                     : "Só GPU / Rede");
             DrawBlock(font, rGpu, blockTitle, blockInfo, usedPerif, gpuAccent, dimmed: !perifActive);
 
@@ -259,10 +259,10 @@ public partial class DatapathPanel : VBoxContainer
 
         Label banner = new Label
         {
-            Text = "Datapath Conceitual (Figura 1) — valores e caminhos em tempo real via StepTrace",
+            Text = "Datapath conceitual (Figura 1): valores e caminhos em tempo real",
+            ThemeTypeVariation = UiThemeFactory.Caption,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        banner.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
         AddChild(banner);
 
         ScrollContainer scroll = new ScrollContainer

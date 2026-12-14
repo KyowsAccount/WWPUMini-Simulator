@@ -21,7 +21,8 @@ public partial class ProgramMemoryTab : VBoxContainer
     private int? _linkedAddress;
     private bool _suppressSelectionSignal;
 
-    public event Action<int>? SourceLineRequested;
+    /// <summary>Linha do editor pedida pela PM; o segundo valor é verdadeiro quando veio do teclado (Enter) e o foco deve ir ao editor.</summary>
+    public event Action<int, bool>? SourceLineRequested;
 
     public void Initialize(SimulatorHost host)
     {
@@ -31,8 +32,8 @@ public partial class ProgramMemoryTab : VBoxContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         AddThemeConstantOverride("separation", 6);
 
-        HBoxContainer toolbar = new HBoxContainer();
-        toolbar.AddThemeConstantOverride("separation", 8);
+        HFlowContainer toolbar = new HFlowContainer();
+        toolbar.AddThemeConstantOverride("h_separation", 8);
 
         _followPcCheck = new CheckBox { Text = "Seguir PC", ButtonPressed = true };
         Button clearBpBtn = new Button { Text = "Limpar breakpoints" };
@@ -45,7 +46,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             }
         };
 
-        _bpSummaryLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _bpSummaryLabel = new Label { Text = "0 breakpoints", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _bpSummaryLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         toolbar.AddChild(_followPcCheck);
@@ -94,12 +95,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         _tree.GuiInput += OnTreeInput;
         AddChild(_tree);
 
-        Label hint = new Label
-        {
-            Text = "Clique ou Enter na coluna BP alterna o breakpoint. Nas demais colunas, abre a linha no editor.",
-            CustomMinimumSize = new Vector2(320, 0),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
+        Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         hint.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         hint.AddThemeFontSizeOverride("font_size", 11);
         AddChild(hint);
@@ -111,8 +107,8 @@ public partial class ProgramMemoryTab : VBoxContainer
         CpuSnapshot snap = _host.Cpu.Snapshot();
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
 
-        _bpSummaryLabel.Text = $"BP ativos: {_host.Breakpoints.Count}";
-        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? 100 : 56);
+        _bpSummaryLabel.Text = $"{_host.Breakpoints.Count} breakpoint(s)";
+        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? 100 : 56); // 0b11111111 é mais largo que 0xFF
 
         for (int addr = 0; addr < WwpuCpu.ProgramSize; addr++)
         {
@@ -125,7 +121,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             item.SetText(0, hasBp ? "●" : "");
             item.SetCustomColor(0, UiThemeFactory.AccentErrorRed);
 
-            item.SetText(1, NumberFormatter.FormatByte((byte)addr, numberBase));
+            item.SetText(1, NumberFormatter.FormatAddress((byte)addr, numberBase));
             item.SetText(2, $"0x{word:X4}");
 
             item.SetText(3, _host.GetSourceLine(addr) is int line ? $"L{line}" : "-");
@@ -212,19 +208,20 @@ public partial class ProgramMemoryTab : VBoxContainer
             col = _tree.GetSelectedColumn();
         }
 
-        ActivateCell(clicked, col);
+        ActivateCell(clicked, col, fromKeyboard: false);
     }
 
+    /// <summary>Enter na célula selecionada faz o mesmo que o clique: coluna BP alterna o breakpoint, as outras vão à linha do editor.</summary>
     private void OnTreeInput(InputEvent input)
     {
         if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
         {
             _tree.AcceptEvent();
-            ActivateCell(_tree.GetSelected(), _tree.GetSelectedColumn());
+            ActivateCell(_tree.GetSelected(), _tree.GetSelectedColumn(), fromKeyboard: true);
         }
     }
 
-    private void ActivateCell(TreeItem? clicked, int col)
+    private void ActivateCell(TreeItem? clicked, int col, bool fromKeyboard)
     {
         if (clicked is null)
         {
@@ -240,14 +237,13 @@ public partial class ProgramMemoryTab : VBoxContainer
         if (col == 0)
         {
             _host.ToggleBreakpoint((byte)addr);
-            _tree.ScrollToItem(clicked);
             return;
         }
 
         _linkedAddress = addr;
         if (_host.GetSourceLine(addr) is int line)
         {
-            SourceLineRequested?.Invoke(line);
+            SourceLineRequested?.Invoke(line, fromKeyboard);
         }
     }
 

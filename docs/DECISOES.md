@@ -2,6 +2,8 @@
 
 Este documento registra todas as decisões arquiteturais e hipóteses adotadas para os pontos deixados em aberto no **Apêndice B** de `docs/WWPU_Mini_Technical_Report.md` (v1.0) e indicados no **Anexo A** do Prompt Mestre. Nenhuma hipótese foi inventada em silêncio: todas estão isoladas em `src/Wwpu.Core/SimulatorOptions.cs`, `Isa.cs`, `Alu.cs` ou `godot/gpu_commands.json`.
 
+> **Atenção:** a seção final "Decisões do autor (12/12/2026)" substitui qualquer ponto abaixo que conflite com ela (B1, B2, B4, B5, B6, B10 e as decisões 7, 12, 13 e 24).
+
 ## Resumo por Ponto em Aberto (Apêndice B)
 
 | Ref. | Ponto em aberto no relatório | Hipótese adotada no simulador | Onde está isolado / Como alterar |
@@ -29,7 +31,7 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 5. **HLT:** o `PC` permanece no endereço do `HLT` (não avança). `Step()` em CPU parada devolve `StepTrace` com `Executed = false` e aviso, sem mudar estado nem contadores.
 6. **Reset:** `WwpuCpu.Reset()` preserva a memória de programa (só `LoadProgram()` a altera). Entradas `IN 1..5` voltam a 0 (inclusive valores colocados pelo usuário).
 7. **`R0LatchesResult`:** quando ligada (e `ZeroReg` desligado), *toda* escrita em registrador (ALU, LOD, IN, MOV, LDI) é copiada também em `R0`.
-8. **`CFG`:** modo 7 (reservado) não altera o vetor e gera aviso no trace. O modo `Debug` só liga o bit; a parada do clock automático é responsabilidade da UI (M3). `SetCfg()` (modo bancada) também ignora o bit 7.
+8. **`CFG`:** [superado pela A13: o CFG agora é um imediato de 8 bits, o bit 7 é guardado e não há aviso] modo 7 (reservado) não alterava o vetor e gerava aviso no trace. O modo `Debug` só liga o bit; a parada do clock automático é responsabilidade da UI (M3). `SetCfg()` (modo bancada) também ignora o bit 7.
 9. **SafeMode + `FlagsLock`:** a saturação usa o 9º bit bruto (`q_8`) e acontece mesmo com `FlagsLock` ligado; só o armazenamento dos flags é bloqueado. Com `SafeModeFlagsUseRawResult = false`, os flags são calculados sobre o valor saturado (`q = 0x1FF`).
 10. **STRX/LODX:** `STRX Rs,[Rj]` usa `A=Rs`, `B=Rj`; `LODX Rd,[Rj]` usa `A=Rd`, `B=Rj`. No modo `Port6` o campo `B` é ignorado. Com `MaskIndirectRamAddress = false`, endereço ≥ 128 ignora o acesso com aviso (`LODX` grava 0 no destino). `STRX/LODX` fora da variante `Network` = NOP com aviso.
 11. **GPU (M5):** o M1 só guarda o valor de `OUT 2..6`; nenhum comando é disparado e `IN 1` não tem retorno de GPU ainda. `StepTrace.Gpu` e `GpuEvent` são apenas espaço reservado.
@@ -49,7 +51,7 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 ## Decisões de implementação do M4 (Inspetor, Trace CSV e Datapath)
 
 18. **Desempenho em execução contínua:** durante `Executar`, apenas a aba central ativa é atualizada por lote de quadro (para não degradar o clock de até 2000 Hz); ao pausar, dar `Passo`, reiniciar ou trocar de aba, todas as abas são atualizadas.
-19. **Modo bancada e edição direta:** o modo bancada de `CFG` (bits `0..6`; bit 7 permanece reservado e bloqueado) só pode ser editado com a CPU pausada; edições por duplo clique na RAM escrevem diretamente na célula via `WwpuCpu.WriteRam`.
+19. **Modo bancada e edição direta:** o modo bancada de `CFG` (agora os 8 bits, o 7 inclusive; antes o bit 7 era bloqueado) só pode ser editado com a CPU pausada; edições por duplo clique na RAM escrevem diretamente na célula via `WwpuCpu.WriteRam`.
 20. **Exportação CSV e `Estado completo`:** a exportação do trace gera CSV RFC 4180 das até 1000 linhas do buffer circular; `Estado completo` copia os valores atuais (dec/hex/bin/status) em TSV para a área de transferência via `DisplayServer.ClipboardSet`.
 
 ## Decisões de implementação do M5 (GPU 4BAGP)
@@ -63,3 +65,51 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 24. **Switch virtual da variante `Network` (`VirtualNetworkSwitch`):** implementado em `src/Wwpu.Core/VirtualNetworkSwitch.cs` **fora** de `WwpuCpu` (conforme Anexo A6 / `SPEC §1`), interagindo exclusivamente via `StepTrace` e `SetInput`. Como o relatório técnico (§9.2) declara que o protocolo de pacotes não foi definido no hardware, adota-se protocolo provisório e desacoplado: `OUT 2` = nó destino (`0..N-1` ou `0xFF` broadcast), `OUT 1` = transmite byte, `IN 1` = lê/consome cabeça da fila FIFO RX (até 16 bytes/nó), `IN 2` = status RX (`bit 0=pronto`, `bits 1..2=nó origem`, `bits 4..7=quantidade`). `OUT 6` permanece reservada ao endereço indireto de `STRX`/`LODX`. Na UI, o switch inicia desligado para não sobrescrever `IN 1`/`IN 2` até o usuário ativá-lo na aba `Portas & Perif.`.
 25. **Exportação desktop:** `export_presets.cfg` fica fora do controle de versão (`.gitignore`); o modelo `godot/export_presets.cfg.example` e o script `scripts/export_desktop.sh` documentam e automatizam a geração dos pacotes Linux/Windows com `textures/` e `gpu_commands.json` editáveis ao lado do executável.
 
+## Decisões de implementação do ciclo de melhorias (etapas 3 e 4, 12–13/12/2026)
+
+26. **Núcleo × interface (etapa 4a):** toda a lógica de sessão saiu de `godot/` para `Wwpu.Core` (`SimulatorHost`, `NumberFormatter`/`NumberBase`, `ClockScale`, `LampFit`, `GpuCommandTable.LoadFirstExisting`). A UI só desenha. `Main` virou classe parcial (`Main.cs`, `.Layout`, `.Run`, `.Files`) sem mudar comportamento. Motivo: poder testar tudo com xUnit e, no futuro, reaproveitar o núcleo na V1.
+27. **`RunBatch` e `StopReason`:** a execução em lote devolve o porquê de parar (`Halted` > `DebugMode` > `Breakpoint` > `CycleLimit`); um breakpoint no PC inicial não interrompe o lote (senão "Executar" não sairia do lugar).
+28. **Trace de 1000 linhas:** só as últimas 1000 linhas de um lote viram linhas de UI; "Até HLT/BP" num laço infinito volta em ~0,25 s em vez de ~2 s.
+29. **Diagnósticos com coluna e sugestão:** `AssemblyDiagnostic` ganhou `Column`; "Quis dizer 'X'?" usa distância de edição (limite 1 para ≤ 4 letras, senão 2). Clicar no erro leva o cursor ao trecho.
+30. **Identidade visual (etapa 4b):** paleta e variações de tema em `UiThemeFactory` (fundo carvão azulado; acento vermelho-redstone `#ff6b5e`; âmbar `#ffb938` só nas lâmpadas). Rótulos em sem-serifa, dados em monoespaçada. Registradores como linhas de 8 lâmpadas ficou **adiado** (aguarda aval).
+31. **Janela de referência (`F1`) e `InstructionCatalog`:** a documentação das instruções vive no núcleo (testada), não em texto solto na UI. As entradas `STRX`/`LODX` dizem "Variante Network (rede)".
+32. **Acessibilidade verificável:** `check_ui_contrast.gd` lê a paleta do próprio tema (tipo `Palette`) e falha abaixo de 4,5:1 (texto) ou 3:1 (bordas). A moldura decorativa da tela de lâmpadas (1,67:1) está fora do requisito: não é um controle.
+33. **Compilador:** só projeto (`docs/COMPILADOR.md`); nada implementado. Decisões que dependem do autor estão listadas lá.
+
+## Decisões do compilador de C e Python (13/12/2026)
+
+34. **Linguagens e tipo:** C e Python para a mesma AST; só `u8` (0..255), aritmética sempre de 8 bits (constantes dobradas com a mesma regra). `int` vira `u8` com aviso.
+35. **Comparações por carry:** `a > b` é o carry (`OF`) de `a + ~b` (`NAND; ADD; BRC OF`); igualdade por `SUB` + `ZF`. A técnica antiga do `docs/COMPILADOR.md` (XOR + SUB + PF) foi trocada: o carry do `ADD` é real (A4).
+36. **Registradores:** R0 nunca é usado e nenhum modo do `CFG` é ligado sem um `cfg(valor)` explícito. Variáveis mais usadas ficam em R7..; o resto na RAM. Com `cfg` do modo 6 (SafeMode) somas, `*` e `<<` constantes não são dobradas.
+40. **`cfg` em C e Python (13/12/2026, a pedido do autor):** `cfg(valor)` escreve o CFG como a instrução (um imediato de 8 bits; constantes `ZeroReg`, `FlagsLock`, `Debug`, `RomMode`, `IgnoreJMPs`, `RCWCRAM`, `SafeMode`, `Bit7` ligadas por `|`, e que o programa pode redeclarar). Só os bits 0 (ZeroReg), 2 (Debug), 6 (SafeMode) e 7 podem ficar ligados: valor com os bits 1, 3, 4 ou 5 é **erro de compilação** (a mensagem aponta o assembly). No assembly o `CFG` aceita qualquer valor de 0 a 255 (A13). A forma antiga `cfg(modo, estado)` é erro com a explicação. Coberto por `CfgEndToEndTests` e `CfgImmediateTests`.
+37. **Funções expandidas no lugar** (sem pilha, sem recursão); divisão por zero em tempo de execução dá `/` = 255 e `%` = dividendo (a máquina não tem trap); divisor constante zero é erro.
+38. **Vetor com índice variável:** cadeia de comparações (4 instruções/elemento) em Normal/GPU; `OUT 6` + `STRX`/`LODX` na Network. Índice fora do vetor é indefinido (cai no último elemento).
+39. **Interface:** o `AssemblyResult` que a interface vê tem `AddressToLine`/`LineToAddress` em linhas do código-fonte (`ProgramBuilder`); o assembly gerado fica em `SimulatorHost.GeneratedAssembly`.
+
+## Revisão do PR #2 do Codex (14/12/2026)
+
+41. **Debug vale para lotes:** com o modo `Debug` ligado, "Executar N" e "Até HLT/BP" não executam nada e avisam; só o `Passo` avança (SPEC §4). Um lote que liga o Debug para logo depois da instrução que o ligou. Antes o lote ainda rodava uma instrução e "Executar N" ignorava o modo.
+42. **`.hex` aberto tem mapa linha↔endereço:** o editor mostra a desmontagem (uma linha por palavra), então `SimulatorHost.GetSourceLine`/`GetProgramAddress` mapeiam `endereço + 1` ↔ linha; programa montado ou compilado tem precedência. Um `.hex` inválido não troca o programa nem o mapa.
+43. **Endereços não têm sinal:** `NumberFormatter.FormatAddress` segue a base escolhida (binário incluso), mas "Com sinal" mostra o decimal (255 nunca vira -1). Vale para a coluna "End." da PM e para o PC do inspetor.
+44. **Arquivos que abrem como programa:** só `.asm .as .c .h .py .hex` (os filtros do diálogo Abrir). Outro tipo arrastado é recusado com aviso: virar "arquivo corrente" o deixaria à mercê do Ctrl+S.
+45. **Papéis `[Ra][Rb][Rd]`** vêm do que a instrução realmente leu/escreveu (`RegisterRoles`, no Core); `STRX`/`LODX` fora da Network e opcodes indefinidos (executam como NOP) não marcam registrador.
+46. **Não portado do PR:** o switch virtual da rede e tudo que dependia dele (A8/P5). Registro completo em `docs/REVISAO_EXECUCAO.md`.
+47. **Janela ou tela cheia (14/12/2026, a pedido do autor):** `F11` e a caixa "Tela cheia (F11)" usam `Window.Mode` (`Fullscreen`, sem borda, cobrindo o monitor; ao sair o Godot devolve o tamanho e a posição anteriores). Preferência em `user://settings.cfg` (`ui/fullscreen`), aplicada na abertura.
+
+## Decisões do autor (12/12/2026) — normativas
+
+| # | Decisão | Substitui |
+|---|---|---|
+| A1 | Palavra de 16 bits (bit 0 = LSB): opcode `[4:0]`; A/porta/flag/modo `[7:5]`; B `[10:8]`; escrita D `[13:11]`; imediato, alvo do PC e endereço da RAM `[15:8]`. Bits não usados são ignorados e gravados como 0. | B1 |
+| A2 | BRC: `1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF`; `0` e `7` nunca desviam. | B2, #13 |
+| A3 | `NF = PF AND NOT OF` (MSB e não carry out). | B4 |
+| A4 | 9º bit sempre ligado em `SUB`, `SUI`, `NAND`, `NOR` e `XNOR`. | B4 |
+| A5 | `SafeMode` satura em 255 só o carry real de `ADD`/`ADI` (P1); nas demais o 9º bit é sempre 1 e o byte não satura. Opção `SafeModeSaturatesSubtractionBorrow` removida. | B6 |
+| A6 | `ZeroReg` desligado: `R0` captura todo resultado escrito no banco de registradores. Ligado: `R0` bloqueado em hardware (não lê, não escreve, não captura). Opção `R0LatchesResult` removida. | B5, #7 |
+| A7 | Assembly na ordem dos campos: `OUT porta, Rb`, `IN porta, Rd`, `BRC flag, alvo`, `JMP alvo`. Separador vírgula ou espaço; `R7` ou só `7` em `IN`/`OUT` (P3, P4). | M2 (#12, #13) |
+| A8 | Rede conforme o documento oficial (`OUT 1` controle, `OUT 2` dado, `OUT 3` IP, `OUT 6` índice, `IN 1` usuário, `IN 2` rede; `255` em `OUT 1` limpa `IN 1` e `IN 2`; mensagem de até 16 bytes terminada em 250). Sem simulação de entrega de pacotes (P5). `VirtualNetworkSwitch`, eco, loopback e o exemplo 08 removidos. | #24 |
+| A9 | ~~`CFG`: modo em `[7:5]`, estado em `[8]` (P6).~~ **Substituída pela A13.** | B1 (CFG) |
+| A10 | RAM de 128 endereços = 7 bits (`[14:8]`); indireto mascara com `& 0x7F`. | B10 |
+| A11 | Confirmados como estão (P7): Reset zera tudo menos a PM; HLT mantém o PC e só Reset retoma; `RomMode` vence `RCWCRAM`; PF/ZF olham o resultado bruto antes de saturar; opcodes 23–31 e `STRX`/`LODX` fora da Network agem como NOP com aviso. | — |
+| A12 | Códigos provisórios 1..14 da GPU mantidos (P8). `DEC` não existe no ISA (P2). | B8 |
+| A13 | **`CFG` é um imediato de 8 bits** (13/12/2026, o autor corrigiu a A9): o imediato fica em `[15:8]`, cada bit liga (`1`) ou desliga (`0`) o modo do bit correspondente e o valor **substitui** o CFG inteiro; `CFG 0` desliga todos. Os 8 bits existem (o 7 não tem função definida, mas é guardado). No assembly: número, `.define` ou nomes ligados por `|`. | A9, P6 |

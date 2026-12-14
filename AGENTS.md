@@ -7,10 +7,12 @@
 
 ## Arquitetura da Solução
 - `src/Wwpu.Core/`: biblioteca C# pura (`net8.0`, `Nullable=enable`, tipos explícitos, determinística, **ZERO** referência ao Godot).
-- Toda a lógica da CPU vive em `Wwpu.Core`. `Step()` executa 1 instrução e retorna `StepTrace` (registro imutável); a UI, o log e o datapath consomem apenas `StepTrace` e snapshots.
+- Toda a lógica vive em `Wwpu.Core`: a CPU (`Step()` devolve `StepTrace`, registro imutável), o montador e a **sessão** (`SimulatorHost`: programa montado, traces, histórico de OUT, breakpoints, `RunBatch` com `StopReason`), formatação numérica (`NumberFormatter`), escala do clock (`ClockScale`), ajuste da tela (`LampFit`) e a referência das instruções da janela F1 (`InstructionCatalog`). A UI só desenha e liga eventos; não decide regra nenhuma.
+- Na UI, `Main` é uma classe parcial dividida por responsabilidade: `Main.cs` (ciclo de vida, laço por quadro, atalhos), `Main.Layout.cs`, `Main.Run.cs`, `Main.Files.cs`.
+- `src/Wwpu.Compiler/`: compilador de C e Python para assembly (`net8.0`, só depende de `Wwpu.Core`). `ProgramBuilder` entrega o programa montado com linhas do código-fonte; `docs/COMPILADOR.md` descreve decisões e limites.
 - `tests/Wwpu.Tests/`: testes automatizados em xUnit (`net8.0`).
 - `godot/`: projeto Godot 4.7.2 .NET (`Wwpu.Godot.csproj`), sem addons externos, consumindo `Wwpu.Core`.
-- Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs`, `Alu.ComputeNf()` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.
+- Hipóteses em aberto (Apêndice B) ficam isoladas em `SimulatorOptions.cs`, `Isa.cs` e `godot/gpu_commands.json` — documente qualquer ajuste em `docs/DECISOES.md`.
 
 ## Comandos Padrão
 - Compilar tudo: `dotnet build WwpuMiniSimulator.sln --nologo -v q`
@@ -33,5 +35,5 @@
 - Uma tarefa por vez, com critério de pronto objetivo; sem refatoração fora do escopo.
 - Edite por trechos/diffs; nunca despeje arquivos inteiros no chat.
 - Bug travado: após 3 tentativas falhas, pare e registre em `docs/BUG.md` (resolver em conversa nova com `Neon Extra`).
-- Ao fim do marco: atualize `docs/HANDOFF.md` (**máx. 40 linhas**), faça commit com mensagem curta + push, responda em **até 10 linhas** e imprima:
+- Ao fim do marco: atualize `docs/HANDOFF.md` (documento vivo e completo: estado, ambiente, comandos, decisões, armadilhas e pendências, para quem chega sem contexto), faça commit com mensagem curta + push, responda em **até 10 linhas** e imprima:
   `PRÓXIMO: <planejador> + <executor>, conversa nova`

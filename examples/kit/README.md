@@ -31,7 +31,7 @@ Selecione a variante antes de abrir cada arquivo. Use **Até HLT/BP** e compare 
 - **04** — Depois de carregar, abra **Portas & Perif.**. Digite 20 em IN 1 e 7 em IN 2. Confirme cada campo com Enter. Execute. Para o extra, use **Ctrl+R**, digite 255 e 1 e execute de novo. Reiniciar ou montar zera as entradas. A operação XOR liga os bits que diferem entre os dois valores.
 - **05** — Clique em **Até HLT/BP**. A CPU pausa no ciclo 1 com Debug ligado. Outro clique deve manter o ciclo 1. Pressione **F10** duas vezes. No ciclo 2, R1 vale 41. No ciclo 3, Debug desliga. Clique em **Até HLT/BP** para terminar no ciclo 7.
 - **06** — Selecione **GPU** e escala **1×1**. A tela deve mostrar as duas diagonais. O programa consulta os 256 pixels do buffer e conta quantos estão ligados e desligados. Use **Até HLT/BP** para evitar a espera do clock de tempo real.
-- **07** — Selecione **Network**. Em **Portas & Perif.**, deixe o switch virtual desligado e o modo indireto em **OUT 6 (padrão hardware)**. O endereço 133 usa os sete bits inferiores e vira 5. Confira `RAM[0x05] = 165` na coluna **Dec**. Este caso testa a memória indireta da variante, sem enviar pacotes.
+- **07** — Selecione **Network**. Em **Portas & Perif.**, deixe o modo indireto em **OUT 6 (padrão hardware)**. O endereço 133 usa os sete bits inferiores e vira 5. Confira `RAM[0x05] = 165` na coluna **Dec**. Este caso testa a memória indireta da variante, sem enviar pacotes.
 
 ## 3. Execute as referências em C e Python
 

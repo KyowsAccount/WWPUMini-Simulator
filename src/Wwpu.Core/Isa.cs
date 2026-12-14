@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Wwpu.Core;
 
@@ -41,9 +42,9 @@ public enum InstructionFormat
     RegImm,
     /// <summary>STR/LOD: A e endereço de 7 bits.</summary>
     RamDirect,
-    /// <summary>IN: porta [10:8] e destino D.</summary>
+    /// <summary>IN: porta [7:5] e destino D [13:11].</summary>
     In,
-    /// <summary>OUT: porta [10:8] e Rb.</summary>
+    /// <summary>OUT: porta [7:5] e Rb [10:8].</summary>
     Out,
     /// <summary>MOV: A e D.</summary>
     Mov,
@@ -59,15 +60,15 @@ public enum InstructionFormat
     Undefined
 }
 
-/// <summary>Seletores de condição do BRC (hipótese A3: 0 e 7 reservados, nunca desviam).</summary>
+/// <summary>Seletores de condição do BRC definidos pelo autor: 1=PF 2=NF 3=ZF 4=!ZF 5=!OF 6=OF; 0 e 7 nunca desviam.</summary>
 public enum BrcCondition : byte
 {
-    Of = 1,
-    NotOf = 2,
+    Pf = 1,
+    Nf = 2,
     Zf = 3,
     NotZf = 4,
-    Pf = 5,
-    Nf = 6
+    NotOf = 5,
+    Of = 6
 }
 
 /// <summary>
@@ -85,8 +86,6 @@ public sealed record DecodedInstruction(
     byte Addr7,
     byte Port,
     byte Cond,
-    byte Mode,
-    bool State,
     byte Target)
 {
     /// <summary>Opcode (valores fora do enum quando <see cref="IsDefined"/> é falso).</summary>
@@ -99,16 +98,41 @@ public sealed record DecodedInstruction(
     public string Mnemonic => IsDefined ? Opcode.ToString().ToUpperInvariant() : "???";
 }
 
+/// <summary>Papel de um campo da palavra de 16 bits (a UI só mapeia o tipo para uma cor).</summary>
+public enum FieldKind
+{
+    Opcode,
+    RegA,
+    RegB,
+    RegD,
+    Port,
+    Flag,
+    Mode,
+    State,
+    Immediate,
+    Target,
+    RamAddress,
+    Unused
+}
+
+/// <summary>Trecho contíguo [Hi:Lo] da palavra de instrução.</summary>
+public readonly record struct FieldSpan(string Name, int Hi, int Lo, FieldKind Kind);
+
 /// <summary>
-/// Codificação de instruções do simulador (hipótese B1). TODA a codificação fica aqui:
-/// para trocar o layout de bits basta alterar este arquivo.
+/// Codificação de instruções (layout definido pelo autor em 12/12/2026, bit 0 = LSB):
+/// opcode [4:0]; A / porta / flag / modo [7:5]; B [10:8]; registrador de escrita D [13:11];
+/// imediato, alvo do PC ou endereço da RAM [15:8] (a RAM tem 128 endereços: 7 bits, [14:8]).
+/// Cada instrução lê só os campos que usa; os demais bits são ignorados e gravados como 0.
+/// TODA a codificação fica aqui: para trocar o layout basta alterar este arquivo.
 /// </summary>
 public static class Isa
 {
-    public const int OpcodeShift = 11;
-    public const int FieldAShift = 8;
-    public const int FieldBShift = 5;
-    public const int FieldDShift = 2;
+    public const int OpcodeMask = 0x1F;
+    public const int FieldAShift = 5;
+    public const int FieldBShift = 8;
+    public const int FieldDShift = 11;
+    /// <summary>Imediato de 8 bits, alvo do PC e endereço da RAM começam aqui (e se sobrepõem a B e D).</summary>
+    public const int HighByteShift = 8;
 
     /// <summary>Maior opcode definido (LODX = 10110).</summary>
     public const byte MaxDefinedOpcode = (byte)Opcode.Lodx;
@@ -144,7 +168,7 @@ public static class Isa
 
     public static DecodedInstruction Decode(ushort word)
     {
-        byte opcodeValue = (byte)(word >> OpcodeShift);
+        byte opcodeValue = (byte)(word & OpcodeMask);
         byte a = (byte)((word >> FieldAShift) & 0x7);
         return new DecodedInstruction(
             Word: word,
@@ -153,16 +177,14 @@ public static class Isa
             A: a,
             B: (byte)((word >> FieldBShift) & 0x7),
             D: (byte)((word >> FieldDShift) & 0x7),
-            Imm8: (byte)(word & 0xFF),
-            Addr7: (byte)(word & 0x7F),
+            Imm8: (byte)(word >> HighByteShift),
+            Addr7: (byte)((word >> HighByteShift) & 0x7F),
             Port: a,
             Cond: a,
-            Mode: a,
-            State: (word & 0x1) != 0,
-            Target: (byte)(word & 0xFF));
+            Target: (byte)(word >> HighByteShift));
     }
 
-    /// <summary>ADD, SUB, AND, OR, XOR, NAND, NOR, XNOR: [15:11]=op [10:8]=A [7:5]=B [4:2]=D.</summary>
+    /// <summary>ADD, SUB, AND, OR, XOR, NAND, NOR, XNOR: op[4:0] A[7:5] B[10:8] D[13:11].</summary>
     public static ushort EncodeAlu(Opcode op, int a, int b, int d)
     {
         if (!IsAlu(op) || op == Opcode.Adi || op == Opcode.Sui)
@@ -173,7 +195,7 @@ public static class Isa
         return Pack(op, Reg(a), (Reg(b) << FieldBShift) | (Reg(d) << FieldDShift));
     }
 
-    /// <summary>ADI, SUI, LDI: [15:11]=op [10:8]=A [7:0]=imm8.</summary>
+    /// <summary>ADI, SUI, LDI: op[4:0] A[7:5] imm8[15:8].</summary>
     public static ushort EncodeImmediate(Opcode op, int a, int imm)
     {
         if (op != Opcode.Adi && op != Opcode.Sui && op != Opcode.Ldi)
@@ -181,10 +203,10 @@ public static class Isa
             throw new ArgumentException("Opcode não usa imediato de 8 bits.", nameof(op));
         }
 
-        return Pack(op, Reg(a), Range(imm, 0, 255, nameof(imm)));
+        return Pack(op, Reg(a), Range(imm, 0, 255, nameof(imm)) << HighByteShift);
     }
 
-    /// <summary>STR, LOD: [15:11]=op [10:8]=A [6:0]=endereço.</summary>
+    /// <summary>STR, LOD: op[4:0] A[7:5] endereço[14:8] (7 bits).</summary>
     public static ushort EncodeMemory(Opcode op, int a, int address)
     {
         if (op != Opcode.Str && op != Opcode.Lod)
@@ -192,34 +214,34 @@ public static class Isa
             throw new ArgumentException("Opcode não é STR/LOD.", nameof(op));
         }
 
-        return Pack(op, Reg(a), Range(address, 0, 127, nameof(address)));
+        return Pack(op, Reg(a), Range(address, 0, 127, nameof(address)) << HighByteShift);
     }
 
-    /// <summary>IN: [15:11]=op [10:8]=porta [4:2]=D.</summary>
+    /// <summary>IN: op[4:0] porta[7:5] D[13:11].</summary>
     public static ushort EncodeIn(int port, int d) =>
         Pack(Opcode.In, Range(port, 0, 7, nameof(port)), Reg(d) << FieldDShift);
 
-    /// <summary>OUT: [15:11]=op [10:8]=porta [7:5]=B.</summary>
+    /// <summary>OUT: op[4:0] porta[7:5] B[10:8].</summary>
     public static ushort EncodeOut(int port, int b) =>
         Pack(Opcode.Out, Range(port, 0, 7, nameof(port)), Reg(b) << FieldBShift);
 
-    /// <summary>MOV: [15:11]=op [10:8]=A [4:2]=D.</summary>
+    /// <summary>MOV: op[4:0] A[7:5] D[13:11].</summary>
     public static ushort EncodeMov(int a, int d) =>
         Pack(Opcode.Mov, Reg(a), Reg(d) << FieldDShift);
 
-    /// <summary>JMP: [15:11]=op [7:0]=alvo.</summary>
+    /// <summary>JMP: op[4:0] alvo[15:8].</summary>
     public static ushort EncodeJmp(int target) =>
-        Pack(Opcode.Jmp, 0, Range(target, 0, 255, nameof(target)));
+        Pack(Opcode.Jmp, 0, Range(target, 0, 255, nameof(target)) << HighByteShift);
 
-    /// <summary>BRC: [15:11]=op [10:8]=condição [7:0]=alvo.</summary>
+    /// <summary>BRC: op[4:0] flag[7:5] alvo[15:8].</summary>
     public static ushort EncodeBrc(int cond, int target) =>
-        Pack(Opcode.Brc, Range(cond, 0, 7, nameof(cond)), Range(target, 0, 255, nameof(target)));
+        Pack(Opcode.Brc, Range(cond, 0, 7, nameof(cond)), Range(target, 0, 255, nameof(target)) << HighByteShift);
 
-    /// <summary>CFG: [15:11]=op [10:8]=modo [0]=estado.</summary>
-    public static ushort EncodeCfg(int mode, bool state) =>
-        Pack(Opcode.Cfg, Range(mode, 0, 7, nameof(mode)), state ? 1 : 0);
+    /// <summary>CFG: op[4:0] imediato[15:8]. Cada bit do imediato liga (1) ou desliga (0) um modo; o CFG inteiro é substituído.</summary>
+    public static ushort EncodeCfg(int value) =>
+        Pack(Opcode.Cfg, 0, Range(value, 0, 255, nameof(value)) << HighByteShift);
 
-    /// <summary>STRX/LODX: [15:11]=op [10:8]=A [7:5]=B.</summary>
+    /// <summary>STRX/LODX: op[4:0] A[7:5] B[10:8].</summary>
     public static ushort EncodeIndirect(Opcode op, int a, int b)
     {
         if (op != Opcode.Strx && op != Opcode.Lodx)
@@ -230,7 +252,7 @@ public static class Isa
         return Pack(op, Reg(a), Reg(b) << FieldBShift);
     }
 
-    /// <summary>NOP e HLT: [15:11]=op, demais bits 0.</summary>
+    /// <summary>NOP e HLT: só o opcode, demais bits 0.</summary>
     public static ushort EncodeSimple(Opcode op)
     {
         if (op != Opcode.Nop && op != Opcode.Hlt)
@@ -241,8 +263,37 @@ public static class Isa
         return Pack(op, 0, 0);
     }
 
-    private static ushort Pack(Opcode op, int fieldA, int low) =>
-        (ushort)(((int)op << OpcodeShift) | (fieldA << FieldAShift) | low);
+    /// <summary>
+    /// Campos de cada formato, do bit 15 ao bit 0, cobrindo a palavra inteira sem sobreposição.
+    /// A UI usa esta tabela para colorir bits e montar a legenda, sem conhecer posições.
+    /// </summary>
+    public static IReadOnlyList<FieldSpan> FieldSpans(InstructionFormat format) => format switch
+    {
+        InstructionFormat.Alu3 => new[] { Unused(15, 14), RegD(13, 11), RegB(10, 8), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.RegImm => new[] { new FieldSpan("imm", 15, 8, FieldKind.Immediate), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.RamDirect => new[] { Unused(15, 15), new FieldSpan("end. RAM", 14, 8, FieldKind.RamAddress), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.In => new[] { Unused(15, 14), RegD(13, 11), Unused(10, 8), new FieldSpan("porta", 7, 5, FieldKind.Port), OpcodeSpan },
+        InstructionFormat.Out => new[] { Unused(15, 11), RegB(10, 8), new FieldSpan("porta", 7, 5, FieldKind.Port), OpcodeSpan },
+        InstructionFormat.Mov => new[] { Unused(15, 14), RegD(13, 11), Unused(10, 8), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.Jmp => new[] { new FieldSpan("alvo", 15, 8, FieldKind.Target), Unused(7, 5), OpcodeSpan },
+        InstructionFormat.Brc => new[] { new FieldSpan("alvo", 15, 8, FieldKind.Target), new FieldSpan("flag", 7, 5, FieldKind.Flag), OpcodeSpan },
+        InstructionFormat.Cfg => new[] { new FieldSpan("modos", 15, 8, FieldKind.Mode), Unused(7, 5), OpcodeSpan },
+        InstructionFormat.Indirect => new[] { Unused(15, 11), RegB(10, 8), RegA(7, 5), OpcodeSpan },
+        _ => new[] { Unused(15, 5), OpcodeSpan }
+    };
+
+    private static readonly FieldSpan OpcodeSpan = new FieldSpan("opcode", 4, 0, FieldKind.Opcode);
+
+    private static FieldSpan Unused(int hi, int lo) => new FieldSpan("n/u", hi, lo, FieldKind.Unused);
+
+    private static FieldSpan RegA(int hi, int lo) => new FieldSpan("A", hi, lo, FieldKind.RegA);
+
+    private static FieldSpan RegB(int hi, int lo) => new FieldSpan("B", hi, lo, FieldKind.RegB);
+
+    private static FieldSpan RegD(int hi, int lo) => new FieldSpan("D", hi, lo, FieldKind.RegD);
+
+    private static ushort Pack(Opcode op, int fieldA, int high) =>
+        (ushort)((int)op | (fieldA << FieldAShift) | high);
 
     private static int Reg(int value) => Range(value, 0, 7, "registrador");
 

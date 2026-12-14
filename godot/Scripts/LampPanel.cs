@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
 
@@ -19,6 +20,7 @@ public partial class LampPanel : PanelContainer
     private CheckBox _bloomCheck = null!;
     private CheckBox _bufferCheck = null!;
     private Label _textureSourceLabel = null!;
+    private ScrollContainer _screenScroll = null!;
     private Label _charDisplayStubLabel = null!;
     private Label _numberDisplayStubLabel = null!;
 
@@ -46,41 +48,39 @@ public partial class LampPanel : PanelContainer
         // Cabeçalho + controles visuais da grade
         HBoxContainer header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
-        Label title = new Label { Text = "TELA DE LÂMPADAS" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentWarnAmber);
+        Label title = new Label { Text = "Tela de lâmpadas", ThemeTypeVariation = UiThemeFactory.PanelTitle };
         header.AddChild(title);
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _textureSourceLabel = new Label
         {
             Text = "",
+            ThemeTypeVariation = UiThemeFactory.Caption,
             TooltipText = "Coloque lamp_off.png e lamp_on.png em godot/textures/ ou ./textures/ para substituir."
         };
-        _textureSourceLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        _textureSourceLabel.AddThemeFontSizeOverride("font_size", 11);
         header.AddChild(_textureSourceLabel);
         root.AddChild(header);
 
         HFlowContainer toolbar = new HFlowContainer();
         toolbar.AddThemeConstantOverride("h_separation", 8);
-        toolbar.AddThemeConstantOverride("v_separation", 4);
 
         Label scaleLabel = new Label { Text = "Escala:" };
-        _scaleOption = new OptionButton { AccessibilityName = "Escala dos pixels" };
+        _scaleOption = new OptionButton { AccessibilityName = "Escala da tela", TooltipText = "Cada pixel da tela da CPU vira 1×1 ou 2×2 lâmpadas." };
         _scaleOption.AddItem("1×1 (16×16)", 1);
         _scaleOption.AddItem("2×2 (32×32)", 2);
         _scaleOption.Selected = settings.PixelScale == 2 ? 1 : 0;
         _scaleOption.ItemSelected += _ => ApplyDisplaySettings();
 
-        Label zoomLabel = new Label { Text = "Zoom:" };
+        Label zoomLabel = new Label { Text = "Lâmpada:" };
         _zoomSlider = new HSlider
         {
-            AccessibilityName = "Tamanho da lâmpada em pixels",
             MinValue = 8,
             MaxValue = 32,
             Step = 8,
             Value = settings.LampSizePx,
-            CustomMinimumSize = new Vector2(84, 20),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            CustomMinimumSize = new Vector2(96, 20),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            AccessibilityName = "Tamanho da lâmpada (px)",
+            TooltipText = "Tamanho das lâmpadas; se não couber, a tela se ajusta sozinha."
         };
         _zoomValueLabel = new Label { Text = $"{settings.LampSizePx} px", CustomMinimumSize = new Vector2(44, 0) };
         _zoomSlider.ValueChanged += _ => ApplyDisplaySettings();
@@ -118,8 +118,7 @@ public partial class LampPanel : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        Label screenLabel = new Label { Text = "TELA (16×16)" };
-        screenLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        Label screenLabel = new Label { Text = "Tela (16×16)", ThemeTypeVariation = UiThemeFactory.Caption };
         screenBox.AddChild(screenLabel);
 
         ScrollContainer screenScroll = new ScrollContainer
@@ -127,6 +126,8 @@ public partial class LampPanel : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
+        _screenScroll = screenScroll;
+        _screenScroll.Resized += () => ApplyDisplaySettings(emitSignal: false);
         CenterContainer screenCenter = new CenterContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -135,7 +136,14 @@ public partial class LampPanel : PanelContainer
         _screenMatrix = new LampMatrixControl();
         screenCenter.AddChild(_screenMatrix);
         screenScroll.AddChild(screenCenter);
-        screenBox.AddChild(screenScroll);
+        PanelContainer bezel = new PanelContainer
+        {
+            ThemeTypeVariation = UiThemeFactory.Bezel,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        bezel.AddChild(screenScroll);
+        screenBox.AddChild(bezel);
         gridsRow.AddChild(screenBox);
 
         _bufferSection = new VBoxContainer
@@ -143,8 +151,7 @@ public partial class LampPanel : PanelContainer
             Visible = settings.ShowVideoBuffer,
             SizeFlagsVertical = SizeFlags.ShrinkBegin
         };
-        Label bufferLabel = new Label { Text = "BUFFER DE VÍDEO" };
-        bufferLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        Label bufferLabel = new Label { Text = "Buffer de vídeo", ThemeTypeVariation = UiThemeFactory.Caption };
         _bufferSection.AddChild(bufferLabel);
 
         PanelContainer bufferFrame = new PanelContainer();
@@ -157,15 +164,14 @@ public partial class LampPanel : PanelContainer
         // Displays inferiores (stubs até o M5 completar a 4BAGP)
         HBoxContainer stubRow = new HBoxContainer();
         stubRow.AddThemeConstantOverride("separation", 8);
-        stubRow.AddChild(CreateStubPanel("DISPLAY DE CARACTERES (stub)", "----------------", out _charDisplayStubLabel));
-        stubRow.AddChild(CreateStubPanel("DISPLAY DE NÚMERO — 7 SEG (stub)", "000", out _numberDisplayStubLabel));
+        stubRow.AddChild(CreateStubPanel("Display de caracteres", "----------------", out _charDisplayStubLabel));
+        stubRow.AddChild(CreateStubPanel("Display de número (7 segmentos)", "000", out _numberDisplayStubLabel));
         root.AddChild(stubRow);
 
         (Texture2D offTex, Texture2D onTex, string sourceDesc) = LampTextureProvider.LoadLampTextures();
         _screenMatrix.SetTextures(offTex, onTex);
         _bufferMatrix.SetTextures(offTex, onTex);
-        _textureSourceLabel.Text = sourceDesc.StartsWith("PNG", StringComparison.Ordinal) ? "PNG" : sourceDesc;
-        _textureSourceLabel.TooltipText = sourceDesc + "\n" + _textureSourceLabel.TooltipText;
+        _textureSourceLabel.Text = sourceDesc;
 
         ApplyDisplaySettings(emitSignal: false);
     }
@@ -190,18 +196,21 @@ public partial class LampPanel : PanelContainer
 
     private PanelContainer CreateStubPanel(string caption, string initialText, out Label valueLabel)
     {
-        PanelContainer box = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        PanelContainer box = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ThemeTypeVariation = UiThemeFactory.InsetPanel,
+            TooltipText = "Ainda sem comportamento definido no hardware: os comandos CHR, NMB e afins da GPU são provisórios."
+        };
         VBoxContainer col = new VBoxContainer();
-        Label title = new Label { Text = caption };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        title.AddThemeFontSizeOverride("font_size", 11);
+        Label title = new Label { Text = caption, ThemeTypeVariation = UiThemeFactory.Caption };
 
         valueLabel = new Label
         {
             Text = initialText,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        valueLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentWarnAmber);
+        valueLabel.AddThemeColorOverride("font_color", UiThemeFactory.LampAmber);
         valueLabel.AddThemeFontSizeOverride("font_size", 18);
 
         col.AddChild(title);
@@ -210,10 +219,17 @@ public partial class LampPanel : PanelContainer
         return box;
     }
 
+    /// <summary>O tamanho escolhido vale como máximo: a tela 16×16 inteira tem que caber no espaço disponível.</summary>
+    private int FitLampSize(int chosen) => LampFit.Size(
+        Math.Min(_screenScroll.Size.X, _screenScroll.Size.Y) - 4f,
+        LampMatrixControl.LogicalSide * SelectedPixelScale,
+        chosen);
+
     private void ApplyDisplaySettings(bool emitSignal = true)
     {
-        int lampSize = Math.Clamp((int)_zoomSlider.Value, 8, 32);
-        _zoomValueLabel.Text = $"{lampSize} px";
+        int chosen = Math.Clamp((int)_zoomSlider.Value, 8, 32);
+        int lampSize = FitLampSize(chosen);
+        _zoomValueLabel.Text = lampSize == chosen ? $"{chosen} px" : $"{chosen} px (ajustado: {lampSize})";
         _screenMatrix.Configure(SelectedPixelScale, lampSize, ShowGridLines, BloomEnabled);
         _bufferMatrix.Configure(1, 8, ShowGridLines, BloomEnabled);
         _bufferSection.Visible = ShowVideoBuffer;

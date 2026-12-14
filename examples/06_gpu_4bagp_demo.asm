@@ -7,28 +7,28 @@
 
     ; Linha diagonal de (0,0) a (15,15) no Buffer de Vídeo
     LDI R1, 0
-    OUT R1, 3           ; x0 = 0
-    OUT R1, 5           ; y0 = 0
+    OUT 3, R1           ; x0 = 0
+    OUT 5, R1           ; y0 = 0
     LDI R2, 15
-    OUT R2, 2           ; x1 = 15
-    OUT R2, 4           ; y1 = 15
+    OUT 2, R2           ; x1 = 15
+    OUT 4, R2           ; y1 = 15
     LDI R3, CMD_DRW
-    OUT R3, 6
+    OUT 6, R3
 
     ; Ponto isolado (2,10) no Buffer de Vídeo
     LDI R1, 2
-    OUT R1, 3           ; x0 = 2
+    OUT 3, R1           ; x0 = 2
     LDI R2, 10
-    OUT R2, 5           ; y0 = 10
+    OUT 5, R2           ; y0 = 10
     LDI R3, CMD_PND
-    OUT R3, 6
+    OUT 6, R3
 
     ; Transfere Buffer de Vídeo -> Tela principal
     LDI R3, CMD_MBS
-    OUT R3, 6
+    OUT 6, R3
 
     ; Lê pixel (2,10) do buffer com PXD -> resultado 1 entra em IN 1
     LDI R3, CMD_PXD
-    OUT R3, 6
-    IN  R6, 1
+    OUT 6, R3
+    IN  1, R6
     HLT

@@ -33,8 +33,7 @@ public partial class TraceBottomPanel : PanelContainer
         HBoxContainer header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
 
-        Label title = new Label { Text = "LOG DE EXECUÇÃO (TRACE)" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentWriteGreen);
+        Label title = new Label { Text = "Log de execução (trace)", ThemeTypeVariation = UiThemeFactory.PanelTitle };
 
         _countLabel = new Label { Text = $"0/{SimulatorHost.MaxTraceLines} linhas" };
         _countLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
@@ -62,6 +61,7 @@ public partial class TraceBottomPanel : PanelContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Log de execução",
             Columns = 5,
             ColumnTitlesVisible = true,
             HideRoot = true,
@@ -111,17 +111,13 @@ public partial class TraceBottomPanel : PanelContainer
             return;
         }
 
-        // Um lote grande já substituiu todo o histórico. Desenhe apenas as linhas retidas.
-        if (traces.Count >= SimulatorHost.MaxTraceLines)
-        {
-            Rebuild();
-            return;
-        }
-
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
         TreeItem? lastAdded = null;
-        foreach (StepTrace t in traces)
+        // Só as últimas MaxTraceLines linhas cabem no log: criar e apagar as anteriores congelava a UI em laços longos.
+        int first = Math.Max(0, traces.Count - SimulatorHost.MaxTraceLines);
+        for (int i = first; i < traces.Count; i++)
         {
+            StepTrace t = traces[i];
             if (!t.Executed)
             {
                 AddNoteRow(t.Warnings.IsEmpty ? "CPU parada." : string.Join("; ", t.Warnings), UiThemeFactory.AccentWarnAmber);

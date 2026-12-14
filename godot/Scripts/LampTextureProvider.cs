@@ -19,8 +19,8 @@ public static class LampTextureProvider
         Texture2D onTex = onDisk ?? CreateFallbackTexture(true);
 
         string desc = offDisk is not null && onDisk is not null
-            ? $"PNG ({offSrc})"
-            : "Fallback procedural 16×16";
+            ? "Textura: PNG"
+            : "Textura: procedural";
         return (offTex, onTex, desc);
     }
 

@@ -50,13 +50,7 @@ public partial class RamInspectorTab : VBoxContainer
         Button goBtn = new Button { Text = "Ir" };
         goBtn.Pressed += OnSearchAddress;
 
-        _lastAccessLabel = new Label
-        {
-            Text = "Último acesso: -",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(100, 0),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
+        _lastAccessLabel = new Label { Text = "Último acesso: -", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _lastAccessLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         toolbar.AddChild(searchLbl);
@@ -67,6 +61,7 @@ public partial class RamInspectorTab : VBoxContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Memória RAM",
             Columns = 10,
             ColumnTitlesVisible = true,
             HideRoot = true,
@@ -103,12 +98,7 @@ public partial class RamInspectorTab : VBoxContainer
         _tree.ItemActivated += OnCellActivated;
         AddChild(_tree);
 
-        _selectedCellLabel = new Label
-        {
-            Text = "Enter ou duplo clique na célula para editar (0..255, 0x.. ou 0b..).",
-            CustomMinimumSize = new Vector2(320, 0),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
+        _selectedCellLabel = new Label { Text = "Duplo clique em qualquer célula para editar (0..255, 0x.. ou 0b..).", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _selectedCellLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         _selectedCellLabel.AddThemeFontSizeOverride("font_size", 11);
         AddChild(_selectedCellLabel);

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Godot;
+using Wwpu.Compiler;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
@@ -20,6 +21,11 @@ public partial class Main : Control
     private SimulatorSettings _settings = null!;
     private SimulatorHost _host = null!;
 
+    private PulseLamp _pulseLamp = null!;
+    private Label _runStateLabel = null!;
+    private Button _referenceButton = null!;
+    private GeneratedAssemblyWindow _generatedWindow = null!;
+    private ReferenceWindow _referenceWindow = null!;
     private Button _runPauseButton = null!;
     private Button _stepButton = null!;
     private SpinBox _nCyclesSpin = null!;
@@ -35,6 +41,7 @@ public partial class Main : Control
     private Button _saveButton = null!;
     private OptionButton _variantOption = null!;
     private CheckBox _keyboardIn2Check = null!;
+    private CheckBox _fullscreenCheck = null!;
     private Label _fileStatusLabel = null!;
 
     private LampPanel _lampPanel = null!;
@@ -55,6 +62,7 @@ public partial class Main : Control
     private FileDialog _saveDialog = null!;
 
     private bool _running;
+    private bool _assembleAfterSave;
     private double _stepAccumulator;
     private double _hzWindowElapsed;
     private long _hzWindowSteps;
@@ -63,13 +71,19 @@ public partial class Main : Control
 
     public override void _Ready()
     {
-        Theme = UiThemeFactory.CreateDarkMonospaceTheme();
+        Theme = UiThemeFactory.CreateTheme();
         _settings = SimulatorSettings.Load();
-        _host = new SimulatorHost(_settings.Variant);
+        // No build exportado res:// fica dentro do PCK; vale o arquivo ao lado do executável (o export o copia).
+        _host = new SimulatorHost(_settings.Variant, GpuCommandTable.LoadFirstExisting(new[]
+        {
+            Path.Combine(OS.GetExecutablePath().GetBaseDir(), "gpu_commands.json"),
+            ProjectSettings.GlobalizePath("res://gpu_commands.json")
+        }));
 
         BuildUi();
         ConnectSignals();
         FitWindowToScreen();
+        ApplyWindowMode();
 
         // Monta o exemplo inicial A7 #15 para a máquina já iniciar pronta
         _host.AssembleAndLoad(_editorPanel.Text);
@@ -93,6 +107,20 @@ public partial class Main : Control
         win.Position = usable.Position + (usable.Size - win.Size) / 2;
     }
 
+    /// <summary>Tela cheia (sem borda, cobrindo o monitor) ou janela; ao sair da tela cheia o Godot devolve o tamanho e a posição anteriores.</summary>
+    private void SetFullscreen(bool on)
+    {
+        _settings.Fullscreen = on;
+        _settings.Save();
+        ApplyWindowMode();
+    }
+
+    private void ApplyWindowMode()
+    {
+        GetWindow().Mode = _settings.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+        _fullscreenCheck.SetPressedNoSignal(_settings.Fullscreen);
+    }
+
     private void ChangeUiScale(double next)
     {
         _settings.UiScale = next <= 0 ? 1.0 : Math.Clamp(Math.Round(next, 1), SimulatorSettings.MinUiScale, SimulatorSettings.MaxUiScale);
@@ -114,27 +142,27 @@ public partial class Main : Control
             return;
         }
 
-        _stepAccumulator += delta * _settings.ClockHz;
-        int due = Math.Min((int)Math.Floor(_stepAccumulator), MaxStepsPerFrame);
+        int due = ClockScale.TakeDueSteps(ref _stepAccumulator, delta, _settings.ClockHz, MaxStepsPerFrame);
         if (due > 0)
         {
-            _stepAccumulator -= due;
-            List<StepTrace> executed = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
-            _hzWindowSteps += executed.Count;
-            _traceBottomPanel.AppendTraces(executed);
-
-            if (_host.Cpu.Halted || _host.Cpu.IsCfgOn(CfgMode.Debug) || _host.Breakpoints.Contains(_host.Cpu.Pc))
+            BatchResult batch = _host.RunBatch(due, stopOnBreakpoint: true, stopOnDebugMode: true);
+            _hzWindowSteps += batch.Traces.Count;
+            _traceBottomPanel.AppendTraces(batch.Traces);
+            if (batch.Traces.Count > 0)
             {
-                if (!_host.Cpu.Halted)
+                _pulseLamp.Pulse();
+            }
+
+            // CycleLimit é o fim normal de um lote por quadro: segue executando.
+            if (batch.Reason != StopReason.CycleLimit)
+            {
+                if (batch.Reason == StopReason.DebugMode)
                 {
-                    if (_host.Cpu.IsCfgOn(CfgMode.Debug))
-                    {
-                        _traceBottomPanel.AppendNote("Pausado: modo CFG Debug ativado.");
-                    }
-                    else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
-                    {
-                        _traceBottomPanel.AppendNote($"Pausado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
-                    }
+                    _traceBottomPanel.AppendNote("Pausado: modo CFG Debug ativado.");
+                }
+                else if (batch.Reason == StopReason.Breakpoint)
+                {
+                    _traceBottomPanel.AppendNote($"Pausado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
                 }
 
                 SetRunning(false);
@@ -167,7 +195,7 @@ public partial class Main : Control
         bool hasModifier = keyEvent.IsCommandOrControlPressed() || keyEvent.AltPressed;
 
         // Teclado -> IN 2 opcional (WASD + T Y J K => bits 0..7) quando o editor não tem foco e sem Ctrl/Alt
-        if (_settings.KeyboardToIn2 && !_host.NetworkActive && !keyEvent.Echo && TryMapGamepadKey(keyEvent.Keycode, out int bit))
+        if (_settings.KeyboardToIn2 && !keyEvent.Echo && TryMapGamepadKey(keyEvent.Keycode, out int bit))
         {
             byte nextMask = _keyboardIn2Mask;
             if (keyEvent.Pressed)
@@ -196,9 +224,30 @@ public partial class Main : Control
         }
 
         bool ctrl = keyEvent.IsCommandOrControlPressed();
-        if (keyEvent.Keycode == Key.F5 || (ctrl && keyEvent.Keycode == Key.S))
+        if (ctrl && keyEvent.Keycode == Key.S && string.IsNullOrEmpty(_host.CurrentFilePath))
+        {
+            _assembleAfterSave = true;
+            _saveDialog.PopupCenteredRatio(0.6f);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F5 || (ctrl && keyEvent.Keycode == Key.S))
         {
             OnSaveAssembleAndLoad();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F1)
+        {
+            ShowReference();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F11)
+        {
+            SetFullscreen(!_settings.Fullscreen);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F9)
+        {
+            OnEditorBreakpointToggled(_editorPanel.CaretLine1Based);
             GetViewport().SetInputAsHandled();
         }
         else if (keyEvent.Keycode == Key.F10)
@@ -233,586 +282,6 @@ public partial class Main : Control
         }
     }
 
-    private void BuildUi()
-    {
-        ColorRect bg = new ColorRect { Color = UiThemeFactory.BgWindow };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
-
-        ScrollContainer page = new ScrollContainer { FollowFocus = true };
-        page.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(page);
-
-        MarginContainer margin = new MarginContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        margin.AddThemeConstantOverride("margin_left", 8);
-        margin.AddThemeConstantOverride("margin_top", 8);
-        margin.AddThemeConstantOverride("margin_right", 8);
-        margin.AddThemeConstantOverride("margin_bottom", 8);
-        page.AddChild(margin);
-
-        VBoxContainer outer = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        outer.AddThemeConstantOverride("separation", 8);
-        margin.AddChild(outer);
-
-        outer.AddChild(BuildTopControlBar());
-
-        _mainVSplit = new VSplitContainer
-        {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        outer.AddChild(_mainVSplit);
-
-        SplitContainer workspace = new SplitContainer
-        {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        _mainVSplit.AddChild(workspace);
-
-        // Esquerda: Grade de lâmpadas
-        _lampPanel = new LampPanel { CustomMinimumSize = new Vector2(420, 340) };
-        _lampPanel.Initialize(_settings);
-        workspace.AddChild(_lampPanel);
-
-        // Centro + Direita
-        HSplitContainer centerRightSplit = new HSplitContainer
-        {
-            CustomMinimumSize = new Vector2(0, 340),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        workspace.AddChild(centerRightSplit);
-
-        // Centro: Inspetor completo (seletor global de base + 6 abas)
-        centerRightSplit.AddChild(BuildCenterInspectorPanel());
-
-        // Direita: Editor assembly
-        _editorPanel = new AssemblyEditorPanel { CustomMinimumSize = new Vector2(320, 0) };
-        _editorPanel.Initialize();
-        centerRightSplit.AddChild(_editorPanel);
-
-        // Com zoom, empilhe a tela acima do inspetor e do editor, mantendo os dois lado a lado.
-        void FitWorkspace()
-        {
-            workspace.Vertical = page.Size.X < GetWindow().ContentScaleSize.X;
-            // FollowFocus só reage ao trocar o foco. O zoom também move o controle já focado.
-            Control? focus = GetViewport().GuiGetFocusOwner();
-            if (focus is not null && page.IsAncestorOf(focus))
-            {
-                page.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, focus);
-            }
-        }
-        page.Resized += FitWorkspace;
-        FitWorkspace();
-
-        // Embaixo: Trace circular (1000 linhas + CSV)
-        _traceBottomPanel = new TraceBottomPanel();
-        _traceBottomPanel.Initialize(_host, _settings);
-        _mainVSplit.AddChild(_traceBottomPanel);
-
-        // Diálogos de arquivo
-        _openDialog = new FileDialog
-        {
-            Title = "Abrir programa (.asm, .as ou .hex)",
-            FileMode = FileDialog.FileModeEnum.OpenFile,
-            Access = FileDialog.AccessEnum.Filesystem,
-            UseNativeDialog = true
-        };
-        _openDialog.AddFilter("*.asm, *.as", "Assembly WWPU Mini");
-        _openDialog.AddFilter("*.hex", "Hexadecimal WWPU Mini");
-        _openDialog.FileSelected += OnOpenFileSelected;
-        AddChild(_openDialog);
-
-        _saveDialog = new FileDialog
-        {
-            Title = "Salvar programa (.asm ou .hex)",
-            FileMode = FileDialog.FileModeEnum.SaveFile,
-            Access = FileDialog.AccessEnum.Filesystem,
-            UseNativeDialog = true
-        };
-        _saveDialog.AddFilter("*.asm", "Assembly WWPU Mini");
-        _saveDialog.AddFilter("*.hex", "Hexadecimal WWPU Mini");
-        _saveDialog.FileSelected += OnSaveFileSelected;
-        AddChild(_saveDialog);
-    }
-
-    private PanelContainer BuildTopControlBar()
-    {
-        PanelContainer bar = new PanelContainer();
-        VBoxContainer rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", 6);
-        bar.AddChild(rows);
-
-        HFlowContainer row1 = new HFlowContainer();
-        row1.AddThemeConstantOverride("h_separation", 6);
-        row1.AddThemeConstantOverride("v_separation", 6);
-
-        _runPauseButton = new Button { Text = "Executar (Espaço)" };
-        _runPauseButton.Pressed += ToggleRunPause;
-
-        _stepButton = new Button { Text = "Passo (F10)" };
-        _stepButton.Pressed += OnStepPressed;
-
-        _nCyclesSpin = new SpinBox
-        {
-            AccessibilityName = "Número de ciclos a executar",
-            MinValue = 1,
-            MaxValue = 10000,
-            Value = _settings.RunNCycles,
-            CustomMinimumSize = new Vector2(82, 0)
-        };
-        _nCyclesSpin.ValueChanged += value =>
-        {
-            _settings.RunNCycles = (int)value;
-            _settings.Save();
-        };
-
-        _runNButton = new Button { Text = "Executar N" };
-        _runNButton.Pressed += OnRunNCyclesPressed;
-
-        _runUntilButton = new Button { Text = "Até HLT/BP" };
-        _runUntilButton.Pressed += OnRunUntilHltPressed;
-
-        _resetButton = new Button { Text = "Reiniciar (Ctrl+R)" };
-        _resetButton.Pressed += OnResetPressed;
-
-        Label clockCaption = new Label { Text = "Clock:" };
-        _clockSlider = new HSlider
-        {
-            AccessibilityName = "Frequência do clock",
-            MinValue = 0.0,
-            MaxValue = 1.0,
-            Step = 0.005,
-            Value = SimulatorSettings.HzToSlider(_settings.ClockHz),
-            CustomMinimumSize = new Vector2(150, 20),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
-        };
-        _clockSlider.ValueChanged += OnClockSliderChanged;
-
-        _clockValueLabel = new Label { CustomMinimumSize = new Vector2(86, 0) };
-        _realTimeButton = new Button { Text = "Tempo real (7 s)" };
-        _realTimeButton.Pressed += OnRealTimePressed;
-
-        _effectiveHzLabel = new Label { Text = "Efetivo: 0 Hz" };
-        _effectiveHzLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-
-        row1.AddChild(_runPauseButton);
-        row1.AddChild(_stepButton);
-        row1.AddChild(_nCyclesSpin);
-        row1.AddChild(_runNButton);
-        row1.AddChild(_runUntilButton);
-        row1.AddChild(_resetButton);
-        row1.AddChild(new VSeparator());
-        row1.AddChild(clockCaption);
-        row1.AddChild(_clockSlider);
-        row1.AddChild(_clockValueLabel);
-        row1.AddChild(_realTimeButton);
-        rows.AddChild(row1);
-
-        HFlowContainer row2 = new HFlowContainer();
-        row2.AddThemeConstantOverride("h_separation", 8);
-        row2.AddThemeConstantOverride("v_separation", 6);
-
-        _assembleButton = new Button { Text = "Montar + Carregar (F5)" };
-        _assembleButton.Pressed += OnAssembleAndLoadPressed;
-
-        _openButton = new Button { Text = "Abrir..." };
-        _openButton.Pressed += () => _openDialog.PopupCenteredRatio(0.6f);
-
-        _saveButton = new Button { Text = "Salvar..." };
-        _saveButton.Pressed += () => _saveDialog.PopupCenteredRatio(0.6f);
-
-        Label variantLabel = new Label { Text = "Variante:" };
-        _variantOption = new OptionButton { AccessibilityName = "Variante da CPU" };
-        _variantOption.AddItem("Normal", (int)CpuVariant.Normal);
-        _variantOption.AddItem("GPU", (int)CpuVariant.Gpu);
-        _variantOption.AddItem("Network", (int)CpuVariant.Network);
-        _variantOption.Selected = (int)_settings.Variant;
-        _variantOption.ItemSelected += OnVariantSelected;
-
-        _keyboardIn2Check = new CheckBox
-        {
-            Text = "Teclado → IN 2 (WASD/TYJK)",
-            ButtonPressed = _settings.KeyboardToIn2
-        };
-        _keyboardIn2Check.Toggled += pressed =>
-        {
-            _settings.KeyboardToIn2 = pressed;
-            _settings.Save();
-            if (!pressed)
-            {
-                _keyboardIn2Mask = 0;
-                _host.SetInputPort(2, 0);
-            }
-        };
-
-        _fileStatusLabel = new Label
-        {
-            Text = "Arraste um arquivo .asm ou .hex",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-            CustomMinimumSize = new Vector2(170, 0)
-        };
-        _fileStatusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-
-        row2.AddChild(_assembleButton);
-        row2.AddChild(_openButton);
-        row2.AddChild(_saveButton);
-        row2.AddChild(new VSeparator());
-        row2.AddChild(variantLabel);
-        row2.AddChild(_variantOption);
-        row2.AddChild(_keyboardIn2Check);
-        row2.AddChild(_fileStatusLabel);
-        row2.AddChild(_effectiveHzLabel);
-        rows.AddChild(row2);
-
-        UpdateClockLabel();
-        return bar;
-    }
-
-    private PanelContainer BuildCenterInspectorPanel()
-    {
-        PanelContainer wrapper = new PanelContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(440, 0)
-        };
-
-        VBoxContainer col = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        col.AddThemeConstantOverride("separation", 6);
-        wrapper.AddChild(col);
-
-        HBoxContainer topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 8);
-        Label title = new Label { Text = "ESTADO DA CPU" };
-        title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
-
-        Label baseLbl = new Label { Text = "Base global:" };
-        _baseOption = new OptionButton { AccessibilityName = "Base numérica global" };
-        _baseOption.AddItem("Decimal", (int)NumberBase.Decimal);
-        _baseOption.AddItem("Hexadecimal", (int)NumberBase.Hexadecimal);
-        _baseOption.AddItem("Binário", (int)NumberBase.Binary);
-        _baseOption.AddItem("Com sinal", (int)NumberBase.Signed);
-        _baseOption.Selected = (int)_settings.DisplayBase;
-        _baseOption.ItemSelected += index =>
-        {
-            _settings.DisplayBase = (NumberBase)(int)_baseOption.GetItemId((int)index);
-            _settings.Save();
-            RefreshCenterInspector(forceAll: true);
-        };
-
-        topRow.AddChild(title);
-        topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        topRow.AddChild(baseLbl);
-        topRow.AddChild(_baseOption);
-        col.AddChild(topRow);
-
-        _centerTabs = new TabContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        col.AddChild(_centerTabs);
-
-        _cpuRegsTab = new CpuRegsInspectorTab();
-        _cpuRegsTab.Initialize(_host);
-        _centerTabs.AddChild(_cpuRegsTab);
-
-        _ramTab = new RamInspectorTab();
-        _ramTab.Initialize(_host);
-        _centerTabs.AddChild(_ramTab);
-
-        _pmTab = new ProgramMemoryTab();
-        _pmTab.Initialize(_host);
-        _centerTabs.AddChild(_pmTab);
-
-        _portsTab = new PortsPeripheralsTab();
-        _portsTab.Initialize(_host);
-        _centerTabs.AddChild(_portsTab);
-
-        _fullStateTab = new FullStateTab();
-        _fullStateTab.Initialize(_host);
-        _centerTabs.AddChild(_fullStateTab);
-
-        _datapathPanel = new DatapathPanel();
-        _datapathPanel.Initialize(_host);
-        _centerTabs.AddChild(_datapathPanel);
-
-        return wrapper;
-    }
-
-    private void ConnectSignals()
-    {
-        _lampPanel.DisplaySettingsChanged += () =>
-        {
-            _settings.PixelScale = _lampPanel.SelectedPixelScale;
-            _settings.LampSizePx = _lampPanel.SelectedLampSizePx;
-            _settings.ShowGridLines = _lampPanel.ShowGridLines;
-            _settings.BloomEnabled = _lampPanel.BloomEnabled;
-            _settings.ShowVideoBuffer = _lampPanel.ShowVideoBuffer;
-            _settings.Save();
-        };
-
-        _host.ProgramAssembled += result =>
-        {
-            _editorPanel.ApplyAssemblyResult(result);
-            if (result.Success)
-            {
-                _traceBottomPanel.Rebuild();
-            }
-        };
-
-        _host.StateChanged += () => RefreshAllViews(forceAllCenterTabs: !_running);
-
-        _host.DisplayChanged += () =>
-        {
-            _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
-            _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
-        };
-
-        _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
-        _pmTab.SourceLineRequested += line => _editorPanel.FocusSourceLine(line);
-        _editorPanel.CaretLineChanged += line => _pmTab.HighlightSourceLine(line);
-
-        Window? win = GetWindow();
-        if (win is not null)
-        {
-            win.FilesDropped += OnFilesDropped;
-        }
-    }
-
-    private void ToggleRunPause()
-    {
-        if (!_running && _host.Cpu.IsCfgOn(CfgMode.Debug))
-        {
-            _traceBottomPanel.AppendNote("Modo Debug ligado: avance pelo botão Passo (F10).");
-            return;
-        }
-
-        if (!_running && _host.Cpu.Halted)
-        {
-            _traceBottomPanel.AppendNote("CPU em HLT: use Reiniciar (Ctrl+R) para executar novamente.");
-            return;
-        }
-
-        SetRunning(!_running);
-        RefreshCenterInspector(forceAll: true);
-    }
-
-    private void SetRunning(bool running)
-    {
-        _running = running;
-        _stepAccumulator = 0.0;
-        _hzWindowElapsed = 0.0;
-        _hzWindowSteps = 0;
-        if (!running)
-        {
-            _effectiveHz = 0.0;
-            UpdateEffectiveHzLabel();
-        }
-
-        _runPauseButton.Text = running ? "Pausar (Espaço)" : "Executar (Espaço)";
-    }
-
-    private void OnStepPressed()
-    {
-        SetRunning(false);
-        StepTrace trace = _host.Step();
-        _traceBottomPanel.AppendTraces(new[] { trace });
-    }
-
-    private void OnRunNCyclesPressed()
-    {
-        int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
-        RunManualBatch(count);
-    }
-
-    private void OnRunUntilHltPressed() => RunManualBatch(MaxCyclesUntilHalt);
-
-    private void RunManualBatch(int count)
-    {
-        SetRunning(false);
-        List<StepTrace> executed = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: true);
-        _traceBottomPanel.AppendTraces(executed);
-        if (!_host.Cpu.Halted)
-        {
-            if (_host.Cpu.IsCfgOn(CfgMode.Debug))
-            {
-                _traceBottomPanel.AppendNote("Modo Debug ligado: avance pelo botão Passo (F10).");
-            }
-            else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
-            {
-                _traceBottomPanel.AppendNote($"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.");
-            }
-            else if (executed.Count >= MaxCyclesUntilHalt)
-            {
-                _traceBottomPanel.AppendNote($"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).");
-            }
-        }
-
-        RefreshAllViews(forceAllCenterTabs: true);
-    }
-
-    private void OnResetPressed()
-    {
-        SetRunning(false);
-        _keyboardIn2Mask = 0;
-        _host.Reset();
-        _traceBottomPanel.Rebuild();
-    }
-
-    private void OnClockSliderChanged(double value)
-    {
-        _settings.ClockHz = SimulatorSettings.SliderToHz(value);
-        _settings.Save();
-        UpdateClockLabel();
-    }
-
-    private void OnRealTimePressed()
-    {
-        _settings.ClockHz = SimulatorSettings.RealTimeHz;
-        _clockSlider.Value = SimulatorSettings.HzToSlider(_settings.ClockHz);
-        _settings.Save();
-        UpdateClockLabel();
-    }
-
-    private void OnAssembleAndLoadPressed()
-    {
-        SetRunning(false);
-        _keyboardIn2Mask = 0;
-        _host.AssembleAndLoad(_editorPanel.Text);
-        RefreshAllViews(forceAllCenterTabs: true);
-    }
-
-    private void OnSaveAssembleAndLoad()
-    {
-        if (!string.IsNullOrEmpty(_host.CurrentFilePath)
-            && !Path.GetExtension(_host.CurrentFilePath).Equals(".hex", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                File.WriteAllText(_host.CurrentFilePath, _editorPanel.Text, Encoding.UTF8);
-                UpdateFileStatusLabel(_host.CurrentFilePath);
-            }
-            catch (Exception ex)
-            {
-                _traceBottomPanel.AppendNote($"Erro ao salvar '{_host.CurrentFilePath}': {ex.Message}");
-            }
-        }
-
-        OnAssembleAndLoadPressed();
-    }
-
-    private void OnVariantSelected(long index)
-    {
-        CpuVariant variant = (CpuVariant)(int)_variantOption.GetItemId((int)index);
-        _settings.Variant = variant;
-        _settings.Save();
-        _host.SetVariant(variant);
-    }
-
-    private void OnOpenFileSelected(string path) => LoadFileFromPath(path);
-
-    private void OnFilesDropped(string[] files)
-    {
-        if (files.Length > 0)
-        {
-            LoadFileFromPath(files[0]);
-        }
-    }
-
-    private void LoadFileFromPath(string path)
-    {
-        string ext = Path.GetExtension(path);
-        bool isHex = ext.Equals(".hex", StringComparison.OrdinalIgnoreCase);
-        if (!isHex && !ext.Equals(".asm", StringComparison.OrdinalIgnoreCase)
-            && !ext.Equals(".as", StringComparison.OrdinalIgnoreCase))
-        {
-            _traceBottomPanel.AppendNote("Formato não suportado. Abra um programa .asm, .as ou .hex.");
-            return;
-        }
-
-        string content;
-        try
-        {
-            content = File.ReadAllText(path, Encoding.UTF8);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _traceBottomPanel.AppendNote($"Erro ao abrir '{Path.GetFileName(path)}': {ex.Message}");
-            return;
-        }
-
-        SetRunning(false);
-        _keyboardIn2Mask = 0;
-        if (isHex)
-        {
-            HexLoadResult res = _host.LoadHex(content, out string disasm, path);
-            if (res.Success)
-            {
-                _editorPanel.Text = disasm;
-                _traceBottomPanel.Rebuild();
-                UpdateFileStatusLabel(path);
-            }
-
-            _editorPanel.ShowHexLoadStatus(res);
-            RefreshAllViews(forceAllCenterTabs: true);
-            return;
-        }
-
-        _editorPanel.Text = content;
-        _host.AssembleAndLoad(content, path);
-        UpdateFileStatusLabel(path);
-        RefreshAllViews(forceAllCenterTabs: true);
-    }
-
-    private void OnSaveFileSelected(string path)
-    {
-        string ext = Path.GetExtension(path);
-        try
-        {
-            if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
-            {
-                AssemblyResult res = _host.AssembleOnly(_editorPanel.Text);
-                if (!res.Success)
-                {
-                    _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");
-                    return;
-                }
-
-                File.WriteAllText(path, HexLoader.Export(res.Words) + "\n", Encoding.UTF8);
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(ext))
-                {
-                    path += ".asm";
-                }
-
-                File.WriteAllText(path, _editorPanel.Text, Encoding.UTF8);
-                _host.CurrentFilePath = path;
-                UpdateFileStatusLabel(path);
-            }
-        }
-        catch (Exception ex)
-        {
-            _traceBottomPanel.AppendNote($"Erro ao salvar '{Path.GetFileName(path)}': {ex.Message}");
-        }
-    }
-
-    private void UpdateFileStatusLabel(string path)
-    {
-        _fileStatusLabel.Text = $"Arquivo: {Path.GetFileName(path)}";
-        _fileStatusLabel.TooltipText = path;
-    }
-
     private void UpdateClockLabel()
     {
         double hz = _settings.ClockHz;
@@ -830,17 +299,50 @@ public partial class Main : Control
 
     private void RefreshAllViews(bool forceAllCenterTabs)
     {
-        _keyboardIn2Check.Disabled = _host.NetworkActive;
-        _keyboardIn2Check.TooltipText = _host.NetworkActive ? "IN 2 indica o estado da fila do switch virtual" : "";
-        if (_host.NetworkActive)
-        {
-            _keyboardIn2Mask = 0;
-        }
-
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
+        SyncEditorBreakpoints();
+        UpdateRunState();
         RefreshCenterInspector(forceAllCenterTabs);
+    }
+
+    private void ShowReference()
+    {
+        if (_referenceWindow.Visible)
+        {
+            _referenceWindow.Hide();
+            return;
+        }
+
+        _referenceWindow.ShowCentered();
+    }
+
+    private void OnEditorBreakpointToggled(int line)
+    {
+        if (_host.GetProgramAddress(line) is int address)
+        {
+            _host.ToggleBreakpoint((byte)address); // dispara StateChanged, que sincroniza a margem
+            return;
+        }
+
+        _traceBottomPanel.AppendNote($"Breakpoint na linha {line}: monte o programa (F5) e escolha uma linha com instrução.");
+        SyncEditorBreakpoints();
+    }
+
+    /// <summary>Breakpoints do host (endereços da PM) viram marcas nas linhas de código correspondentes.</summary>
+    private void SyncEditorBreakpoints()
+    {
+        HashSet<int> lines = new HashSet<int>();
+        foreach (byte address in _host.Breakpoints)
+        {
+            if (_host.GetSourceLine(address) is int line)
+            {
+                lines.Add(line);
+            }
+        }
+
+        _editorPanel.SetBreakpointLines(lines);
     }
 
     private void RefreshCenterInspector(bool forceAll)

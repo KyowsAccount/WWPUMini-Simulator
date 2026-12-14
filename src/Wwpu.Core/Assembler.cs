@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Wwpu.Core;
 
@@ -11,7 +13,8 @@ public enum DiagnosticSeverity
     Error
 }
 
-public sealed record AssemblyDiagnostic(int Line, string Message, DiagnosticSeverity Severity);
+/// <summary>Diagnóstico de montagem. <c>Column</c> é 1-based (0 = sem posição) e aponta o trecho com problema.</summary>
+public sealed record AssemblyDiagnostic(int Line, string Message, DiagnosticSeverity Severity, int Column = 0);
 
 public sealed record AssemblyResult(
     ImmutableArray<ushort> Words,
@@ -28,7 +31,7 @@ public sealed record AssemblyResult(
 /// <summary>Assembler de 2 passos da WWPU Mini (SPEC §5).</summary>
 public static class Assembler
 {
-    private readonly record struct PendingInstruction(int Line, int Address, string Mnemonic, string OperandsText);
+    private readonly record struct PendingInstruction(int Line, int Address, string Mnemonic, string OperandsText, int Start);
 
     private static readonly Dictionary<string, Opcode> Mnemonics = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -77,7 +80,9 @@ public static class Assembler
         ["RomMode"] = (int)CfgMode.RomMode,
         ["IgnoreJMPs"] = (int)CfgMode.IgnoreJmps,
         ["RCWCRAM"] = (int)CfgMode.RcwCram,
-        ["SafeMode"] = (int)CfgMode.SafeMode
+        ["SafeMode"] = (int)CfgMode.SafeMode,
+        ["Bit7"] = (int)CfgMode.Reserved,
+        ["Reserved"] = (int)CfgMode.Reserved
     };
 
     private static readonly HashSet<string> ReservedNames = CreateReservedNames();
@@ -163,7 +168,8 @@ public static class Assembler
             }
 
             SplitMnemonic(text, out string mnemonic, out string operandsText);
-            pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText));
+            int start = Math.Max(0, StripComment(lines[i]).LastIndexOf(text, StringComparison.Ordinal));
+            pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText, start));
         }
 
         // Passo 2: resolução de operandos e codificação
@@ -183,6 +189,9 @@ public static class Assembler
             }
         }
 
+        FillColumns(errors, lines, pending);
+        FillColumns(warnings, lines, pending);
+
         bool ok = errors.Count == 0;
         return new AssemblyResult(
             Words: ok ? ImmutableArray.Create(words) : ImmutableArray<ushort>.Empty,
@@ -192,6 +201,107 @@ public static class Assembler
             Defines: defines.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase),
             Errors: errors.ToImmutableArray(),
             Warnings: warnings.ToImmutableArray());
+    }
+
+    private static IEnumerable<string> SymbolNames(Dictionary<string, int>? labels, Dictionary<string, int> defines)
+    {
+        foreach (string name in defines.Keys)
+        {
+            yield return name;
+        }
+
+        if (labels is not null)
+        {
+            foreach (string name in labels.Keys)
+            {
+                yield return name;
+            }
+        }
+    }
+
+    /// <summary>" Quis dizer 'X'?" com o candidato mais parecido (distância de edição curta), ou vazio.</summary>
+    private static string Suggest(string token, IEnumerable<string> candidates)
+    {
+        int limit = token.Length <= 4 ? 1 : 2;
+        string? best = null;
+        int bestDistance = int.MaxValue;
+        foreach (string candidate in candidates)
+        {
+            int distance = EditDistance(token.ToUpperInvariant(), candidate.ToUpperInvariant());
+            if (distance <= limit
+                && (distance < bestDistance
+                    || (distance == bestDistance && string.CompareOrdinal(candidate, best) < 0)))
+            {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+
+        return best is null ? string.Empty : $" Quis dizer '{best}'?";
+    }
+
+    private static int EditDistance(string a, string b)
+    {
+        int[] previous = new int[b.Length + 1];
+        int[] current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+        {
+            previous[j] = j;
+        }
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            current[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+
+            (previous, current) = (current, previous);
+        }
+
+        return previous[b.Length];
+    }
+
+    /// <summary>
+    /// Coluna do trecho citado entre aspas simples na mensagem (a primeira ocorrência como palavra inteira
+    /// depois do início da instrução); sem trecho citado, aponta o começo da instrução.
+    /// </summary>
+    private static void FillColumns(List<AssemblyDiagnostic> diagnostics, string[] lines, List<PendingInstruction> pending)
+    {
+        Dictionary<int, int> startByLine = new();
+        foreach (PendingInstruction inst in pending)
+        {
+            startByLine[inst.Line] = inst.Start;
+        }
+
+        for (int i = 0; i < diagnostics.Count; i++)
+        {
+            AssemblyDiagnostic d = diagnostics[i];
+            if (d.Column != 0 || d.Line < 1 || d.Line > lines.Length)
+            {
+                continue;
+            }
+
+            string raw = StripComment(lines[d.Line - 1]);
+            startByLine.TryGetValue(d.Line, out int start);
+            int column = start + 1;
+            Match quoted = Regex.Match(d.Message, "'([^']+)'");
+            if (quoted.Success)
+            {
+                Match hit = Regex.Match(
+                    raw[start..],
+                    $"(?<![A-Za-z0-9_]){Regex.Escape(quoted.Groups[1].Value)}(?![A-Za-z0-9_])",
+                    RegexOptions.IgnoreCase);
+                if (hit.Success)
+                {
+                    column = start + hit.Index + 1;
+                }
+            }
+
+            diagnostics[i] = d with { Column = column };
+        }
     }
 
     private static string StripComment(string line)
@@ -327,7 +437,10 @@ public static class Assembler
 
         if (!Mnemonics.TryGetValue(inst.Mnemonic, out Opcode op))
         {
-            errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução desconhecida: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
+            errors.Add(new AssemblyDiagnostic(
+                inst.Line,
+                $"Instrução desconhecida: '{inst.Mnemonic}'.{Suggest(inst.Mnemonic, Mnemonics.Keys)}",
+                DiagnosticSeverity.Error));
             return false;
         }
 
@@ -410,8 +523,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryParseRegister(ops[0], inst.Line, errors, out int inDest)
-                    || !TryResolveValue(ops[1], 1, WwpuCpu.InputPortCount, false, inst.Line, labels, defines, errors, out int inPort))
+                if (!TryParsePort(ops[0], "IN", "Rd", 1, WwpuCpu.InputPortCount, inst.Line, defines, errors, out int inPort)
+                    || !TryParseRegisterOrDigit(ops[1], inst.Line, errors, out int inDest))
                 {
                     return false;
                 }
@@ -425,8 +538,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryParseRegister(ops[0], inst.Line, errors, out int outSrc)
-                    || !TryResolveValue(ops[1], 1, WwpuCpu.OutputPortCount, false, inst.Line, labels, defines, errors, out int outPort))
+                if (!TryParsePort(ops[0], "OUT", "Rb", 1, WwpuCpu.OutputPortCount, inst.Line, defines, errors, out int outPort)
+                    || !TryParseRegisterOrDigit(ops[1], inst.Line, errors, out int outSrc))
                 {
                     return false;
                 }
@@ -469,11 +582,13 @@ public static class Assembler
                     return false;
                 }
 
-                if (!BrcConditions.TryGetValue(ops[0], out int cond))
+                if (!BrcConditions.TryGetValue(ops[0], out int cond)
+                    && !((defines.TryGetValue(ops[0], out cond) || TryParseIntegerLiteral(ops[0], out cond, out _))
+                         && cond >= 1 && cond <= 6))
                 {
                     errors.Add(new AssemblyDiagnostic(
                         inst.Line,
-                        $"Condição BRC inválida: '{ops[0]}' (esperado OF, NOF, ZF, NZF, PF ou NF).",
+                        $"Condição BRC inválida: '{ops[0]}' (esperado 1..6 ou PF, NF, ZF, NZF, NOF, OF).{Suggest(ops[0], BrcConditions.Keys)}",
                         DiagnosticSeverity.Error));
                     return false;
                 }
@@ -487,18 +602,12 @@ public static class Assembler
                 return true;
 
             case Opcode.Cfg:
-                if (!ExpectCount(ops, 2, inst, errors))
+                if (!TryParseCfgValue(ops, inst.Line, labels, defines, errors, out int cfgValue))
                 {
                     return false;
                 }
 
-                if (!TryParseCfgMode(ops[0], inst.Line, defines, errors, out int mode)
-                    || !TryResolveValue(ops[1], 0, 1, false, inst.Line, labels, defines, errors, out int state))
-                {
-                    return false;
-                }
-
-                word = Isa.EncodeCfg(mode, state != 0);
+                word = Isa.EncodeCfg(cfgValue);
                 return true;
 
             case Opcode.Strx:
@@ -546,26 +655,111 @@ public static class Assembler
         List<AssemblyDiagnostic> errors,
         out string[] operands)
     {
-        if (operandsText.Length == 0)
+        // Operandos separados por vírgula e/ou espaço; o conteúdo de [ ] é um token só (espaços dentro somem).
+        List<string> tokens = new();
+        System.Text.StringBuilder current = new();
+        bool inBracket = false;
+        bool lastWasComma = false;
+
+        bool Flush()
         {
-            operands = Array.Empty<string>();
+            if (current.Length == 0)
+            {
+                return false;
+            }
+
+            tokens.Add(current.ToString());
+            current.Clear();
+            lastWasComma = false;
             return true;
         }
 
-        string[] raw = operandsText.Split(',');
-        for (int i = 0; i < raw.Length; i++)
+        foreach (char c in operandsText)
         {
-            raw[i] = raw[i].Trim();
-            if (raw[i].Length == 0)
+            if (inBracket)
             {
-                errors.Add(new AssemblyDiagnostic(lineNumber, "Operando vazio ou vírgula extra.", DiagnosticSeverity.Error));
-                operands = Array.Empty<string>();
-                return false;
+                inBracket = c != ']';
+                if (!char.IsWhiteSpace(c))
+                {
+                    current.Append(c);
+                }
+
+                continue;
+            }
+
+            if (c == ',')
+            {
+                bool hadToken = Flush();
+                if (lastWasComma || (!hadToken && tokens.Count == 0))
+                {
+                    return EmptyOperand(lineNumber, errors, out operands);
+                }
+
+                lastWasComma = true;
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                Flush();
+            }
+            else
+            {
+                inBracket = c == '[';
+                current.Append(c);
             }
         }
 
-        operands = raw;
+        Flush();
+        if (lastWasComma)
+        {
+            return EmptyOperand(lineNumber, errors, out operands);
+        }
+
+        operands = tokens.ToArray();
         return true;
+    }
+
+    private static bool EmptyOperand(int lineNumber, List<AssemblyDiagnostic> errors, out string[] operands)
+    {
+        errors.Add(new AssemblyDiagnostic(lineNumber, "Operando vazio ou vírgula extra.", DiagnosticSeverity.Error));
+        operands = Array.Empty<string>();
+        return false;
+    }
+
+    /// <summary>Porta de E/S vem primeiro (ordem dos campos). Um registrador no lugar da porta ganha dica.</summary>
+    private static bool TryParsePort(
+        string token,
+        string mnemonic,
+        string registerName,
+        int min,
+        int max,
+        int lineNumber,
+        Dictionary<string, int> defines,
+        List<AssemblyDiagnostic> errors,
+        out int port)
+    {
+        if (token.Length == 2 && (token[0] == 'R' || token[0] == 'r') && char.IsAsciiDigit(token[1]))
+        {
+            errors.Add(new AssemblyDiagnostic(
+                lineNumber,
+                $"{mnemonic} espera a porta primeiro: {mnemonic} porta, {registerName} (ex.: {mnemonic} 1, R2).",
+                DiagnosticSeverity.Error));
+            port = 0;
+            return false;
+        }
+
+        return TryResolveValue(token, min, max, false, lineNumber, null, defines, errors, out port);
+    }
+
+    /// <summary>Registrador como R0..R7 ou, onde só cabe registrador (IN/OUT), apenas o dígito 0..7.</summary>
+    private static bool TryParseRegisterOrDigit(string token, int lineNumber, List<AssemblyDiagnostic> errors, out int reg)
+    {
+        if (token.Length == 1 && token[0] >= '0' && token[0] <= '7')
+        {
+            reg = token[0] - '0';
+            return true;
+        }
+
+        return TryParseRegister(token, lineNumber, errors, out reg);
     }
 
     private static bool ExpectCount(string[] ops, int expected, PendingInstruction inst, List<AssemblyDiagnostic> errors)
@@ -631,47 +825,95 @@ public static class Assembler
         return TryResolveValue(inner, min, max, false, lineNumber, null, defines, errors, out value);
     }
 
-    private static bool TryParseCfgMode(
-        string token,
+    /// <summary>
+    /// CFG é um imediato de 8 bits: cada bit ligado liga um modo. Aceita número (decimal, 0x, 0b), constante .define, nomes de
+    /// modos e combinações com "|" (ZeroReg|SafeMode, 0x01|0x40). Vários nomes soltos (ZeroReg, SafeMode) também se somam.
+    /// </summary>
+    private static bool TryParseCfgValue(
+        string[] ops,
         int lineNumber,
+        Dictionary<string, int>? labels,
         Dictionary<string, int> defines,
         List<AssemblyDiagnostic> errors,
-        out int mode)
+        out int value)
     {
-        if (CfgModes.TryGetValue(token, out mode))
+        value = 0;
+        if (ops.Length == 0)
         {
-            return true;
-        }
-
-        if (defines.TryGetValue(token, out int defVal))
-        {
-            if (defVal >= 0 && defVal <= 6)
-            {
-                mode = defVal;
-                return true;
-            }
-
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG '{token}' ({defVal}) fora de 0..6.", DiagnosticSeverity.Error));
-            mode = 0;
+            errors.Add(new AssemblyDiagnostic(lineNumber,
+                "CFG espera um valor: um imediato de 8 bits em que cada bit liga um modo (ex.: CFG ZeroReg|SafeMode ou CFG 0x41; CFG 0 desliga todos).",
+                DiagnosticSeverity.Error));
             return false;
         }
 
-        if (TryParseIntegerLiteral(token, out int numeric, out _))
+        List<string> groups = GroupAroundPipes(ops);
+        bool allNames = groups.SelectMany(g => g.Split('|', StringSplitOptions.RemoveEmptyEntries)).All(p => CfgModes.ContainsKey(p.Trim()));
+        if (groups.Count > 1 && !allNames)
         {
-            if (numeric >= 0 && numeric <= 6)
+            string hint = "";
+            if (groups.Count == 2 && (groups[1] == "0" || groups[1] == "1")
+                && (CfgModes.TryGetValue(groups[0], out int oldBit) || (TryParseIntegerLiteral(groups[0], out oldBit, out _) && oldBit is >= 0 and <= 7)))
             {
-                mode = numeric;
-                return true;
+                hint = groups[1] == "1"
+                    ? $" Para ligar só esse modo escreva CFG {CfgBits.Format(1 << oldBit)}."
+                    : " Para desligar todos escreva CFG 0 (para manter outros ligados, liste só os que devem ficar ligados).";
             }
 
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG {numeric} fora de 0..6 (bit 7 é reservado).", DiagnosticSeverity.Error));
-            mode = 0;
+            errors.Add(new AssemblyDiagnostic(lineNumber,
+                "CFG não tem mais a forma \"modo, estado\": ele recebe um único imediato de 8 bits, em que cada bit ligado liga um modo e o resto desliga " +
+                $"(ex.: CFG ZeroReg|SafeMode ou CFG 0x41; CFG 0 desliga todos).{hint}",
+                DiagnosticSeverity.Error));
             return false;
         }
 
-        errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{token}'.", DiagnosticSeverity.Error));
-        mode = 0;
-        return false;
+        foreach (string group in groups)
+        {
+            foreach (string raw in group.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string part = raw.Trim();
+                if (CfgModes.TryGetValue(part, out int bit))
+                {
+                    value |= 1 << bit;
+                }
+                else if (IsValidIdentifier(part) && !defines.ContainsKey(part))
+                {
+                    errors.Add(new AssemblyDiagnostic(lineNumber, $"Modo CFG inválido: '{part}'.{Suggest(part, CfgModes.Keys)}", DiagnosticSeverity.Error));
+                    return false;
+                }
+                else if (TryResolveValue(part, 0, 255, false, lineNumber, labels, defines, errors, out int numeric))
+                {
+                    value |= numeric;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Junta os operandos separados por espaço em volta de "|" (ZeroReg | SafeMode vira um grupo só).</summary>
+    private static List<string> GroupAroundPipes(string[] ops)
+    {
+        List<string> groups = new();
+        bool glue = false;
+        foreach (string op in ops)
+        {
+            if (groups.Count > 0 && (glue || op.StartsWith('|')))
+            {
+                groups[^1] += op;
+            }
+            else
+            {
+                groups.Add(op);
+            }
+
+            glue = op.EndsWith('|');
+        }
+
+        return groups;
     }
 
     private static bool TryResolveValue(
@@ -696,7 +938,7 @@ public static class Assembler
         else if (!TryParseIntegerLiteral(token, out value, out string literalError))
         {
             string msg = IsValidIdentifier(token)
-                ? $"Símbolo ou rótulo indefinido: '{token}'."
+                ? $"Símbolo ou rótulo indefinido: '{token}'.{Suggest(token, SymbolNames(allowLabels ? labels : null, defines))}"
                 : literalError;
             errors.Add(new AssemblyDiagnostic(lineNumber, msg, DiagnosticSeverity.Error));
             value = 0;
@@ -705,7 +947,7 @@ public static class Assembler
 
         if (value < min || value > max)
         {
-            errors.Add(new AssemblyDiagnostic(lineNumber, $"Valor {value} fora do intervalo permitido ({min}..{max}).", DiagnosticSeverity.Error));
+            errors.Add(new AssemblyDiagnostic(lineNumber, $"Valor '{token}'{(token == value.ToString(CultureInfo.InvariantCulture) ? string.Empty : $" (= {value})")} fora do intervalo permitido ({min}..{max}).", DiagnosticSeverity.Error));
             value = 0;
             return false;
         }

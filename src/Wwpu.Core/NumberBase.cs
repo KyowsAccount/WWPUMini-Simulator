@@ -1,7 +1,8 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
-namespace Wwpu.GodotApp;
+namespace Wwpu.Core;
 
 /// <summary>Seletor global de base numérica dos painéis de inspeção (SPEC §8).</summary>
 public enum NumberBase
@@ -23,6 +24,10 @@ public static class NumberFormatter
         _ => value.ToString(CultureInfo.InvariantCulture)
     };
 
+    /// <summary>Endereço (PC, PM): segue a base escolhida, mas nunca tem sinal (em "Com sinal" mostra o decimal).</summary>
+    public static string FormatAddress(byte address, NumberBase numberBase) =>
+        FormatByte(address, numberBase == NumberBase.Signed ? NumberBase.Decimal : numberBase);
+
     public static string FormatWord(ushort value, NumberBase numberBase) => numberBase switch
     {
         NumberBase.Decimal => value.ToString(CultureInfo.InvariantCulture),
@@ -43,8 +48,11 @@ public static class NumberFormatter
 
     public static string FormatBinary16(ushort value)
     {
+        // Agrupa nas fronteiras dos campos do layout (opcode, A, B, D), vindas do núcleo.
         string raw = Convert.ToString(value, 2).PadLeft(16, '0');
-        return $"{raw[..5]} {raw[5..8]} {raw[8..11]} {raw[11..14]} {raw[14..]}";
+        return string.Join(" ", Array.ConvertAll(
+            Isa.FieldSpans(InstructionFormat.Alu3).ToArray(),
+            span => raw.Substring(15 - span.Hi, span.Hi - span.Lo + 1)));
     }
 
     public static char ToAsciiChar(byte value) =>

@@ -1,38 +1,38 @@
-# Revisão da execução do WWPU Mini
+# Revisão do PR #2 do Codex (`fbaa035`) contra a base atual
 
-Referência inicial `544ded0` da `main`, [SPEC](SPEC.md) §§ 1–9 e [DECISOES](DECISOES.md), em especial B6, B7, B9 e itens 6, 8, 14, 15, 22 e 24. A suíte inicial passou nos 209 testes existentes. A reprodução na cena do Godot e os testes adicionais do switch expuseram as divergências abaixo.
+O Codex revisou a execução em cima da `main` antiga (`544ded0`: 204 testes, `SimulatorHost` ainda dentro do Godot, com o switch virtual da rede). Esta linha já tinha o núcleo separado da UI, o compilador de C e Python, o CFG de 8 bits e **sem** o switch (decisão A8, P5). Cada achado dele foi reproduzido aqui antes de portar: teste vermelho, correção, teste verde, um commit por assunto.
 
-## Reproduções e correções
+## O que foi portado (todos com regressão que falhava antes)
 
-| Como reproduzir | Antes | Resultado verificado |
-|---|---|---|
-| Executar `CFG Debug, 1`, `LDI R1, 42`, `CFG Debug, 0`, `ADI R1, 1`, `HLT` com N=5. Repetir com Até HLT/BP. | Executar N completava os cinco ciclos. Um novo lote em Debug ainda executava uma instrução. | Ambos param no ciclo 1 e permanecem nele. Dois passos chegam ao ciclo 3 e desligam Debug. O lote seguinte chega a HLT no ciclo 5. Outro passo mantém o contador. |
-| Executar `STRX R3, [R2]` e `LODX R5, [R2]` em Normal. | O inspetor inferia uso de registradores só pela codificação de instruções ignoradas. | As marcas de leitura e escrita respeitam os acessos registrados pelo `StepTrace`. |
-| Abrir um `.hex` com comentário, `892A`, linha vazia e `9800`. Tentar abrir outro com `ZZZZ`. | A PM e o destaque do PC dependiam da montagem de código-fonte. | A desmontagem mantém L1 e L2 mesmo após o erro. Enter em BP na segunda palavra interrompe antes de HLT. Enter na coluna Linha leva o foco ao editor. O endereço 255 aparece como `0b11111111` na base binária. |
-| Ativar eco e enviar um pacote do nó 1 ao próprio nó 1. Injetar também com destino −1 ou 256. | O eco realimentava a fila indefinidamente. A conversão antecipada para byte transformava destinos inválidos em broadcast ou nó 0. | O próprio pacote é consumido uma vez, os demais retornam ao remetente e os destinos inválidos geram descarte. O switch desligado ignora injeções. |
-| Receber `0x2A` do nó 1, pressionar W, trocar para Normal, editar IN 1 e voltar a Network. | O teclado zerava o status e o byte editado ocultava o pacote pendente. | Só em Network com switch ligado as duas entradas ficam sob controle da fila. Ao voltar, IN 1 vale `0x2A`, IN 2 vale `0x13` e ler IN 1 consome o pacote. |
-| Aplicar 99 em IN 1, manter o campo focado, usar Ctrl+R e sair do campo. Arrastar um `.txt` e usar F5. | O campo gravava o valor antigo após Reset. Um arquivo alheio ao programa podia virar destino de gravação. | A entrada permanece zerada. A abertura aceita apenas `.asm`, `.as` e `.hex`. O arquivo de teste ficou intacto. |
-| Alternar entre as seis abas a 1280×720 e ampliar para 160% a 960×600. | O editor ultrapassava a janela. Mudanças de escala podiam ocultar o controle focado. | Barras e textos se adaptam ao espaço. Em largura reduzida há rolagem vertical e o foco acompanha o editor. Controles de entrada receberam nomes acessíveis. |
-| Executar `JMP 0` até o limite de 100 mil ciclos e exportar CSV. | A interface criava e descartava itens para o lote inteiro. | A árvore é reconstruída com o histórico retido. O CSV contém exatamente os ciclos 99.001 a 100.000. O aviso do limite ocupa uma linha apenas na tela. |
+| Achado do Codex | Aqui | Commit | Teste |
+|---|---|---|---|
+| Com `Debug` ligado, "Executar N" ignorava o modo e "Até HLT/BP" ainda executava uma instrução (SPEC §4: só `Step` avança) | **Existia.** `RunBatch` checa o Debug antes de cada ciclo; "Executar N" também passa a parar | `0885dea` | `SimulatorHostTests.RunBatch_WithDebugAlreadyOn…`; `scripts/ui_execucao.gd` |
+| `.hex` aberto: PC, breakpoint e coluna Linha da PM dependiam da montagem; `.hex` inválido desfazia o mapa | **Existia.** `GetSourceLine`/`GetProgramAddress` no host (montagem primeiro, depois `.hex`) | `82ad4b3` | `SimulatorHostTests.LoadedHex_…`, `FailedHexLoad_…`; cena |
+| Endereço da PM não seguia a base binária | **Existia.** A solução dele (`FormatByte`) mostraria `-1` para 255 em "Com sinal": criado `NumberFormatter.FormatAddress`, usado também no PC do inspetor | `df9c229` | `NumberFormatterTests.FormatAddress_…`; cena |
+| `STRX`/`LODX` ignorados marcavam `[Ra][Rb][Rd]` | **Existia.** Regra movida para `RegisterRoles` (Core) | `4c9d5f7` | `RegisterRolesTests` |
+| Campo `IN n` com foco regravava o valor antigo depois do Reset | **Existia** | `96eade9` | cena |
+| Arquivo alheio arrastado virava alvo de gravação | **Existia** (aqui o gatilho é Ctrl+S): só `.asm .as .c .h .py .hex` abrem | `afd9149` | `ProgramFileTests`; cena |
+| Controles sem nome acessível, aba PM sem teclado | 54 controles sem nome; PM só por mouse | `ef5f962`, `e21761b` | cena (`_nomes_acessiveis`, `_pm_pelo_teclado`) |
+| Matriz exaustiva (ALU 655.360 casos; 65.536 palavras × CFG) só em scripts temporários | Virou teste permanente, validado por mutação | `af923d5` | `ExhaustiveWordTests` |
 
-## Validação reproduzível
+## O que **não** foi portado (de propósito)
 
-Na raiz do repositório, com SDK .NET 8 e Godot 4.7.2 .NET no Linux, execute os comandos abaixo. O diretório temporário isola as preferências que o teste da cena modifica.
+- `VirtualNetworkSwitch`, `NetworkActive`, `IsNetworkInput`, eco, teclado × fila RX, entradas travadas e os testes do switch: o switch virtual foi **removido** pelo autor (A8/P5, `6e0e282`). Não há entrega de pacotes para proteger.
+- Reestruturação do layout com `ScrollContainer` na janela principal: esta linha usa `WindowFit` e `HFlowContainer`, e `scripts/check_ui_resolutions.sh` mede 52/52 combinações sem corte.
+- Redesenho do log para lotes ≥ 1000 (`Rebuild`): `AppendTraces` já desenha só as últimas 1000 linhas.
+- `docs/HANDOFF.md` e `README.md` dele (partiam da base antiga).
+
+## Também conferido, sem achado
+
+- Fuzz determinístico: 1.500 mutações por linguagem (assembly, C, Python) dos exemplos e 5.000 textos `.hex` nunca lançam exceção nem travam; numa caçada pontual de 60 mil por linguagem, também não.
+- Diferencial do compilador com 400 sementes extras (≈ 20 mil programas e 24 mil expressões) sem divergência.
+- `IN`/`OUT` com porta inválida e `BRC` 0/7 são recusados pelo **montador** de propósito (a CPU os tolera); o teste conta as 1.792 palavras afetadas.
+
+## Como repetir
 
 ```sh
+export PATH=$PATH:/root/.dotnet DOTNET_ROOT=/root/.dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1
 dotnet build WwpuMiniSimulator.sln --nologo -v q
-dotnet test WwpuMiniSimulator.sln --nologo -v q
-dotnet test WwpuMiniSimulator.sln --no-build --nologo -v q --filter FullyQualifiedName~CpuA7Tests
-XDG_DATA_HOME="$(mktemp -d)" timeout 45s godot --headless --path godot --script ../tests/godot/ExecutionTests.gd
+dotnet test  WwpuMiniSimulator.sln --nologo -v q
+HOME=$(mktemp -d) $GODOT --headless --path godot -s /caminho/absoluto/scripts/ui_execucao.gd   # cena real; sai com 1 se algo falhar
 ```
-
-- Compilação sem erros ou avisos. Passaram **214 de 214** testes xUnit. Os **15 casos do A7** geram 17 execuções parametrizadas e individuais. A suíte inclui [cinco novos casos do switch](../tests/Wwpu.Tests/VirtualNetworkSwitchTests.cs).
-- O [teste da cena](../tests/godot/ExecutionTests.gd) passou sem janela e com X11/OpenGL em Mesa llvmpipe. Para repetir com janela, remova `--headless`.
-- Em verificações suplementares com scripts temporários, os oito [exemplos](../examples/) chegaram a HLT pela interface. O exemplo inicial exibiu R3 = 128. O lote de 100 mil ciclos passou de 2,2–3,3 s para cerca de 0,55–0,69 s nesta máquina, incluindo a atualização do painel. O tempo varia com o ambiente.
-- Um modelo de referência temporário comparou as 10 operações da ALU para todos os pares de bytes (655.360 casos). Comparou também cada uma das 65.536 palavras em Normal, GPU e Network com CFG inicial em `0x00`, `0x01`, `0x42`, `0x68`, `0x10` e `0x20` (1.179.648 passos verificados). Nenhuma divergência de execução apareceu nessa matriz. Esses números são separados da contagem xUnit.
-
-## Limites e decisões preservadas
-
-- `WwpuCpu.Step()`, ISA, ALU, assembler, GPU e opções B1–B10 permaneceram intactos. A pausa por Debug continua na interface. O switch permanece externo à CPU e `OUT 6` segue como endereço indireto padrão em Network.
-- A matriz de palavras usa um estado inicial fixo de registradores, flags e memória por configuração. Não cobre todas as sequências de instruções nem todas as combinações de estado. O protocolo do switch continua provisório e os comandos de GPU indicados como stubs na SPEC §7 continuam assim.
-- A verificação visual e de teclado foi feita no Linux. Leitores de tela, outros sistemas operacionais, hardware físico e exportações desktop não foram validados nesta revisão.
