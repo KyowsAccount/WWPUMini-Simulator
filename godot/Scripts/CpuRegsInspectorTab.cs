@@ -310,7 +310,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             : "Estado de R0: Normal (leitura/escrita comum)";
         _r0StateLabel.AddThemeColorOverride("font_color", zeroReg ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
 
-        (int? ra, int? rb, int? rd) = GetInstructionRoles(last);
+        (int? ra, int? rb, int? rd) = RegisterRoles.Of(last);
         for (int r = 0; r < WwpuCpu.RegisterCount; r++)
         {
             byte raw = snap.Registers[r];
@@ -381,29 +381,6 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         {
             _cfgChecks[bit].Disabled = !editable;
         }
-    }
-
-    private static (int? Ra, int? Rb, int? Rd) GetInstructionRoles(StepTrace? last)
-    {
-        if (last is null || !last.Executed)
-        {
-            return (null, null, null);
-        }
-
-        DecodedInstruction d = last.Decoded;
-        return d.Format switch
-        {
-            InstructionFormat.Alu3 => (d.A, d.B, d.D),
-            InstructionFormat.RegImm => d.Opcode == Opcode.Ldi ? (null, null, d.A) : (d.A, null, d.A),
-            InstructionFormat.RamDirect => d.Opcode == Opcode.Str ? (d.A, null, null) : (null, null, d.A),
-            InstructionFormat.In => (null, null, d.D),
-            InstructionFormat.Out => (null, d.B, null),
-            InstructionFormat.Mov => (d.A, null, d.D),
-            InstructionFormat.Indirect => d.Opcode == Opcode.Strx
-                ? (d.A, last.RegisterReads.Length > 1 ? d.B : null, null)
-                : (null, last.RegisterReads.Length > 0 ? d.B : null, d.A),
-            _ => (null, null, null)
-        };
     }
 
     private static string FormatColoredInstructionBits(ushort word, DecodedInstruction d)
