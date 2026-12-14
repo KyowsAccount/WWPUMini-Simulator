@@ -9,7 +9,7 @@
 
 ## Verificação mais recente
 - `dotnet build WwpuMiniSimulator.sln --nologo -v q`: **0 erros, 0 avisos**.
-- `dotnet test WwpuMiniSimulator.sln --nologo -v q` passou em **214/214** testes, incluindo os 15 casos A7.
+- `dotnet test WwpuMiniSimulator.sln --nologo -v q` passou em **222/222** testes, incluindo os 15 casos A7.
 - Godot 4.7.2 .NET no Linux, com e sem janela. A cena passou em `tests/godot/ExecutionTests.gd`. Os oito exemplos chegaram a HLT com os resultados esperados.
 
 ## Arquivos principais
@@ -31,3 +31,6 @@
 - Lotes respeitam Debug. A PM acompanha o editor de `.hex`. Entradas do switch, eco e Reset têm testes de regressão.
 - O núcleo da CPU e as hipóteses B1–B10 foram preservados.
 - [Reproduções, comandos de validação e limitações](REVISAO_EXECUCAO.md).
+
+## Kit de testes em três linguagens
+- [Sete programas e oito cenários](../examples/kit/README.md) com saídas conferidas em C, Python, no núcleo e no Godot. Execute o filtro xUnit `FullyQualifiedName~Kit_ConfereSaidas` para repetir a verificação do núcleo.

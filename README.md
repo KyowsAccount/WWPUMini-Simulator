@@ -37,6 +37,9 @@ Para abrir e executar o simulador visual:
 - **Teclado opcional** — Marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) fora dos campos de texto. Em Network com o switch ativo, `IN 1` e `IN 2` exibem o dado e o estado da fila de recepção. Desative o switch para voltar a editar essas entradas ou usar o teclado em `IN 2`.
 
 ## Programas de Exemplo (`examples/`)
+
+O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
+
 | Arquivo | Variante | O que demonstra |
 |---|---|---|
 | `01_contador.asm` | Normal | Contador `0..10` com `.define`, `ADI`, `SUB`, `BRC NZF` e saída em `OUT 1` |
