@@ -228,6 +228,15 @@ public partial class Main
         _variantOption.Selected = (int)_settings.Variant;
         _variantOption.ItemSelected += OnVariantSelected;
 
+        _fullscreenCheck = new CheckBox
+        {
+            Text = "Tela cheia (F11)",
+            AccessibilityName = "Tela cheia",
+            ButtonPressed = _settings.Fullscreen,
+            TooltipText = "Alterna entre janela e tela cheia (F11). A escolha fica salva."
+        };
+        _fullscreenCheck.Toggled += SetFullscreen;
+
         _keyboardIn2Check = new CheckBox
         {
             Text = "Teclado → IN 2 (WASD/TYJK)",
@@ -253,6 +262,7 @@ public partial class Main
         row2.AddChild(_saveButton);
         row2.AddChild(new VSeparator());
         row2.AddChild(_referenceButton);
+        row2.AddChild(_fullscreenCheck);
         row2.AddChild(new VSeparator());
         row2.AddChild(variantLabel);
         row2.AddChild(_variantOption);

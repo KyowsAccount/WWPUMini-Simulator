@@ -21,6 +21,7 @@ public sealed class SimulatorSettings
     public bool TraceExpanded { get; set; } = false;
     public NumberBase DisplayBase { get; set; } = NumberBase.Hexadecimal;
     public double UiScale { get; set; } = 1.0; // acessibilidade: Ctrl +/- /0
+    public bool Fullscreen { get; set; } = false; // F11: tela cheia ou janela
     public const double MinUiScale = 0.8;
     public const double MaxUiScale = 1.6;
 
@@ -54,6 +55,7 @@ public sealed class SimulatorSettings
         int rawBase = cfg.GetValue("ui", "display_base", (int)settings.DisplayBase).AsInt32();
         settings.DisplayBase = Enum.IsDefined(typeof(NumberBase), rawBase) ? (NumberBase)rawBase : NumberBase.Hexadecimal;
         settings.UiScale = Math.Clamp(cfg.GetValue("ui", "ui_scale", settings.UiScale).AsDouble(), MinUiScale, MaxUiScale);
+        settings.Fullscreen = cfg.GetValue("ui", "fullscreen", settings.Fullscreen).AsBool();
         return settings;
     }
 
@@ -72,6 +74,7 @@ public sealed class SimulatorSettings
         cfg.SetValue("ui", "trace_expanded", TraceExpanded);
         cfg.SetValue("ui", "display_base", (int)DisplayBase);
         cfg.SetValue("ui", "ui_scale", UiScale);
+        cfg.SetValue("ui", "fullscreen", Fullscreen);
         cfg.Save(SettingsPath);
     }
 }

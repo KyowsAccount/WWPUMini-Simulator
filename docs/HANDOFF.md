@@ -124,7 +124,8 @@ Depois, baixe o zip, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`: o `
 4. **Aparência:** fontes (a renderização no Windows pode diferir), foco visível com Tab, janelas F1 e "Assembly gerado" (`Esc` fecha), realce de C e Python.
 5. **C e Python de ponta a ponta:** escolher C, F5, "Até HLT/BP", conferir `OUT 1`; abrir `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`; erro de compilação deve cair na linha certa.
 6. **Revisão do Codex, na janela real:** com `CFG 4` (Debug) no programa, `Executar N`/`Até HLT/BP` não avançam e avisam; só `F10` avança. Abrir um `.hex`: o PC aparece na linha e F9 marca breakpoint. Aba PM em binário mostra `0b…`; `Enter` na coluna BP alterna o breakpoint. Arrastar um `.txt` ou `.png` é recusado.
-7. **Áudio:** não existe áudio. **Desempenho:** `loop: JMP loop` + "Até HLT/BP" deve voltar em menos de ~1 s.
+7. **Tela cheia (F11):** alternar janela ↔ tela cheia no Windows (100%, 125%, 150%, dois monitores); ao voltar, a janela recupera tamanho e posição; fechar em tela cheia e reabrir deve abrir em tela cheia. Medido só no Linux (Xvfb sem gerenciador de janelas).
+8. **Áudio:** não existe áudio. **Desempenho:** `loop: JMP loop` + "Até HLT/BP" deve voltar em menos de ~1 s.
 
 ## 10. Armadilhas já pisadas
 - **Sem `DOTNET_ROOT` o Godot dá `signal 11`** (seção 3). Parece bug do app; não é.

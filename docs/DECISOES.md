@@ -94,6 +94,7 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 44. **Arquivos que abrem como programa:** só `.asm .as .c .h .py .hex` (os filtros do diálogo Abrir). Outro tipo arrastado é recusado com aviso: virar "arquivo corrente" o deixaria à mercê do Ctrl+S.
 45. **Papéis `[Ra][Rb][Rd]`** vêm do que a instrução realmente leu/escreveu (`RegisterRoles`, no Core); `STRX`/`LODX` fora da Network e opcodes indefinidos (executam como NOP) não marcam registrador.
 46. **Não portado do PR:** o switch virtual da rede e tudo que dependia dele (A8/P5). Registro completo em `docs/REVISAO_EXECUCAO.md`.
+47. **Janela ou tela cheia (14/12/2026, a pedido do autor):** `F11` e a caixa "Tela cheia (F11)" usam `Window.Mode` (`Fullscreen`, sem borda, cobrindo o monitor; ao sair o Godot devolve o tamanho e a posição anteriores). Preferência em `user://settings.cfg` (`ui/fullscreen`), aplicada na abertura.
 
 ## Decisões do autor (12/12/2026) — normativas
 

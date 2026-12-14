@@ -64,6 +64,7 @@ func _init() -> void:
 	await _entrada_com_foco_apos_reset()
 	await _arquivo_incompativel()
 	await _pm_pelo_teclado()
+	await _tela_cheia()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -232,3 +233,42 @@ func _pm_pelo_teclado() -> void:
 	second.select(0)
 	await _key(KEY_ENTER)
 	_check(second.get_text(0).is_empty(), "Enter de novo na coluna BP desliga o breakpoint")
+
+func _checkbox(text_start: String) -> CheckBox:
+	for c in _all(_scene, "CheckBox"):
+		if (c as CheckBox).text.begins_with(text_start):
+			return c
+	return null
+
+func _salvo_em_settings(chave: String) -> Variant:
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	return cfg.get_value("ui", chave, null)
+
+# Modo janela x tela cheia: caixa "Tela cheia (F11)" e a tecla F11 fazem a mesma coisa, e a escolha é lembrada.
+func _tela_cheia() -> void:
+	var box := _checkbox("Tela cheia")
+	_check(box != null, "existe a caixa 'Tela cheia (F11)'")
+	if box == null:
+		return
+	_check(box.accessibility_name != "" and box.tooltip_text != "", "a caixa de tela cheia tem nome acessível e dica")
+	var real := DisplayServer.get_name() != "headless"
+	_check(not box.button_pressed, "começa em modo janela")
+	await _key(KEY_F11)
+	_check(box.button_pressed, "F11 liga a tela cheia e marca a caixa")
+	_check(_salvo_em_settings("fullscreen") == true, "a tela cheia fica salva nas preferências")
+	if real:
+		_check(root.mode == Window.MODE_FULLSCREEN, "a janela entra em tela cheia")
+	await _key(KEY_F11)
+	_check(not box.button_pressed, "F11 de novo volta ao modo janela e desmarca a caixa")
+	_check(_salvo_em_settings("fullscreen") == false, "o modo janela fica salvo")
+	if real:
+		_check(root.mode == Window.MODE_WINDOWED, "a janela volta ao modo janela")
+	box.button_pressed = true
+	await create_timer(0.2).timeout
+	_check(_salvo_em_settings("fullscreen") == true, "marcar a caixa também liga a tela cheia")
+	if real:
+		_check(root.mode == Window.MODE_FULLSCREEN, "a caixa coloca a janela em tela cheia")
+	box.button_pressed = false
+	await create_timer(0.2).timeout
+	_check(not box.button_pressed and _salvo_em_settings("fullscreen") == false, "desmarcar a caixa volta ao modo janela")

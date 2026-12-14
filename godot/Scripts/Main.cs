@@ -41,6 +41,7 @@ public partial class Main : Control
     private Button _saveButton = null!;
     private OptionButton _variantOption = null!;
     private CheckBox _keyboardIn2Check = null!;
+    private CheckBox _fullscreenCheck = null!;
     private Label _fileStatusLabel = null!;
 
     private LampPanel _lampPanel = null!;
@@ -82,6 +83,7 @@ public partial class Main : Control
         BuildUi();
         ConnectSignals();
         FitWindowToScreen();
+        ApplyWindowMode();
 
         // Monta o exemplo inicial A7 #15 para a máquina já iniciar pronta
         _host.AssembleAndLoad(_editorPanel.Text);
@@ -103,6 +105,20 @@ public partial class Main : Control
         win.MinSize = new Vector2I(fit.MinWidth, fit.MinHeight);
         win.Size = new Vector2I(fit.Width, fit.Height);
         win.Position = usable.Position + (usable.Size - win.Size) / 2;
+    }
+
+    /// <summary>Tela cheia (sem borda, cobrindo o monitor) ou janela; ao sair da tela cheia o Godot devolve o tamanho e a posição anteriores.</summary>
+    private void SetFullscreen(bool on)
+    {
+        _settings.Fullscreen = on;
+        _settings.Save();
+        ApplyWindowMode();
+    }
+
+    private void ApplyWindowMode()
+    {
+        GetWindow().Mode = _settings.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+        _fullscreenCheck.SetPressedNoSignal(_settings.Fullscreen);
     }
 
     private void ChangeUiScale(double next)
@@ -222,6 +238,11 @@ public partial class Main : Control
         else if (keyEvent.Keycode == Key.F1)
         {
             ShowReference();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (keyEvent.Keycode == Key.F11)
+        {
+            SetFullscreen(!_settings.Fullscreen);
             GetViewport().SetInputAsHandled();
         }
         else if (keyEvent.Keycode == Key.F9)
