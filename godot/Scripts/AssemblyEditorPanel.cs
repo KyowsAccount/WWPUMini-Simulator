@@ -61,7 +61,7 @@ public partial class AssemblyEditorPanel : PanelContainer
 
     public bool HasEditorFocus() => _codeEdit.HasFocus();
 
-    public void FocusSourceLine(int line1Based)
+    public void FocusSourceLine(int line1Based, bool grabFocus = false)
     {
         int zeroLine = Math.Clamp(line1Based - 1, 0, Math.Max(0, _codeEdit.GetLineCount() - 1));
         _suppressCaretSignal = true;
@@ -73,6 +73,11 @@ public partial class AssemblyEditorPanel : PanelContainer
         finally
         {
             _suppressCaretSignal = false;
+        }
+
+        if (grabFocus)
+        {
+            _codeEdit.GrabFocus();
         }
     }
 

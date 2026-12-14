@@ -373,7 +373,7 @@ public partial class Main
         };
 
         _centerTabs.TabChanged += _ => RefreshCenterInspector(forceAll: false);
-        _pmTab.SourceLineRequested += line => _editorPanel.FocusSourceLine(line);
+        _pmTab.SourceLineRequested += (line, focus) => _editorPanel.FocusSourceLine(line, focus);
         _editorPanel.BreakpointToggled += OnEditorBreakpointToggled;
         _editorPanel.LanguageChanged += OnLanguageChanged;
         _editorPanel.ViewGeneratedRequested += ShowGenerated;

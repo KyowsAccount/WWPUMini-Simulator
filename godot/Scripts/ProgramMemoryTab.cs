@@ -21,7 +21,8 @@ public partial class ProgramMemoryTab : VBoxContainer
     private int? _linkedAddress;
     private bool _suppressSelectionSignal;
 
-    public event Action<int>? SourceLineRequested;
+    /// <summary>Linha do editor pedida pela PM; o segundo valor é verdadeiro quando veio do teclado (Enter) e o foco deve ir ao editor.</summary>
+    public event Action<int, bool>? SourceLineRequested;
 
     public void Initialize(SimulatorHost host)
     {
@@ -91,6 +92,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         }
 
         _tree.ItemMouseSelected += OnItemMouseSelected;
+        _tree.GuiInput += OnTreeInput;
         AddChild(_tree);
 
         Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -206,6 +208,21 @@ public partial class ProgramMemoryTab : VBoxContainer
             col = _tree.GetSelectedColumn();
         }
 
+        ActivateCell(clicked, col, fromKeyboard: false);
+    }
+
+    /// <summary>Enter na célula selecionada faz o mesmo que o clique: coluna BP alterna o breakpoint, as outras vão à linha do editor.</summary>
+    private void OnTreeInput(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
+        {
+            _tree.AcceptEvent();
+            ActivateCell(_tree.GetSelected(), _tree.GetSelectedColumn(), fromKeyboard: true);
+        }
+    }
+
+    private void ActivateCell(TreeItem? clicked, int col, bool fromKeyboard)
+    {
         if (clicked is null)
         {
             return;
@@ -226,7 +243,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         _linkedAddress = addr;
         if (_host.GetSourceLine(addr) is int line)
         {
-            SourceLineRequested?.Invoke(line);
+            SourceLineRequested?.Invoke(line, fromKeyboard);
         }
     }
 

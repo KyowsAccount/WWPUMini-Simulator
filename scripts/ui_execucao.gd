@@ -63,6 +63,7 @@ func _init() -> void:
 	_nomes_acessiveis()
 	await _entrada_com_foco_apos_reset()
 	await _arquivo_incompativel()
+	await _pm_pelo_teclado()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -203,3 +204,31 @@ func _arquivo_incompativel() -> void:
 	for d in _all(_scene, "FileDialog"):
 		(d as FileDialog).hide()
 	_check(FileAccess.get_file_as_string(file.get_path_absolute()) == "Outro documento", "Ctrl+S não sobrescreve o .txt arrastado")
+
+# Aba PM só com o teclado: Enter na coluna BP alterna o breakpoint; nas outras leva o foco à linha do editor.
+func _pm_pelo_teclado() -> void:
+	var file := _drop_file("hex", "2A31\n0013")  # LDI R1, 42 ; HLT
+	await create_timer(0.3).timeout
+	var pm := _pm_tree()
+	await create_timer(0.2).timeout
+	var second := pm.get_root().get_child(1)
+	_check(second.get_text(3) == "L2", "a PM aponta o endereço 1 para a linha L2 da desmontagem (%s)" % second.get_text(3))
+	pm.grab_focus()
+	second.select(0)
+	await _key(KEY_ENTER)
+	_check(not second.get_text(0).is_empty(), "Enter na coluna BP liga o breakpoint")
+	await _press("Reiniciar")
+	await _press("Até HLT/BP")
+	_check_cycles(1, "Até HLT/BP para no breakpoint do endereço 1, antes do HLT")
+	_code.release_focus()
+	second.select(3)
+	await _key(KEY_ENTER)
+	_check(_code.has_focus() and _code.get_caret_line() == 1, "Enter na coluna Linha leva o foco à segunda linha do editor")
+	_code.release_focus()
+	pm.grab_focus()
+	second.select(3)
+	pm.item_mouse_selected.emit(Vector2.ZERO, MOUSE_BUTTON_LEFT)
+	_check(not _code.has_focus(), "o clique do mouse na PM não rouba o foco do editor (Espaço continua executando)")
+	second.select(0)
+	await _key(KEY_ENTER)
+	_check(second.get_text(0).is_empty(), "Enter de novo na coluna BP desliga o breakpoint")
