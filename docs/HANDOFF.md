@@ -150,7 +150,7 @@ Depois, baixe o zip, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`: o `
 - Salvar C com extensão `.py` (ou o contrário) não troca a linguagem; ao reabrir vale a extensão.
 - `range(5, -1, -1)` em Python não roda (o fim `-1` vira 255; sem inteiros com sinal). Está documentado em `LanguageGuide`/`COMPILADOR.md`.
 - Na Network, índice de vetor fora do limite acessa outra posição da RAM (máscara `0x7F`).
-- `GenInline` copia o corpo da função a cada chamada: programas com muitas chamadas estouram as 256 instruções. Sub-rotinas compartilhadas (retorno por despacho) resolveriam.
+- `GenInline` copia o corpo da função a cada chamada: programas com muitas chamadas ficam grandes (sem limite desde A14, mas cada `PAGE` custa ciclos). Sub-rotinas compartilhadas (retorno por despacho) resolveriam.
 - A barra de topo ocupa 3 linhas em 1280×720 (o rótulo "Efetivo" sozinho na terceira); dá para fundir no estado e ganhar ~25 px.
 - Quem já tem `user://settings.cfg` com `trace_expanded=true` continua com o log aberto até clicar em **Recolher**.
 - Em telas de 800×600 sem zoom a interface cabe, mas o texto fica pequeno (~9 px); o zoom (`Ctrl +`) resolve, passando a rolar.

@@ -33,4 +33,4 @@ Dica: **Tela cheia (F11)** deixa a tela de lâmpadas bem maior, e **Ver assembly
 
 ## Limites que aparecem nas demos
 
-Ver `docs/COMPILADOR.md`: só inteiros de 8 bits (por isso o crivo para em 15: `16 * 16 = 256` não cabe), sem recursão e no máximo 256 instruções (o Pong em C usa 220 delas).
+Ver `docs/COMPILADOR.md`: só inteiros de 8 bits (por isso o crivo para em 15: `16 * 16 = 256` não cabe), e sem recursão. O programa não tem mais limite de instruções (o Pong em C usa 220), mas passando de 256 o montador põe um `PAGE` antes de cada salto.
