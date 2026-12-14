@@ -54,4 +54,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe. Mantenha o .pck ao lado do .exe (o runtime do .NET vai dentro dele); textures/ e gpu_commands.json são opcionais e editáveis." --target "${{ github.sha }}"
+        run: |
+          # Idempotente: se a release da tag já existe (criada à mão ou por uma execução anterior), só troca o arquivo.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" WWPUMiniSimulator-windows.zip --clobber
+          else
+            gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe. Mantenha o .pck ao lado do .exe (o runtime do .NET vai dentro dele); textures/ e gpu_commands.json são opcionais e editáveis." --target "${{ github.sha }}"
+          fi
