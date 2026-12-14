@@ -53,7 +53,7 @@ public sealed class RobustnessTests
     [InlineData("*.asm", SourceLanguage.Assembly)]
     [InlineData("*.c", SourceLanguage.C)]
     [InlineData("*.py", SourceLanguage.Python)]
-    public void MutatedExamples_AlwaysReturnAResult_NeverThrowOrHang(string pattern, SourceLanguage language)
+    public async Task MutatedExamples_AlwaysReturnAResult_NeverThrowOrHang(string pattern, SourceLanguage language)
     {
         string[] sources = Directory.GetFiles(ExamplesDir(), pattern).Select(File.ReadAllText).ToArray();
         Assert.NotEmpty(sources);
@@ -67,21 +67,21 @@ public sealed class RobustnessTests
             Task<BuildOutput> work = Task.Run(() => ProgramBuilder.Build(text, language, variant));
             try
             {
-                if (!work.Wait(TimeSpan.FromSeconds(10)))
+                if (await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(10))) != work)
                 {
                     failures.Add("TRAVOU (>10 s): " + Escape(text));
                     break; // a tarefa presa continua rodando; não vale seguir
                 }
 
-                BuildOutput result = work.Result;
+                BuildOutput result = await work;
                 if (result.Assembly.Success && result.Assembly.Words.Length > WwpuCpu.ProgramSize)
                 {
                     failures.Add("passou de 256 palavras sem erro: " + Escape(text));
                 }
             }
-            catch (AggregateException ex)
+            catch (Exception ex)
             {
-                failures.Add($"{ex.InnerException?.GetType().Name}: {ex.InnerException?.Message} :: " + Escape(text));
+                failures.Add($"{ex.GetType().Name}: {ex.Message} :: " + Escape(text));
             }
 
             if (failures.Count >= 3)
