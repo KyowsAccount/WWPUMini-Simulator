@@ -16,6 +16,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private bool _updatingUi;
 
     private readonly LineEdit[] _inEdits = new LineEdit[WwpuCpu.InputPortCount + 1];
+    private readonly byte[] _displayedInputs = new byte[WwpuCpu.InputPortCount + 1];
     private readonly Button[,] _inBitButtons = new Button[WwpuCpu.InputPortCount + 1, 8];
     private readonly Label[] _inTitleLabels = new Label[WwpuCpu.InputPortCount + 1];
 
@@ -38,6 +39,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
     {
         _host = host;
         Name = "Portas & Perif.";
+        FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
 
@@ -66,8 +68,13 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 bool isRead = lastPort is { Direction: PortDirection.Input, Valid: true } lp && lp.Port == p;
                 _inTitleLabels[p].AddThemeColorOverride("font_color", isRead ? UiThemeFactory.AccentReadBlue : UiThemeFactory.TextPrimary);
 
-                if (!_inEdits[p].HasFocus())
+                bool fromNetwork = _host.IsNetworkInput(p);
+                _inEdits[p].Editable = !fromNetwork;
+                _inEdits[p].TooltipText = fromNetwork ? "Entrada controlada pelo switch virtual" : "";
+                // Reset e periféricos podem mudar a entrada enquanto o campo tem foco.
+                if (fromNetwork || !_inEdits[p].HasFocus() || _displayedInputs[p] != val)
                 {
+                    _displayedInputs[p] = val;
                     _inEdits[p].Text = NumberFormatter.FormatByte(val, _base);
                 }
 
@@ -75,6 +82,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 {
                     bool on = (val & (1 << bit)) != 0;
                     Button btn = _inBitButtons[p, bit];
+                    btn.Disabled = fromNetwork;
                     btn.ButtonPressed = on;
                     btn.Text = on ? "1" : "0";
                     btn.AddThemeColorOverride("font_color", on ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
@@ -118,7 +126,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
             row.AddThemeConstantOverride("separation", 4);
 
             Label nameLbl = new Label { Text = $"IN {port}", CustomMinimumSize = new Vector2(44, 0) };
-            LineEdit edit = new LineEdit { CustomMinimumSize = new Vector2(88, 0), PlaceholderText = "0x00" };
+            LineEdit edit = new LineEdit { AccessibilityName = $"Valor de IN {port}", CustomMinimumSize = new Vector2(88, 0), PlaceholderText = "0x00" };
             edit.TextSubmitted += text => CommitInputText(port, text);
             edit.FocusExited += () => CommitInputText(port, edit.Text);
 
@@ -134,6 +142,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 {
                     Text = "0",
                     ToggleMode = true,
+                    AccessibilityName = $"Bit {capturedBit} de IN {port}",
                     CustomMinimumSize = new Vector2(24, 0),
                     TooltipText = $"Bit {capturedBit} de IN {port}"
                 };
@@ -216,8 +225,8 @@ public partial class PortsPeripheralsTab : ScrollContainer
         modeRow.AddChild(_indirectModeOption);
         body.AddChild(modeRow);
 
-        HBoxContainer swRow = new HBoxContainer();
-        swRow.AddThemeConstantOverride("separation", 8);
+        HFlowContainer swRow = new HFlowContainer();
+        swRow.AddThemeConstantOverride("h_separation", 8);
         _switchEnabledCheck = new CheckBox { Text = "Switch virtual (provisório)" };
         _switchEnabledCheck.Toggled += on =>
         {
@@ -238,8 +247,8 @@ public partial class PortsPeripheralsTab : ScrollContainer
         swRow.AddChild(_switchAutoEchoCheck);
         body.AddChild(swRow);
 
-        HBoxContainer injectRow = new HBoxContainer();
-        injectRow.AddThemeConstantOverride("separation", 6);
+        HFlowContainer injectRow = new HFlowContainer();
+        injectRow.AddThemeConstantOverride("h_separation", 6);
         injectRow.AddChild(new Label { Text = "Enviar Nó 1 → Nó 0:" });
         _peerInjectInput = new LineEdit { Text = "0x2A", CustomMinimumSize = new Vector2(72, 0) };
         _sendPeerButton = new Button { Text = "Enviar pacote" };

@@ -145,7 +145,10 @@ public sealed class VirtualNetworkSwitch
     public void InjectPacket(int fromNode, int toNode, byte payload, long cycle = 0)
     {
         ValidateNode(fromNode);
-        RoutePacket(fromNode, (byte)toNode, payload, cycle, allowSelfInjection: true);
+        if (Enabled)
+        {
+            RoutePacket(fromNode, toNode, payload, cycle, allowSelfInjection: true);
+        }
     }
 
     /// <summary>Quando <see cref="AutoEchoPeer"/> está ativo, o nó par devolve os bytes recebidos ao remetente.</summary>
@@ -158,10 +161,13 @@ public sealed class VirtualNetworkSwitch
         }
 
         Queue<QueuedMessage> q = _rxQueues[peerNodeId];
-        while (q.Count > 0)
+        while (q.TryDequeue(out QueuedMessage msg))
         {
-            QueuedMessage msg = q.Dequeue();
-            RoutePacket(peerNodeId, (byte)msg.FromNode, msg.Payload, cycle, allowSelfInjection: true);
+            // O loopback já chegou ao remetente. Ecoá-lo realimentaria a própria fila.
+            if (msg.FromNode != peerNodeId)
+            {
+                RoutePacket(peerNodeId, msg.FromNode, msg.Payload, cycle);
+            }
         }
 
         SyncNodeInputs(peerNodeId);
@@ -184,7 +190,7 @@ public sealed class VirtualNetworkSwitch
         }
     }
 
-    private void RoutePacket(int fromNode, byte rawTarget, byte payload, long cycle, bool allowSelfInjection = false)
+    private void RoutePacket(int fromNode, int rawTarget, byte payload, long cycle, bool allowSelfInjection = false)
     {
         if (rawTarget == BroadcastAddress)
         {
@@ -201,7 +207,7 @@ public sealed class VirtualNetworkSwitch
             return;
         }
 
-        if (rawTarget >= NodeCount || (rawTarget == fromNode && !LoopbackEnabled && !allowSelfInjection))
+        if (rawTarget < 0 || rawTarget >= NodeCount || (rawTarget == fromNode && !LoopbackEnabled && !allowSelfInjection))
         {
             AppendLog(new NetworkPacket(++_sequence, cycle, fromNode, rawTarget, payload, false, Dropped: true));
             return;
@@ -226,7 +232,7 @@ public sealed class VirtualNetworkSwitch
     private void SyncNodeInputs(int nodeId)
     {
         WwpuCpu? cpu = _cpus[nodeId];
-        if (cpu is null)
+        if (cpu is null || cpu.Options.Variant != CpuVariant.Network)
         {
             return;
         }

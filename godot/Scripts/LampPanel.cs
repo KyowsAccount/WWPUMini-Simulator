@@ -60,24 +60,26 @@ public partial class LampPanel : PanelContainer
         header.AddChild(_textureSourceLabel);
         root.AddChild(header);
 
-        HBoxContainer toolbar = new HBoxContainer();
-        toolbar.AddThemeConstantOverride("separation", 8);
+        HFlowContainer toolbar = new HFlowContainer();
+        toolbar.AddThemeConstantOverride("h_separation", 8);
+        toolbar.AddThemeConstantOverride("v_separation", 4);
 
         Label scaleLabel = new Label { Text = "Escala:" };
-        _scaleOption = new OptionButton();
+        _scaleOption = new OptionButton { AccessibilityName = "Escala dos pixels" };
         _scaleOption.AddItem("1×1 (16×16)", 1);
         _scaleOption.AddItem("2×2 (32×32)", 2);
         _scaleOption.Selected = settings.PixelScale == 2 ? 1 : 0;
         _scaleOption.ItemSelected += _ => ApplyDisplaySettings();
 
-        Label zoomLabel = new Label { Text = "Lâmpada:" };
+        Label zoomLabel = new Label { Text = "Zoom:" };
         _zoomSlider = new HSlider
         {
+            AccessibilityName = "Tamanho da lâmpada em pixels",
             MinValue = 8,
             MaxValue = 32,
             Step = 8,
             Value = settings.LampSizePx,
-            CustomMinimumSize = new Vector2(96, 20),
+            CustomMinimumSize = new Vector2(84, 20),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         _zoomValueLabel = new Label { Text = $"{settings.LampSizePx} px", CustomMinimumSize = new Vector2(44, 0) };
@@ -162,7 +164,8 @@ public partial class LampPanel : PanelContainer
         (Texture2D offTex, Texture2D onTex, string sourceDesc) = LampTextureProvider.LoadLampTextures();
         _screenMatrix.SetTextures(offTex, onTex);
         _bufferMatrix.SetTextures(offTex, onTex);
-        _textureSourceLabel.Text = sourceDesc;
+        _textureSourceLabel.Text = sourceDesc.StartsWith("PNG", StringComparison.Ordinal) ? "PNG" : sourceDesc;
+        _textureSourceLabel.TooltipText = sourceDesc + "\n" + _textureSourceLabel.TooltipText;
 
         ApplyDisplaySettings(emitSignal: false);
     }

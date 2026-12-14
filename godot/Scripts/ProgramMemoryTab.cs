@@ -45,7 +45,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             }
         };
 
-        _bpSummaryLabel = new Label { Text = "0 breakpoints", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _bpSummaryLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _bpSummaryLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         toolbar.AddChild(_followPcCheck);
@@ -55,6 +55,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
         _tree = new Tree
         {
+            AccessibilityName = "Memória de programa",
             Columns = 5,
             ColumnTitlesVisible = true,
             HideRoot = true,
@@ -90,9 +91,15 @@ public partial class ProgramMemoryTab : VBoxContainer
         }
 
         _tree.ItemMouseSelected += OnItemMouseSelected;
+        _tree.GuiInput += OnTreeInput;
         AddChild(_tree);
 
-        Label hint = new Label { Text = "Clique na coluna BP para alternar breakpoint; clique na instrução para ir à linha no editor." };
+        Label hint = new Label
+        {
+            Text = "Clique ou Enter na coluna BP alterna o breakpoint. Nas demais colunas, abre a linha no editor.",
+            CustomMinimumSize = new Vector2(320, 0),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
         hint.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         hint.AddThemeFontSizeOverride("font_size", 11);
         AddChild(hint);
@@ -102,10 +109,10 @@ public partial class ProgramMemoryTab : VBoxContainer
     {
         _base = numberBase;
         CpuSnapshot snap = _host.Cpu.Snapshot();
-        AssemblyResult? asm = _host.LastAssembly;
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
 
-        _bpSummaryLabel.Text = $"{_host.Breakpoints.Count} breakpoint(s)";
+        _bpSummaryLabel.Text = $"BP ativos: {_host.Breakpoints.Count}";
+        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? 100 : 56);
 
         for (int addr = 0; addr < WwpuCpu.ProgramSize; addr++)
         {
@@ -118,13 +125,10 @@ public partial class ProgramMemoryTab : VBoxContainer
             item.SetText(0, hasBp ? "●" : "");
             item.SetCustomColor(0, UiThemeFactory.AccentErrorRed);
 
-            item.SetText(1, numberBase == NumberBase.Decimal ? $"{addr,3}" : $"0x{addr:X2}");
+            item.SetText(1, NumberFormatter.FormatByte((byte)addr, numberBase));
             item.SetText(2, $"0x{word:X4}");
 
-            string lineText = asm is { Success: true } && addr < asm.AddressToLine.Length
-                ? $"L{asm.AddressToLine[addr]}"
-                : "-";
-            item.SetText(3, lineText);
+            item.SetText(3, _host.GetSourceLine(addr) is int line ? $"L{line}" : "-");
 
             string disasm = Disassembler.Disassemble(word, labels);
             if (labels is not null && labels.TryGetValue(addr, out string? lbl))
@@ -167,12 +171,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
     public void HighlightSourceLine(int sourceLine1Based)
     {
-        if (_host.LastAssembly is not { Success: true } asm)
-        {
-            return;
-        }
-
-        int? nextLinked = asm.LineToAddress.TryGetValue(sourceLine1Based, out int addr) ? addr : null;
+        int? nextLinked = _host.GetProgramAddress(sourceLine1Based);
         if (nextLinked == _linkedAddress)
         {
             return;
@@ -213,6 +212,20 @@ public partial class ProgramMemoryTab : VBoxContainer
             col = _tree.GetSelectedColumn();
         }
 
+        ActivateCell(clicked, col);
+    }
+
+    private void OnTreeInput(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
+        {
+            _tree.AcceptEvent();
+            ActivateCell(_tree.GetSelected(), _tree.GetSelectedColumn());
+        }
+    }
+
+    private void ActivateCell(TreeItem? clicked, int col)
+    {
         if (clicked is null)
         {
             return;
@@ -227,13 +240,14 @@ public partial class ProgramMemoryTab : VBoxContainer
         if (col == 0)
         {
             _host.ToggleBreakpoint((byte)addr);
+            _tree.ScrollToItem(clicked);
             return;
         }
 
         _linkedAddress = addr;
-        if (_host.LastAssembly is { Success: true } asm && addr < asm.AddressToLine.Length)
+        if (_host.GetSourceLine(addr) is int line)
         {
-            SourceLineRequested?.Invoke(asm.AddressToLine[addr]);
+            SourceLineRequested?.Invoke(line);
         }
     }
 

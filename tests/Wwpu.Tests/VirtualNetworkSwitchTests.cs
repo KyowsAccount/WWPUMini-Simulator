@@ -153,6 +153,53 @@ public sealed class VirtualNetworkSwitchTests
     }
 
     [Fact]
+    public void AutoEchoPeer_ConsumesItsOwnLoopbackOnceAndEchoesOtherSenders()
+    {
+        VirtualNetworkSwitch sw = new VirtualNetworkSwitch { AutoEchoPeer = true, LoopbackEnabled = true };
+        sw.InjectPacket(1, 1, 0x33);
+        sw.InjectPacket(0, 1, 0x42);
+
+        sw.PumpAutoEcho(1);
+
+        Assert.Equal(0, sw.GetRxQueueCount(1));
+        Assert.Equal(1, sw.GetRxQueueCount(0));
+        Assert.Equal(3, sw.Packets.Count);
+        Assert.Equal(0x42, sw.Packets[^1].Payload);
+    }
+
+    [Theory]
+    [InlineData(CpuVariant.Normal)]
+    [InlineData(CpuVariant.Gpu)]
+    public void Switch_DoesNotOverwriteInputsOutsideNetwork(CpuVariant variant)
+    {
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant });
+        cpu.SetInput(1, 0x11);
+        cpu.SetInput(2, 0x22);
+        VirtualNetworkSwitch sw = new VirtualNetworkSwitch();
+        sw.AttachCpu(0, cpu);
+        sw.InjectPacket(1, 0, 0xAA);
+        cpu.LoadProgram(new[] { T.In(1, 3), T.In(2, 4) });
+        cpu.Step();
+        cpu.Step();
+
+        Assert.Equal(0x11, cpu.GetRegister(3));
+        Assert.Equal(0x22, cpu.GetRegister(4));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(256)]
+    public void InjectPacket_OutOfRangeTargetCannotBecomeBroadcastOrNodeZero(int target)
+    {
+        VirtualNetworkSwitch sw = new VirtualNetworkSwitch();
+        sw.InjectPacket(1, target, 0x55);
+        Assert.Equal(0, sw.GetRxQueueCount(0));
+        NetworkPacket packet = Assert.Single(sw.Packets);
+        Assert.True(packet.Dropped);
+        Assert.Equal(target, packet.ToNode);
+    }
+
+    [Fact]
     public void OverflowQueue_And_DisabledSwitch_AreHandledSafely()
     {
         VirtualNetworkSwitch sw = new VirtualNetworkSwitch(nodeCount: 2);
@@ -174,6 +221,8 @@ public sealed class VirtualNetworkSwitchTests
         cpu.SetInput(1, 0x33);
         sw.Enabled = false;
         sw.AttachCpu(0, cpu);
+        sw.InjectPacket(1, 0, 0xAA);
+        Assert.Equal(0, sw.GetRxQueueCount(0));
         cpu.LoadProgram(new[] { T.Ldi(1, 1), T.Out(2, 1), T.Ldi(2, 0x99), T.Out(1, 2), T.Hlt() });
         while (!cpu.Halted)
         {

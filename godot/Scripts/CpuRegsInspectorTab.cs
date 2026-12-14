@@ -43,6 +43,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     {
         _host = host;
         Name = "CPU & Regs";
+        FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
 
@@ -82,11 +83,11 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         rowTop.AddChild(_stateLabel);
         body.AddChild(rowTop);
 
-        _countersLabel = new Label();
+        _countersLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _countersLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         body.AddChild(_countersLabel);
 
-        _mnemonicLabel = new Label();
+        _mnemonicLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         body.AddChild(_mnemonicLabel);
 
         _wordBitsLabel = new RichTextLabel
@@ -154,7 +155,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     {
         VBoxContainer body = CreateCollapsibleSection("Registradores (R0–R7)", UiThemeFactory.AccentWriteGreen, out VBoxContainer container);
 
-        _r0StateLabel = new Label();
+        _r0StateLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _r0StateLabel.AddThemeFontSizeOverride("font_size", 11);
         body.AddChild(_r0StateLabel);
 
@@ -173,7 +174,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
             row.AddThemeConstantOverride("separation", 6);
 
             Label nameLbl = new Label { Text = $"R{r}", CustomMinimumSize = new Vector2(28, 0) };
-            Label valLbl = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            Label valLbl = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
             Label roleLbl = new Label { HorizontalAlignment = HorizontalAlignment.Right };
             roleLbl.AddThemeFontSizeOverride("font_size", 11);
 
@@ -196,7 +197,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
     {
         VBoxContainer body = CreateCollapsibleSection("CFG (Modos de Configuração)", UiThemeFactory.TextPrimary, out VBoxContainer container);
 
-        _benchModeCheck = new CheckBox { Text = "Modo bancada (editar CFG à mão quando pausado)" };
+        _benchModeCheck = new CheckBox { Text = "Modo bancada (editar CFG em pausa)" };
         _benchModeCheck.Toggled += _ => RefreshCfgEditability();
         body.AddChild(_benchModeCheck);
 
@@ -288,7 +289,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         _stateLabel.AddThemeColorOverride("font_color", snap.Halted ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextPrimary);
 
         string hzText = _effectiveHz > 0.0 ? $"{_effectiveHz:0.0} Hz" : "0 Hz";
-        _countersLabel.Text = $"Ciclos: {snap.Cycles}   |   Instruções: {snap.Instructions}   |   Efetivo: {hzText}";
+        _countersLabel.Text = $"Ciclos: {snap.Cycles} | Instruções: {snap.Instructions} | Efetivo: {hzText}";
         _mnemonicLabel.Text = $"Decodificada: {disasm}   (0x{word:X4})";
         _wordBitsLabel.Text = $"Palavra 16b: {FormatColoredInstructionBits(word, decoded)}";
     }
@@ -422,7 +423,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
 
     private static (int? Ra, int? Rb, int? Rd) GetInstructionRoles(StepTrace? last)
     {
-        if (last is null || !last.Executed)
+        if (last is null || !last.Executed || (last.RegisterReads.IsEmpty && last.RegisterWrite is null))
         {
             return (null, null, null);
         }

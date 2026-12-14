@@ -41,6 +41,7 @@ public partial class RamInspectorTab : VBoxContainer
         Label searchLbl = new Label { Text = "Buscar end.:" };
         _searchEdit = new LineEdit
         {
+            AccessibilityName = "Endereço de RAM",
             PlaceholderText = "0..127 / 0x..",
             CustomMinimumSize = new Vector2(115, 0)
         };
@@ -49,7 +50,13 @@ public partial class RamInspectorTab : VBoxContainer
         Button goBtn = new Button { Text = "Ir" };
         goBtn.Pressed += OnSearchAddress;
 
-        _lastAccessLabel = new Label { Text = "Último acesso: -", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _lastAccessLabel = new Label
+        {
+            Text = "Último acesso: -",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(100, 0),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
         _lastAccessLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         toolbar.AddChild(searchLbl);
@@ -96,7 +103,12 @@ public partial class RamInspectorTab : VBoxContainer
         _tree.ItemActivated += OnCellActivated;
         AddChild(_tree);
 
-        _selectedCellLabel = new Label { Text = "Duplo clique em qualquer célula para editar (0..255, 0x.. ou 0b..)." };
+        _selectedCellLabel = new Label
+        {
+            Text = "Enter ou duplo clique na célula para editar (0..255, 0x.. ou 0b..).",
+            CustomMinimumSize = new Vector2(320, 0),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
         _selectedCellLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         _selectedCellLabel.AddThemeFontSizeOverride("font_size", 11);
         AddChild(_selectedCellLabel);
@@ -225,7 +237,7 @@ public partial class RamInspectorTab : VBoxContainer
         VBoxContainer box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 6);
         box.AddChild(new Label { Text = "Novo byte (decimal, -128..255, 0x.. ou 0b..):" });
-        _editValueInput = new LineEdit();
+        _editValueInput = new LineEdit { AccessibilityName = "Novo valor da célula de RAM" };
         _editValueInput.TextSubmitted += _ =>
         {
             CommitEdit();

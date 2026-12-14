@@ -36,6 +36,10 @@ public sealed class SimulatorHost
 
     public VirtualNetworkSwitch NetworkSwitch { get; }
 
+    public bool NetworkActive => Cpu.Options.Variant == CpuVariant.Network && NetworkSwitch.Enabled;
+
+    public bool IsNetworkInput(int port) => NetworkActive && port is 1 or 2;
+
     public AssemblyResult? LastAssembly { get; private set; }
 
     public HexLoadResult? LastHexLoad { get; private set; }
@@ -95,9 +99,9 @@ public sealed class SimulatorHost
     public HexLoadResult LoadHex(string content, out string disassembledSource, string? filePath = null)
     {
         HexLoadResult result = HexLoader.Parse(content);
-        LastHexLoad = result;
         if (result.Success)
         {
+            LastHexLoad = result;
             if (filePath is not null)
             {
                 CurrentFilePath = filePath;
@@ -140,7 +144,7 @@ public sealed class SimulatorHost
         List<StepTrace> batch = new List<StepTrace>();
         for (int i = 0; i < maxCycles; i++)
         {
-            if (Cpu.Halted)
+            if (Cpu.Halted || (stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug)))
             {
                 break;
             }
@@ -160,16 +164,6 @@ public sealed class SimulatorHost
                 batch.Add(trace);
             }
             else
-            {
-                break;
-            }
-
-            if (stopOnDebugMode && Cpu.IsCfgOn(CfgMode.Debug))
-            {
-                break;
-            }
-
-            if (stopOnBreakpoint && _breakpoints.Contains(Cpu.Pc))
             {
                 break;
             }
@@ -198,7 +192,7 @@ public sealed class SimulatorHost
         }
 
         Cpu.Options = Cpu.Options with { Variant = variant };
-        StateChanged?.Invoke();
+        RefreshNetworkInputs();
     }
 
     public void SetIndirectMode(IndirectAddressMode mode)
@@ -215,8 +209,14 @@ public sealed class SimulatorHost
     public void SetNetworkSwitchEnabled(bool enabled)
     {
         NetworkSwitch.Enabled = enabled;
-        if (enabled && Cpu.Options.Variant == CpuVariant.Network)
+        RefreshNetworkInputs();
+    }
+
+    private void RefreshNetworkInputs()
+    {
+        if (NetworkActive)
         {
+            // A fila RX pode ter ficado pendente enquanto outra variante usava IN 1 e IN 2.
             NetworkSwitch.AttachCpu(0, Cpu);
         }
 
@@ -237,7 +237,7 @@ public sealed class SimulatorHost
 
     public void SendFromVirtualPeer(byte payload)
     {
-        if (Cpu.Options.Variant != CpuVariant.Network || !NetworkSwitch.Enabled)
+        if (!NetworkActive)
         {
             return;
         }
@@ -266,6 +266,11 @@ public sealed class SimulatorHost
 
     public void SetInputPort(int port, byte value)
     {
+        if (IsNetworkInput(port))
+        {
+            return;
+        }
+
         Cpu.SetInput(port, value);
         StateChanged?.Invoke();
     }
@@ -286,15 +291,27 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public int? GetCurrentPcLine1Based()
+    public int? GetCurrentPcLine1Based() => GetSourceLine(Cpu.Pc);
+
+    public int? GetSourceLine(int address)
     {
-        if (LastAssembly is null || !LastAssembly.Success)
+        if (LastAssembly is { Success: true } asm)
         {
-            return null;
+            return address >= 0 && address < asm.AddressToLine.Length ? asm.AddressToLine[address] : null;
         }
 
-        int pc = Cpu.Pc;
-        return pc < LastAssembly.AddressToLine.Length ? LastAssembly.AddressToLine[pc] : null;
+        // O editor mostra a desmontagem do .hex, uma linha por palavra, sem os comentários do arquivo.
+        return LastHexLoad is { } hex && address >= 0 && address < hex.Words.Length ? address + 1 : null;
+    }
+
+    public int? GetProgramAddress(int line)
+    {
+        if (LastAssembly is { Success: true } asm)
+        {
+            return asm.LineToAddress.TryGetValue(line, out int address) ? address : null;
+        }
+
+        return LastHexLoad is { } hex && line >= 1 && line <= hex.Words.Length ? line - 1 : null;
     }
 
     public IReadOnlyDictionary<int, string>? GetReverseLabels()
@@ -438,7 +455,7 @@ public sealed class SimulatorHost
             DisplayChanged?.Invoke();
         }
 
-        if (Cpu.Options.Variant == CpuVariant.Network && NetworkSwitch.Enabled)
+        if (NetworkActive)
         {
             NetworkSwitch.ProcessTrace(0, trace);
             NetworkSwitch.PumpAutoEcho(1, trace.Cycle);

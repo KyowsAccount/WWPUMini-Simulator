@@ -29,8 +29,8 @@ public partial class FullStateTab : VBoxContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         AddThemeConstantOverride("separation", 6);
 
-        HBoxContainer toolbar = new HBoxContainer();
-        toolbar.AddThemeConstantOverride("separation", 8);
+        HFlowContainer toolbar = new HFlowContainer();
+        toolbar.AddThemeConstantOverride("h_separation", 8);
 
         Button copyBtn = new Button { Text = "Copiar como texto" };
         copyBtn.Pressed += OnCopyPressed;
