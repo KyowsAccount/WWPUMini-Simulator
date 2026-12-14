@@ -113,13 +113,14 @@ Detalhe das 23 instruções, flags e modos: `docs/SPEC.md` §2–§4 e a janela 
 - **Antes do ciclo:** M0–M8 originais (`61e364a` … `4fe841c`), `64d49aa`, `cda01c3`, `502cb44`, `abe3787` (workflow do `.exe`).
 
 ## 9. O que NÃO dá para testar aqui e como o usuário testa
-Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Windows" → Run workflow (informar uma tag, ex.: `v1.2.0`) → baixar o `.zip` em Releases e abrir `WWPUMiniSimulator.exe` (deixar `textures/` e `gpu_commands.json` ao lado).
+Tudo abaixo precisa do **`.exe` do Windows**. A **primeira release é a `v1.0.0`** (14/12/2026), gerada pelo workflow "Release Windows" ao enviar a tag `v1.0.0` (o workflow roda os testes, exporta com o Godot 4.7.2 .NET e publica `WWPUMiniSimulator-windows.zip` em Releases). Baixe, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`: o `.exe` e o `.pck` ficam juntos (o runtime do .NET vai dentro do `.pck`); `textures/` e `gpu_commands.json` ao lado são opcionais. **Ninguém executou esse `.exe` ainda**: aqui só foi possível exportar (Linux, sem Wine) e conferir que o `.pck` leva o runtime e as DLLs do projeto. Para novas releases: `git tag v1.0.1 && git push origin v1.0.1` (a `main` não tem o workflow, então o botão "Run workflow" só existe depois do merge).
 1. **Janela e DPI:** abrir em cada monitor/escala do Windows (100%, 125%, 150%). Deve ocupar ~92% da área útil sem corte e rolar se faltar espaço. A matriz de resoluções foi medida no Linux (Xvfb); o Windows pode reportar a área útil de outro jeito. `Ctrl +`/`Ctrl −`/`Ctrl 0` mudam a escala.
 2. **Diálogos nativos:** Abrir/Salvar com os filtros novos (.asm, .c, .py, .hex), `Ctrl+S` sem arquivo, arrastar `.asm`/`.c`/`.py`/`.hex` para a janela.
 3. **Teclado → IN 2:** marcar a opção, clicar fora do editor e usar `W A S D T Y J K`.
 4. **Aparência:** fontes (a renderização no Windows pode diferir), foco visível com Tab, janelas F1 e "Assembly gerado" (`Esc` fecha), realce de C e Python.
 5. **C e Python de ponta a ponta:** escolher C, F5, "Até HLT/BP", conferir `OUT 1`; abrir `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`; erro de compilação deve cair na linha certa.
-6. **Áudio:** não existe áudio. **Desempenho:** `loop: JMP loop` + "Até HLT/BP" deve voltar em menos de ~1 s.
+6. **Revisão do Codex, na janela real:** com `CFG 4` (Debug) no programa, `Executar N`/`Até HLT/BP` não avançam e avisam; só `F10` avança. Abrir um `.hex`: o PC aparece na linha e F9 marca breakpoint. Aba PM em binário mostra `0b…`; `Enter` na coluna BP alterna o breakpoint. Arrastar um `.txt` ou `.png` é recusado.
+7. **Áudio:** não existe áudio. **Desempenho:** `loop: JMP loop` + "Até HLT/BP" deve voltar em menos de ~1 s.
 
 ## 10. Armadilhas já pisadas
 - **Sem `DOTNET_ROOT` o Godot dá `signal 11`** (seção 3). Parece bug do app; não é.
@@ -132,6 +133,7 @@ Tudo abaixo precisa do **`.exe` do Windows**: GitHub → Actions → "Release Wi
 
 ## 11. Decisões em aberto e sugestões (esperam o aval do autor)
 **Confirmar com o autor**
+- **"Executar N" também respeita o Debug** (antes ignorava o modo). Segui a SPEC §4 ("CPU avança apenas por `Step`") e o Codex; se o autor quiser que "Executar N" seja um comando explícito que atravessa o Debug, é só passar `stopOnDebugMode: false` em `OnRunNCyclesPressed` e ajustar a decisão 41.
 - `255` em `OUT 1` limpa `IN 1` e `IN 2`: **hipótese** minha, marcada assim em `SPEC.md` §7b.
 - Arquivos `.hex` antigos (layout anterior da palavra) **não valem**.
 - Comandos de GPU `1..14` provisórios; `CHR`, `NMB`, `MBC`, `CCH`, `CCB`, `CNB`, `NMD` são stubs.
