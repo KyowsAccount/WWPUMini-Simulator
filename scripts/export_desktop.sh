@@ -34,9 +34,10 @@ mkdir -p "$OUT_DIR"
 echo "[2/3] Exportando preset '$PRESET'..."
 "$GODOT_BIN" --headless --path "$GODOT_DIR" --export-release "$PRESET" "$OUT_BIN"
 
-echo "[3/3] Copiando gpu_commands.json e textures/ ao lado do executável..."
+echo "[3/3] Copiando gpu_commands.json, textures/ e examples/ ao lado do executável..."
 cp "$GODOT_DIR/gpu_commands.json" "$OUT_DIR/gpu_commands.json"
 mkdir -p "$OUT_DIR/textures"
 cp "$GODOT_DIR/textures/"*.png "$OUT_DIR/textures/"
+rm -rf "$OUT_DIR/examples" && cp -r "$ROOT_DIR/examples" "$OUT_DIR/examples"
 
 echo "Concluído: $OUT_BIN"

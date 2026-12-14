@@ -48,6 +48,7 @@ jobs:
           "$GODOT_BIN" --headless --path godot --export-release "Windows Desktop" ../exports/windows/WWPUMiniSimulator.exe
           cp godot/gpu_commands.json exports/windows/
           mkdir -p exports/windows/textures && cp godot/textures/*.png exports/windows/textures/
+          cp -r examples exports/windows/examples
           cd exports/windows && zip -qr ../../WWPUMiniSimulator-windows.zip .
 
       - name: Publicar Release
@@ -59,5 +60,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" WWPUMiniSimulator-windows.zip --clobber
           else
-            gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe. Mantenha o .pck ao lado do .exe (o runtime do .NET vai dentro dele); textures/ e gpu_commands.json são opcionais e editáveis." --target "${{ github.sha }}"
+            gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe. Mantenha o .pck ao lado do .exe (o runtime do .NET vai dentro dele); textures/ e gpu_commands.json são opcionais e editáveis. A pasta examples/ traz os programas de exemplo e as demos para abrir com o botão Abrir." --target "${{ github.sha }}"
           fi

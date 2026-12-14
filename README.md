@@ -97,5 +97,5 @@ O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete prog
    O script valida os testes, gera o executável em `exports/` e copia `textures/` e `gpu_commands.json` para a pasta de saída.
 
 ## Baixar o executável (Windows)
-Em [Releases](../../releases) baixe `WWPUMiniSimulator-windows.zip`, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`. O `.exe` e o `.pck` precisam ficar juntos (o runtime do .NET vai dentro do `.pck`: não precisa instalar nada); `textures/` e `gpu_commands.json` ao lado são opcionais e editáveis.
+Em [Releases](../../releases) baixe `WWPUMiniSimulator-windows.zip`, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`. O `.exe` e o `.pck` precisam ficar juntos (o runtime do .NET vai dentro do `.pck`: não precisa instalar nada); `textures/` e `gpu_commands.json` ao lado são opcionais e editáveis. A pasta `examples/` do zip traz os exemplos e as demos: use **Abrir...** e escolha um arquivo dela.
 Os releases são gerados pelo workflow `Release Windows` (Actions → Run workflow, ou `git tag v1.0.0 && git push origin v1.0.0`).
