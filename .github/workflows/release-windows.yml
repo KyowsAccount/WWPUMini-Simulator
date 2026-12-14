@@ -54,4 +54,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe (mantenha a pasta data_* ao lado do .exe)." --target "${{ github.sha }}"
+        run: gh release create "$TAG" WWPUMiniSimulator-windows.zip --title "WWPU Mini Simulator $TAG" --notes "Baixe o zip, extraia tudo e abra WWPUMiniSimulator.exe. Mantenha o .pck ao lado do .exe (o runtime do .NET vai dentro dele); textures/ e gpu_commands.json são opcionais e editáveis." --target "${{ github.sha }}"

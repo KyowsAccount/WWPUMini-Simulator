@@ -86,6 +86,15 @@ Este documento registra todas as decisões arquiteturais e hipóteses adotadas p
 38. **Vetor com índice variável:** cadeia de comparações (4 instruções/elemento) em Normal/GPU; `OUT 6` + `STRX`/`LODX` na Network. Índice fora do vetor é indefinido (cai no último elemento).
 39. **Interface:** o `AssemblyResult` que a interface vê tem `AddressToLine`/`LineToAddress` em linhas do código-fonte (`ProgramBuilder`); o assembly gerado fica em `SimulatorHost.GeneratedAssembly`.
 
+## Revisão do PR #2 do Codex (14/12/2026)
+
+41. **Debug vale para lotes:** com o modo `Debug` ligado, "Executar N" e "Até HLT/BP" não executam nada e avisam; só o `Passo` avança (SPEC §4). Um lote que liga o Debug para logo depois da instrução que o ligou. Antes o lote ainda rodava uma instrução e "Executar N" ignorava o modo.
+42. **`.hex` aberto tem mapa linha↔endereço:** o editor mostra a desmontagem (uma linha por palavra), então `SimulatorHost.GetSourceLine`/`GetProgramAddress` mapeiam `endereço + 1` ↔ linha; programa montado ou compilado tem precedência. Um `.hex` inválido não troca o programa nem o mapa.
+43. **Endereços não têm sinal:** `NumberFormatter.FormatAddress` segue a base escolhida (binário incluso), mas "Com sinal" mostra o decimal (255 nunca vira -1). Vale para a coluna "End." da PM e para o PC do inspetor.
+44. **Arquivos que abrem como programa:** só `.asm .as .c .h .py .hex` (os filtros do diálogo Abrir). Outro tipo arrastado é recusado com aviso: virar "arquivo corrente" o deixaria à mercê do Ctrl+S.
+45. **Papéis `[Ra][Rb][Rd]`** vêm do que a instrução realmente leu/escreveu (`RegisterRoles`, no Core); `STRX`/`LODX` fora da Network e opcodes indefinidos (executam como NOP) não marcam registrador.
+46. **Não portado do PR:** o switch virtual da rede e tudo que dependia dele (A8/P5). Registro completo em `docs/REVISAO_EXECUCAO.md`.
+
 ## Decisões do autor (12/12/2026) — normativas
 
 | # | Decisão | Substitui |

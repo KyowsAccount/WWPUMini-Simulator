@@ -32,6 +32,10 @@ godot --headless --path godot -s ../scripts/ui_smoke.gd
 
 # Contraste do tema: texto >= 4,5:1; bordas de controles, campos e trilho do slider >= 3:1
 godot --headless --path godot -s ../scripts/check_ui_contrast.gd
+
+# Execução pela cena real: Debug nos lotes, .hex com mapa de linhas, PM em qualquer base e pelo teclado,
+# campo IN com foco, arquivos alheios, nomes acessíveis (caminho absoluto do script; HOME temporário isola as preferências)
+HOME=$(mktemp -d) godot --headless --path godot -s "$PWD/scripts/ui_execucao.gd"
 ```
 
 Para conferir a interface em várias resoluções e escalas (precisa de Xvfb e do Godot; ver `docs/HANDOFF.md`):
@@ -47,7 +51,8 @@ Para abrir e executar o simulador visual:
 ## Atalhos e Recursos da Interface
 - **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo), a aba "Como escrever" (regras, flags, modos `CFG`, programa completo) e a aba "C e Python" (o que o compilador aceita). `Esc` ou `F1` fecham.
 - **C e Python:** em "Linguagem", no editor, escolha C ou Python (ou abra um `.c` / `.py`) e aperte `F5`: o compilador gera o assembly, monta e carrega. "Ver assembly gerado" mostra o resultado (dá para copiar ou editar como assembly). Erros, linha do PC e breakpoints são os do seu código. Veja `docs/COMPILADOR.md` e `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`.
-- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
+- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`. Com o modo `Debug` do `CFG` ligado, só `Passo (F10)` avança: `Executar N`, `Até HLT/BP` e o clock não executam nada.
+- **Teclado na aba Programa:** `Enter` na coluna BP alterna o breakpoint; nas outras colunas leva o foco à linha do editor. Arquivos que abrem como programa: `.asm`, `.as`, `.c`, `.h`, `.py`, `.hex`.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
 - **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, busca e edição por duplo clique), `Programa (PM)` (256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Rede (portas oficiais)), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
 - **Trace:** log circular de 1000 linhas embaixo, com exportação em `.csv`. Começa recolhido (botão **Expandir**) para dar altura à tela de lâmpadas; a escolha fica salva.
@@ -87,5 +92,5 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
    O script valida os testes, gera o executável em `exports/` e copia `textures/` e `gpu_commands.json` para a pasta de saída.
 
 ## Baixar o executável (Windows)
-Em [Releases](../../releases) baixe `WWPUMiniSimulator-windows.zip`, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`.
+Em [Releases](../../releases) baixe `WWPUMiniSimulator-windows.zip`, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`. O `.exe` e o `.pck` precisam ficar juntos (o runtime do .NET vai dentro do `.pck`: não precisa instalar nada); `textures/` e `gpu_commands.json` ao lado são opcionais e editáveis.
 Os releases são gerados pelo workflow `Release Windows` (Actions → Run workflow, ou `git tag v1.0.0 && git push origin v1.0.0`).
