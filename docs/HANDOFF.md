@@ -9,11 +9,12 @@
 
 ## Verificação mais recente
 - `dotnet build WwpuMiniSimulator.sln --nologo -v q`: **0 erros, 0 avisos**.
-- `dotnet test WwpuMiniSimulator.sln --no-build --nologo -v q`: **204/204** testes passando.
+- `dotnet test WwpuMiniSimulator.sln --nologo -v q` passou em **214/214** testes, incluindo os 15 casos A7.
+- Godot 4.7.2 .NET no Linux, com e sem janela. A cena passou em `tests/godot/ExecutionTests.gd`. Os oito exemplos chegaram a HLT com os resultados esperados.
 
 ## Arquivos principais
 - `src/Wwpu.Core/`: núcleo determinístico sem Godot (`WwpuCpu`, `Isa`, `Alu`, `Assembler`, `Gpu4Bagp`, `VirtualNetworkSwitch`, etc.).
-- `tests/Wwpu.Tests/`: 204 testes xUnit cobrindo A7, B1–B10, assembler/hex, GPU, Network, exemplos e Collatz.
+- `tests/Wwpu.Tests/` cobre A7, B1–B10, assembler/hex, GPU, Network, exemplos e Collatz.
 - `godot/`: `project.godot`, `Scenes/Main.tscn`, `Scripts/*.cs`, `gpu_commands.json`, `textures/`, `export_presets.cfg.example`.
 - `docs/`: `AUDITORIA_FINAL.md`, `AUDITORIA_M2.md`, `SPEC.md`, `DECISOES.md`.
 
@@ -21,7 +22,12 @@
 1. Abra `godot/project.godot` no **Godot Engine 4.7.2 (.NET)** e pressione **F5** (consulte `README.md`).
 2. Para gerar binários desktop com templates instalados: `./scripts/export_desktop.sh Linux /caminho/para/godot`.
 
-## Sessão pós-M8: tela e acessibilidade (não verificada com build)
+## Pós-M8 — tela e acessibilidade
 - Janela não cabia no monitor (1440×900 fixo, sem stretch): agora `WindowFit` (Core) + stretch `canvas_items` 1280×720, mín. 960×600, barras com `HFlowContainer`.
 - Ctrl +/−/0 escala a UI; tema novo (grafite + âmbar, foco visível, contraste maior).
-- Pendente: rodar `dotnet test` e abrir no Godot (container sem .NET SDK).
+- Verificados o editor nas seis abas a 1280×720 e o foco ao ampliar para 160% a 960×600.
+
+## Revisão de execução pós-M8
+- Lotes respeitam Debug. A PM acompanha o editor de `.hex`. Entradas do switch, eco e Reset têm testes de regressão.
+- O núcleo da CPU e as hipóteses B1–B10 foram preservados.
+- [Reproduções, comandos de validação e limitações](REVISAO_EXECUCAO.md).

@@ -29,11 +29,12 @@ Para abrir e executar o simulador visual:
 3. No editor de código da direita, escreva assembly (ou arraste um `.asm`/`.as`/`.hex` da pasta `examples/` para a janela) e pressione **Ctrl+S** ou **F5** para montar e carregar.
 
 ## Atalhos e Recursos da Interface
-- **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`.
+- **Execução** — `Espaço` executa ou pausa fora dos campos de texto. `F10` avança um passo e `Ctrl+R` reinicia a CPU. `Executar N` e `Até HLT/BP` param ao ativar `Debug`. Enquanto ele estiver ligado, avance com `Passo (F10)`. O clock vai de 0,14 a 2000 Hz, com a opção `Tempo real (7 s)`.
+- **Navegação** — Use `Ctrl +`, `Ctrl -` e `Ctrl 0` para ampliar, reduzir e restaurar a escala. Na aba Programa, `Enter` na coluna BP alterna o breakpoint. Nas outras colunas, leva à linha correspondente no editor. Na RAM, `Enter` edita o byte selecionado.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
 - **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, busca e edição por duplo clique), `Programa (PM)` (256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Switch virtual Network), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
 - **Trace:** log circular de 1000 linhas recolhível embaixo com exportação em `.csv`.
-- **Teclado opcional:** marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) com o editor sem foco.
+- **Teclado opcional** — Marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) fora dos campos de texto. Em Network com o switch ativo, `IN 1` e `IN 2` exibem o dado e o estado da fila de recepção. Desative o switch para voltar a editar essas entradas ou usar o teclado em `IN 2`.
 
 ## Programas de Exemplo (`examples/`)
 | Arquivo | Variante | O que demonstra |

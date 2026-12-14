@@ -39,6 +39,7 @@ public partial class AssemblyEditorPanel : PanelContainer
         _suppressCaretSignal = true;
         try
         {
+            _codeEdit.GrabFocus();
             _codeEdit.SetCaretLine(zeroLine);
             _codeEdit.CenterViewportToCaret();
         }
@@ -61,14 +62,21 @@ public partial class AssemblyEditorPanel : PanelContainer
         Label title = new Label { Text = "EDITOR ASSEMBLY" };
         title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
         header.AddChild(title);
-        header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _statusLabel = new Label { Text = "Pronto" };
+        _statusLabel = new Label
+        {
+            Text = "Pronto",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(100, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
         _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         header.AddChild(_statusLabel);
         root.AddChild(header);
 
         _codeEdit = new CodeEdit
         {
+            AccessibilityName = "Editor Assembly",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             GuttersDrawLineNumbers = true,
@@ -128,7 +136,7 @@ public partial class AssemblyEditorPanel : PanelContainer
         if (result.Success)
         {
             _statusLabel.Text = result.Warnings.IsEmpty
-                ? $"Montado: {result.Words.Length} palavra(s)"
+                ? $"Montado: {result.Words.Length} {(result.Words.Length == 1 ? "palavra" : "palavras")}"
                 : $"Montado ({result.Words.Length} palavras, {result.Warnings.Length} aviso(s))";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentWriteGreen);
         }

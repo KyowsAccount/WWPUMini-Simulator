@@ -111,6 +111,13 @@ public partial class TraceBottomPanel : PanelContainer
             return;
         }
 
+        // Um lote grande já substituiu todo o histórico. Desenhe apenas as linhas retidas.
+        if (traces.Count >= SimulatorHost.MaxTraceLines)
+        {
+            Rebuild();
+            return;
+        }
+
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
         TreeItem? lastAdded = null;
         foreach (StepTrace t in traces)

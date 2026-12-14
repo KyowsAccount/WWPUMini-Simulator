@@ -167,7 +167,7 @@ public partial class Main : Control
         bool hasModifier = keyEvent.IsCommandOrControlPressed() || keyEvent.AltPressed;
 
         // Teclado -> IN 2 opcional (WASD + T Y J K => bits 0..7) quando o editor não tem foco e sem Ctrl/Alt
-        if (_settings.KeyboardToIn2 && !keyEvent.Echo && TryMapGamepadKey(keyEvent.Keycode, out int bit))
+        if (_settings.KeyboardToIn2 && !_host.NetworkActive && !keyEvent.Echo && TryMapGamepadKey(keyEvent.Keycode, out int bit))
         {
             byte nextMask = _keyboardIn2Mask;
             if (keyEvent.Pressed)
@@ -239,13 +239,20 @@ public partial class Main : Control
         bg.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(bg);
 
-        MarginContainer margin = new MarginContainer();
-        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        ScrollContainer page = new ScrollContainer { FollowFocus = true };
+        page.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(page);
+
+        MarginContainer margin = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
         margin.AddThemeConstantOverride("margin_left", 8);
         margin.AddThemeConstantOverride("margin_top", 8);
         margin.AddThemeConstantOverride("margin_right", 8);
         margin.AddThemeConstantOverride("margin_bottom", 8);
-        AddChild(margin);
+        page.AddChild(margin);
 
         VBoxContainer outer = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         outer.AddThemeConstantOverride("separation", 8);
@@ -260,34 +267,48 @@ public partial class Main : Control
         };
         outer.AddChild(_mainVSplit);
 
-        HSplitContainer workspaceHSplit = new HSplitContainer
+        SplitContainer workspace = new SplitContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 340)
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        _mainVSplit.AddChild(workspaceHSplit);
+        _mainVSplit.AddChild(workspace);
 
         // Esquerda: Grade de lâmpadas
-        _lampPanel = new LampPanel { CustomMinimumSize = new Vector2(420, 0) };
+        _lampPanel = new LampPanel { CustomMinimumSize = new Vector2(420, 340) };
         _lampPanel.Initialize(_settings);
-        workspaceHSplit.AddChild(_lampPanel);
+        workspace.AddChild(_lampPanel);
 
         // Centro + Direita
         HSplitContainer centerRightSplit = new HSplitContainer
         {
+            CustomMinimumSize = new Vector2(0, 340),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        workspaceHSplit.AddChild(centerRightSplit);
+        workspace.AddChild(centerRightSplit);
 
         // Centro: Inspetor completo (seletor global de base + 6 abas)
         centerRightSplit.AddChild(BuildCenterInspectorPanel());
 
         // Direita: Editor assembly
-        _editorPanel = new AssemblyEditorPanel { CustomMinimumSize = new Vector2(340, 0) };
+        _editorPanel = new AssemblyEditorPanel { CustomMinimumSize = new Vector2(320, 0) };
         _editorPanel.Initialize();
         centerRightSplit.AddChild(_editorPanel);
+
+        // Com zoom, empilhe a tela acima do inspetor e do editor, mantendo os dois lado a lado.
+        void FitWorkspace()
+        {
+            workspace.Vertical = page.Size.X < GetWindow().ContentScaleSize.X;
+            // FollowFocus só reage ao trocar o foco. O zoom também move o controle já focado.
+            Control? focus = GetViewport().GuiGetFocusOwner();
+            if (focus is not null && page.IsAncestorOf(focus))
+            {
+                page.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, focus);
+            }
+        }
+        page.Resized += FitWorkspace;
+        FitWorkspace();
 
         // Embaixo: Trace circular (1000 linhas + CSV)
         _traceBottomPanel = new TraceBottomPanel();
@@ -339,6 +360,7 @@ public partial class Main : Control
 
         _nCyclesSpin = new SpinBox
         {
+            AccessibilityName = "Número de ciclos a executar",
             MinValue = 1,
             MaxValue = 10000,
             Value = _settings.RunNCycles,
@@ -362,6 +384,7 @@ public partial class Main : Control
         Label clockCaption = new Label { Text = "Clock:" };
         _clockSlider = new HSlider
         {
+            AccessibilityName = "Frequência do clock",
             MinValue = 0.0,
             MaxValue = 1.0,
             Step = 0.005,
@@ -389,7 +412,6 @@ public partial class Main : Control
         row1.AddChild(_clockSlider);
         row1.AddChild(_clockValueLabel);
         row1.AddChild(_realTimeButton);
-        row1.AddChild(_effectiveHzLabel);
         rows.AddChild(row1);
 
         HFlowContainer row2 = new HFlowContainer();
@@ -406,7 +428,7 @@ public partial class Main : Control
         _saveButton.Pressed += () => _saveDialog.PopupCenteredRatio(0.6f);
 
         Label variantLabel = new Label { Text = "Variante:" };
-        _variantOption = new OptionButton();
+        _variantOption = new OptionButton { AccessibilityName = "Variante da CPU" };
         _variantOption.AddItem("Normal", (int)CpuVariant.Normal);
         _variantOption.AddItem("GPU", (int)CpuVariant.Gpu);
         _variantOption.AddItem("Network", (int)CpuVariant.Network);
@@ -429,7 +451,14 @@ public partial class Main : Control
             }
         };
 
-        _fileStatusLabel = new Label { Text = "Arquivo: <sem arquivo> (arraste .asm/.hex)" };
+        _fileStatusLabel = new Label
+        {
+            Text = "Arraste um arquivo .asm ou .hex",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            CustomMinimumSize = new Vector2(170, 0)
+        };
         _fileStatusLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         row2.AddChild(_assembleButton);
@@ -440,6 +469,7 @@ public partial class Main : Control
         row2.AddChild(_variantOption);
         row2.AddChild(_keyboardIn2Check);
         row2.AddChild(_fileStatusLabel);
+        row2.AddChild(_effectiveHzLabel);
         rows.AddChild(row2);
 
         UpdateClockLabel();
@@ -465,7 +495,7 @@ public partial class Main : Control
         title.AddThemeColorOverride("font_color", UiThemeFactory.AccentReadBlue);
 
         Label baseLbl = new Label { Text = "Base global:" };
-        _baseOption = new OptionButton();
+        _baseOption = new OptionButton { AccessibilityName = "Base numérica global" };
         _baseOption.AddItem("Decimal", (int)NumberBase.Decimal);
         _baseOption.AddItem("Hexadecimal", (int)NumberBase.Hexadecimal);
         _baseOption.AddItem("Binário", (int)NumberBase.Binary);
@@ -600,23 +630,22 @@ public partial class Main : Control
 
     private void OnRunNCyclesPressed()
     {
-        SetRunning(false);
         int count = Math.Clamp((int)_nCyclesSpin.Value, 1, 10000);
-        List<StepTrace> executed = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: false);
-        _traceBottomPanel.AppendTraces(executed);
-        RefreshAllViews(forceAllCenterTabs: true);
+        RunManualBatch(count);
     }
 
-    private void OnRunUntilHltPressed()
+    private void OnRunUntilHltPressed() => RunManualBatch(MaxCyclesUntilHalt);
+
+    private void RunManualBatch(int count)
     {
         SetRunning(false);
-        List<StepTrace> executed = _host.RunBatch(MaxCyclesUntilHalt, stopOnBreakpoint: true, stopOnDebugMode: true);
+        List<StepTrace> executed = _host.RunBatch(count, stopOnBreakpoint: true, stopOnDebugMode: true);
         _traceBottomPanel.AppendTraces(executed);
         if (!_host.Cpu.Halted)
         {
             if (_host.Cpu.IsCfgOn(CfgMode.Debug))
             {
-                _traceBottomPanel.AppendNote("Parado: modo CFG Debug ativado.");
+                _traceBottomPanel.AppendNote("Modo Debug ligado: avance pelo botão Passo (F10).");
             }
             else if (_host.Breakpoints.Contains(_host.Cpu.Pc))
             {
@@ -701,16 +730,29 @@ public partial class Main : Control
 
     private void LoadFileFromPath(string path)
     {
-        if (!File.Exists(path))
+        string ext = Path.GetExtension(path);
+        bool isHex = ext.Equals(".hex", StringComparison.OrdinalIgnoreCase);
+        if (!isHex && !ext.Equals(".asm", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".as", StringComparison.OrdinalIgnoreCase))
         {
+            _traceBottomPanel.AppendNote("Formato não suportado. Abra um programa .asm, .as ou .hex.");
+            return;
+        }
+
+        string content;
+        try
+        {
+            content = File.ReadAllText(path, Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _traceBottomPanel.AppendNote($"Erro ao abrir '{Path.GetFileName(path)}': {ex.Message}");
             return;
         }
 
         SetRunning(false);
         _keyboardIn2Mask = 0;
-        string content = File.ReadAllText(path, Encoding.UTF8);
-        string ext = Path.GetExtension(path);
-        if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
+        if (isHex)
         {
             HexLoadResult res = _host.LoadHex(content, out string disasm, path);
             if (res.Success)
@@ -765,8 +807,11 @@ public partial class Main : Control
         }
     }
 
-    private void UpdateFileStatusLabel(string path) =>
+    private void UpdateFileStatusLabel(string path)
+    {
         _fileStatusLabel.Text = $"Arquivo: {Path.GetFileName(path)}";
+        _fileStatusLabel.TooltipText = path;
+    }
 
     private void UpdateClockLabel()
     {
@@ -785,6 +830,13 @@ public partial class Main : Control
 
     private void RefreshAllViews(bool forceAllCenterTabs)
     {
+        _keyboardIn2Check.Disabled = _host.NetworkActive;
+        _keyboardIn2Check.TooltipText = _host.NetworkActive ? "IN 2 indica o estado da fila do switch virtual" : "";
+        if (_host.NetworkActive)
+        {
+            _keyboardIn2Mask = 0;
+        }
+
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
         _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
