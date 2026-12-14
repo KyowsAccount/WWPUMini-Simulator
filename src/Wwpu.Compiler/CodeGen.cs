@@ -1554,10 +1554,238 @@ internal sealed class CodeGen
 
         if (call.Func is null)
         {
-            return Op.Imm(0);
+            return Resolver.GpuBuiltins.Contains(call.Name) ? GenGpuCall(call, dest, wantValue) : Op.Imm(0);
         }
 
         return GenInline(call.Func, call.Args, call, dest, wantValue);
+    }
+
+    // ---------------- GPU como funções (print, pixel, line, ...) ----------------
+    // Os códigos são os padrão (provisórios) de godot/gpu_commands.json: 1..14 na ordem da Tabela 7 do relatório.
+
+    private Op? GenGpuCall(CallExpr call, int dest, bool wantValue)
+    {
+        if (_variant != CpuVariant.Gpu)
+        {
+            string what = call.Name is "print" or "puts" or "printf" or "number" ? "escreve nos displays" : "desenha na tela";
+            Error(call, $"{call.Name}() {what} da GPU: escolha a variante GPU na barra de cima. Nas outras variantes use out(porta, valor) e inp(porta).");
+            return wantValue ? Op.Imm(0) : null;
+        }
+
+        switch (call.Name)
+        {
+            case "print":
+            case "puts":
+            case "printf":
+                GenPrint(call);
+                break;
+            case "number":
+                if (GpuArgs(call, 1, "number(valor)"))
+                {
+                    GenNumber(call, call.Args[0]);
+                }
+
+                break;
+            case "pixel":
+                if (GpuArgs(call, 2, "pixel(x, y)"))
+                {
+                    GpuCoord(call.Args[0], 3);
+                    GpuCoord(call.Args[1], 5);
+                    GpuCommand(call, GpuCommandKind.Pnd);
+                }
+
+                break;
+            case "line":
+                if (GpuArgs(call, 4, "line(x0, y0, x1, y1)"))
+                {
+                    GpuCoord(call.Args[0], 3);
+                    GpuCoord(call.Args[1], 5);
+                    GpuCoord(call.Args[2], 2);
+                    GpuCoord(call.Args[3], 4);
+                    GpuCommand(call, GpuCommandKind.Drw);
+                }
+
+                break;
+            case "show":
+                if (GpuArgs(call, 0, "show()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Mbs);
+                }
+
+                break;
+            case "clear":
+                if (GpuArgs(call, 0, "clear()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Cev);
+                }
+
+                break;
+            case "read_pixel":
+            {
+                if (!GpuArgs(call, 2, "read_pixel(x, y)"))
+                {
+                    return Op.Imm(0);
+                }
+
+                GpuCoord(call.Args[0], 3);
+                GpuCoord(call.Args[1], 5);
+                GpuCommand(call, GpuCommandKind.Pxd);
+                int t = dest >= 0 ? dest : AllocTemp(call);
+                Emit($"IN 1, {R(t)}");
+                return Op.R(t, dest < 0);
+            }
+        }
+
+        RejectValue(call, wantValue);
+        return null;
+    }
+
+    private bool GpuArgs(CallExpr call, int count, string usage)
+    {
+        if (call.Args.Count == count)
+        {
+            return true;
+        }
+
+        Error(call, $"Use {usage}: esperava {count} argumento(s), mas recebeu {call.Args.Count}.");
+        return false;
+    }
+
+    /// <summary>OUT 6 = o código do comando (dispara a GPU).</summary>
+    private void GpuCommand(Node at, GpuCommandKind kind)
+    {
+        int mark = _top;
+        int t = AllocTemp(at);
+        Emit($"LDI {R(t)}, {(int)kind}");
+        Emit($"OUT 6, {R(t)}");
+        _top = mark;
+    }
+
+    /// <summary>Coordenada (0 a 15) ou valor de 4 bits na porta indicada.</summary>
+    private void GpuCoord(Expr e, int port)
+    {
+        if (e is IntLit lit && lit.Value > 15)
+        {
+            Error(lit, $"A coordenada vai de 0 a 15; recebeu {lit.Value}.");
+            return;
+        }
+
+        int mark = _top;
+        Op v = GenReg(e);
+        Emit($"OUT {port}, {R(v.Reg)}");
+        _top = mark;
+    }
+
+    /// <summary>
+    /// Texto no display de caracteres: limpa o buffer (CCB), põe cada caractere (CHR, ASCII em OUT 2:OUT 3) e puxa o buffer
+    /// para o display (MBC). Número (print(x) ou printf("%d", x)): NMB, que vai direto ao display de número.
+    /// </summary>
+    private void GenPrint(CallExpr call)
+    {
+        if (call.Args.Count == 0)
+        {
+            Error(call, $"{call.Name}() espera um texto entre aspas ou um número.");
+            return;
+        }
+
+        if (call.Args[0] is not StrLit s)
+        {
+            if (call.Name == "print" && call.Args.Count == 1)
+            {
+                GenNumber(call, call.Args[0]);
+            }
+            else
+            {
+                Error(call, $"{call.Name}() espera um texto entre aspas. Para mostrar um número use print(valor) ou number(valor).");
+            }
+
+            return;
+        }
+
+        string text = s.Value.TrimEnd('\n');
+        if (call.Args.Count > 1)
+        {
+            if (call.Name == "printf" && call.Args.Count == 2 && text == "%d")
+            {
+                GenNumber(call, call.Args[1]);
+            }
+            else
+            {
+                Error(call, "O texto não aceita valores no meio. Só existe printf(\"%d\", x) para um número; para os dois, use print(\"texto\") e number(x): cada um tem o seu display.");
+            }
+
+            return;
+        }
+
+        if (call.Name == "printf" && text.Contains('%'))
+        {
+            Error(s, "printf só imprime texto fixo ou printf(\"%d\", x) para um número.");
+            return;
+        }
+
+        if (text.Length > 16)
+        {
+            Error(s, $"O display de caracteres tem 16 posições, e o texto tem {text.Length}.");
+            return;
+        }
+
+        foreach (char c in text)
+        {
+            if (c < 32 || c > 126)
+            {
+                Error(s, $"O display só mostra ASCII de 32 a 126; o caractere '{c}' não cabe.");
+                return;
+            }
+        }
+
+        int mark = _top;
+        int command = AllocTemp(call);
+        int value = AllocTemp(call);
+        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Ccb}");
+        Emit($"OUT 6, {R(command)}");
+        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Chr}");
+        int lastHigh = -1;
+        int lastLow = -1;
+        foreach (char c in text)
+        {
+            if (c >> 4 != lastHigh)
+            {
+                lastHigh = c >> 4;
+                Emit($"LDI {R(value)}, {lastHigh}");
+                Emit($"OUT 2, {R(value)}");
+            }
+
+            if ((c & 15) != lastLow)
+            {
+                lastLow = c & 15;
+                Emit($"LDI {R(value)}, {lastLow}");
+                Emit($"OUT 3, {R(value)}");
+            }
+
+            Emit($"OUT 6, {R(command)}");
+        }
+
+        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Mbc}");
+        Emit($"OUT 6, {R(command)}");
+        _top = mark;
+    }
+
+    /// <summary>NMB: o número (OUT 2 = nibble alto, OUT 3 = nibble baixo) vai direto ao display de número, que não tem buffer.</summary>
+    private void GenNumber(CallExpr call, Expr arg)
+    {
+        if (arg is not IntLit && HasCall(arg))
+        {
+            Error(arg, "Para mostrar um número, guarde o valor numa variável antes (a conta é feita duas vezes e uma chamada, como inp(), seria repetida).");
+            return;
+        }
+
+        Expr high = arg is IntLit h ? new IntLit(h.Value >> 4).At<IntLit>(arg.Line, arg.Col)
+            : new BinaryExpr(">>", arg, new IntLit(4).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
+        Expr low = arg is IntLit l ? new IntLit(l.Value & 15).At<IntLit>(arg.Line, arg.Col)
+            : new BinaryExpr("&", arg, new IntLit(15).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
+        GpuCoord(high, 2);
+        GpuCoord(low, 3);
+        GpuCommand(call, GpuCommandKind.Nmb);
     }
 
     private void RejectValue(CallExpr call, bool wantValue)

@@ -308,4 +308,40 @@ public sealed class DemosTests
             Load(file);
         }
     }
+
+    // ---------- 08: Hello, World! ----------
+
+    [Fact]
+    public void Demo08_HelloWorld_PrintsTextAndDrawsTheFrameAndDiagonals()
+    {
+        WwpuCpu cpu = RunToHalt("08_ola_mundo.py");
+        Assert.Equal("Hello, World!", cpu.Gpu.CharDisplayText);
+        Assert.Equal(49, cpu.Gpu.NumberDisplayValue);
+        bool[,] screen = Screen(cpu);
+        for (int y = 0; y < Side; y++)
+        {
+            for (int x = 0; x < Side; x++)
+            {
+                bool expected = x == 0 || x == 15 || y == 0 || y == 15 || x == y || x + y == 15;
+                Assert.Equal(expected, screen[x, y]);
+            }
+        }
+    }
+
+    // ---------- 09: escada de luz ----------
+
+    [Fact]
+    public void Demo09_Staircase_CountsTheLitLampsWithReadPixel()
+    {
+        WwpuCpu cpu = RunToHalt("09_escada.c");
+        Assert.Equal("Escada", cpu.Gpu.CharDisplayText);
+        Assert.Equal(31, cpu.Gpu.NumberDisplayValue);
+        bool[,] screen = Screen(cpu);
+        Assert.Equal(31, Lit(screen));
+        for (int x = 0; x < Side; x++)
+        {
+            Assert.True(screen[x, x]);
+            Assert.Equal(x < 15, screen[Math.Min(x + 1, 15), x] && x < 15);
+        }
+    }
 }

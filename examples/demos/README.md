@@ -1,6 +1,6 @@
 # Demos para ver a WWPU Mini trabalhando
 
-Sete programas que desenham na **tela de lâmpadas 16 × 16** (GPU 4BAGP): três em assembly, dois em C e dois em Python.
+Nove programas para a **tela de lâmpadas 16 × 16** e os displays da GPU 4BAGP: três em assembly, três em C e três em Python.
 Cada um é conferido por testes automáticos (`DemosTests`), contra um modelo independente.
 
 ## Como rodar qualquer uma
@@ -21,6 +21,8 @@ Dica: **Tela cheia (F11)** deixa a tela de lâmpadas bem maior, e **Ver assembly
 | 05 | `05_pong.c` | C | não | 2000 Hz | Pong que joga sozinho: duas raquetes seguem a bola e cada uma erra de propósito a cada 4ª defesa. Placar em `OUT 1` (hexadecimal: 1º dígito esquerda, 2º direita) |
 | 06 | `06_regra30.py` | Python | sim (34.792 ciclos) | 2000 Hz ou **Até HLT** | Autômato celular Regra 30 de Wolfram: uma célula no meio e o caos aparece linha a linha, tudo com operações bit a bit em 2 bytes |
 | 07 | `07_helice.py` | Python | não | ~1000 Hz | Uma hélice (duas linhas em cruz) gira sem parar. `OUT 1` conta os quartos de volta |
+| 08 | `08_ola_mundo.py` | Python | sim | **Até HLT/BP** | `print("Hello, World!")` aparece no display de caracteres; `line()` desenha a moldura e as diagonais e `show()` as põe na tela; o display de número termina em 49 (`print(i * i)`) |
+| 09 | `09_escada.c` | C | sim | **Até HLT/BP** | `puts("Escada")`, uma escada de lâmpadas com `pixel()` + `show()` e a contagem das acesas com `read_pixel()`: 31 no display de número |
 
 ## Para mexer e ver o que acontece
 

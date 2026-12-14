@@ -157,6 +157,17 @@ void main() {
 ```
 Resultado: uma diagonal de (5,3) até (12,10). Outros comandos: 7 = CSB (limpa o buffer), 11 = PXD (lê o pixel, resposta em `inp(1)`).
 
+## 9. Hello, World! e desenho na GPU (variante GPU)
+Escolha **Variante → GPU** antes de abrir o arquivo. `print("Hello, World!")` aparece no **display de caracteres** (16 posições, só ASCII; cada `print` troca a linha). Em C use `puts("texto")` ou `printf("texto")`.
+```python
+print("Hello, World!")
+line(0, 0, 15, 15)       # linha de Bresenham no buffer de vídeo
+pixel(15, 0)             # um ponto no buffer
+show()                   # o buffer passa para a tela de lâmpadas
+print(42)                # um número: display de número (sem buffer)
+```
+Funções: `print(x)`/`number(x)`/`printf("%d", x)` (número), `pixel(x, y)`, `line(x0, y0, x1, y1)`, `show()`, `clear()` (limpa tudo) e `read_pixel(x, y)` (1 se o ponto do buffer está aceso). Coordenadas vão de 0 a 15. Exemplos prontos: `examples/demos/08_ola_mundo.py` e `09_escada.c`.
+
 ## Pegadinhas que já me morderam
 - **`OUT 2..6` na GPU são da tela**: não use como saída de dados (só o `OUT 1` é livre).
 - **Descer com `u8`**: `for (i = 15; i >= 0; i--)` nunca termina (0 − 1 = 255). Use `for (i = 15; i < 16; i--)` ou conte com `ZF`.

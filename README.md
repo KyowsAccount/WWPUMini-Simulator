@@ -50,6 +50,7 @@ Para abrir e executar o simulador visual:
 
 ## Atalhos e Recursos da Interface
 - **Instruções (`F1`):** janela com as 23 instruções (busca, sintaxe, campos coloridos, exemplo), a aba "Como escrever" (regras, flags, modos `CFG`, programa completo) e a aba "C e Python" (o que o compilador aceita). `Esc` ou `F1` fecham.
+- **GPU em C e Python:** na variante GPU, `print("Hello, World!")` (ou `puts`/`printf` em C) mostra o texto no display de caracteres; `print(x)`/`number(x)` mostram um número; `pixel`, `line`, `show`, `clear` e `read_pixel` desenham na tela 16×16 (guia na janela F1 e em `docs/COMPILADOR.md`).
 - **C e Python:** em "Linguagem", no editor, escolha C ou Python (ou abra um `.c` / `.py`) e aperte `F5`: o compilador gera o assembly, monta e carrega. "Ver assembly gerado" mostra o resultado (dá para copiar ou editar como assembly). Erros, linha do PC e breakpoints são os do seu código. Veja `docs/COMPILADOR.md` e `examples/09_fibonacci.c`, `10_primos.py`, `11_ordenacao.c`.
 - **Execução:** `Espaço` (Executar/Pausar quando o editor não tem foco), `F10` (Passo), `F9` (breakpoint na linha do cursor), `Ctrl+R` (Reiniciar), `Executar N ciclos`, `Até HLT/BP`, slider logarítmico de clock (`0,14 Hz` a `2000 Hz`) e botão `Tempo real (7 s)`. Com o modo `Debug` do `CFG` ligado, só `Passo (F10)` avança: `Executar N`, `Até HLT/BP` e o clock não executam nada.
 - **Memória:** o programa não tem limite de instruções (passando de 256 palavras, o montador acrescenta `PAGE` antes dos saltos e a aba Programa ganha páginas). A RAM tem **128 bytes por padrão**; o seletor **RAM** da barra de cima oferece 256 B, 1 KB, 4 KB e 64 KB (instrução `BANK` e bancos de 256 bytes na aba RAM). Os dois são extensões do simulador (decisões A14/A15 em `docs/DECISOES.md`): com os padrões a máquina é a original.
@@ -66,7 +67,7 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 
 ## Programas de Exemplo (`examples/`)
 
-As [demos visuais](examples/demos/README.md) (Sierpinski, bolinha, espiral, crivo de Eratóstenes, Pong, Regra 30 e hélice) desenham na tela de lâmpadas em assembly, C e Python.
+As [demos visuais](examples/demos/README.md) (Sierpinski, bolinha, espiral, crivo de Eratóstenes, Pong, Regra 30, hélice, `print("Hello, World!")` e escada de luz) desenham na tela de lâmpadas e nos displays da GPU em assembly, C e Python.
 Os [programas avançados](examples/avancados/README.md) (SHA-1 e SHA-256 de `abc`, CRC-32, teste de Network, teste de teclado e Tron) usam a memória estendida; o guia de comandos de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
 O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
 

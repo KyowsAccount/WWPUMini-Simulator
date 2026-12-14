@@ -260,10 +260,10 @@ public sealed class Gpu4Bagp
             // CHR, NMB e NMD seguem com o formato do operando provisório (stub) até o autor definir os campos.
             case GpuCommandKind.Chr:
                 isStub = true;
-                string token = $"{x0:X}{y0:X}";
-                CharBufferText = CharBufferText.Length + token.Length > 16
-                    ? (CharBufferText + token)[^16..]
-                    : CharBufferText + token;
+                // formato provisório: o código ASCII é (x1 << 4) | x0 (o mesmo par de portas do NMB); fora de 32..126 aparece '?'
+                int code = (x1 << 4) | x0;
+                char shown = code is >= 32 and <= 126 ? (char)code : '?';
+                CharBufferText = CharBufferText.Length >= 16 ? CharBufferText[1..] + shown : CharBufferText + shown;
                 warning = StubWarning(name, cmd);
                 break;
 

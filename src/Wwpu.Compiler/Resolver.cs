@@ -13,6 +13,9 @@ internal sealed class Resolver
 {
     public static readonly string[] Builtins = { "inp", "out", "halt", "cfg", "len" };
 
+    /// <summary>Comandos da GPU como funções (só na variante GPU). Uma função do próprio programa com o mesmo nome tem prioridade.</summary>
+    public static readonly string[] GpuBuiltins = { "print", "puts", "printf", "number", "pixel", "line", "show", "clear", "read_pixel" };
+
     private sealed class Scope
     {
         public Scope(Scope? parent) { Parent = parent; }
@@ -715,6 +718,11 @@ internal sealed class Resolver
 
         if (!_funcs.TryGetValue(call.Name, out FuncDecl? f))
         {
+            if (GpuBuiltins.Contains(call.Name))
+            {
+                return call;
+            }
+
             string hint = "";
             string? best = Builtins.Concat(_funcs.Keys).OrderBy(n => EditDistance(call.Name, n)).FirstOrDefault();
             if (best is not null && EditDistance(call.Name, best) <= (call.Name.Length <= 4 ? 1 : 2))

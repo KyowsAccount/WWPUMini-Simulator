@@ -82,6 +82,24 @@ public sealed class GpuCommandModelTests
     }
 
     [Fact]
+    public void Chr_TakesTheAsciiCodeFromX1X0_ShowsQuestionMarkOutsideTheVisibleRange_AndScrollsAtSixteen()
+    {
+        Gpu4Bagp gpu = new Gpu4Bagp();
+        Run(gpu, "CHR", x0: 0x8, x1: 0x4);                     // 0x48 = 'H'
+        Run(gpu, "CHR", x0: 0x9, x1: 0x6);                     // 0x69 = 'i'
+        Run(gpu, "CHR", x0: 0x7, x1: 0x0);                     // 0x07: não visível
+        Assert.Equal("Hi?", gpu.CharBufferText);
+
+        for (int i = 0; i < 20; i++)
+        {
+            Run(gpu, "CHR", x0: 0x1, x1: 0x4);                 // 'A'
+        }
+
+        Assert.Equal(16, gpu.CharBufferText.Length);
+        Assert.Equal(new string('A', 16), gpu.CharBufferText);  // o mais antigo sai
+    }
+
+    [Fact]
     public void CharacterPath_BufferThenDisplay_AndEachClearTouchesOnlyItsTarget()
     {
         Gpu4Bagp gpu = new Gpu4Bagp();
