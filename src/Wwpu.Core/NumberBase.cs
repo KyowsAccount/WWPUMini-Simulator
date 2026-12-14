@@ -24,6 +24,10 @@ public static class NumberFormatter
         _ => value.ToString(CultureInfo.InvariantCulture)
     };
 
+    /// <summary>Endereço (PC, PM): segue a base escolhida, mas nunca tem sinal (em "Com sinal" mostra o decimal).</summary>
+    public static string FormatAddress(byte address, NumberBase numberBase) =>
+        FormatByte(address, numberBase == NumberBase.Signed ? NumberBase.Decimal : numberBase);
+
     public static string FormatWord(ushort value, NumberBase numberBase) => numberBase switch
     {
         NumberBase.Decimal => value.ToString(CultureInfo.InvariantCulture),

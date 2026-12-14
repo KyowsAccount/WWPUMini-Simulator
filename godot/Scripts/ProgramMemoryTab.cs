@@ -105,6 +105,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
 
         _bpSummaryLabel.Text = $"{_host.Breakpoints.Count} breakpoint(s)";
+        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? 100 : 56); // 0b11111111 é mais largo que 0xFF
 
         for (int addr = 0; addr < WwpuCpu.ProgramSize; addr++)
         {
@@ -117,7 +118,7 @@ public partial class ProgramMemoryTab : VBoxContainer
             item.SetText(0, hasBp ? "●" : "");
             item.SetCustomColor(0, UiThemeFactory.AccentErrorRed);
 
-            item.SetText(1, numberBase == NumberBase.Decimal ? $"{addr,3}" : $"0x{addr:X2}");
+            item.SetText(1, NumberFormatter.FormatAddress((byte)addr, numberBase));
             item.SetText(2, $"0x{word:X4}");
 
             item.SetText(3, _host.GetSourceLine(addr) is int line ? $"L{line}" : "-");

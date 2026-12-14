@@ -59,6 +59,7 @@ func _init() -> void:
 	_code = _all(_scene, "CodeEdit")[0] as CodeEdit
 	await _debug_em_lotes()
 	await _hex_mapeado()
+	await _pm_segue_a_base()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -113,3 +114,32 @@ func _hex_mapeado() -> void:
 	_code.set_caret_line(1)
 	await _key(KEY_F9)
 	_check(_code.get_breakpointed_lines().is_empty(), "F9 de novo desmarca")
+
+func _select(caption: String, item: String) -> void:
+	for option in _all(_scene, "OptionButton"):
+		if (option as OptionButton).accessibility_name == caption:
+			for index in (option as OptionButton).item_count:
+				if (option as OptionButton).get_item_text(index) == item:
+					(option as OptionButton).select(index)
+					(option as OptionButton).item_selected.emit(index)
+					await create_timer(0.2).timeout
+					return
+	_check(false, "opção ausente: " + item)
+
+func _pm_tree() -> Tree:
+	var tabs := _all(_scene, "TabContainer")[0] as TabContainer
+	var pm := tabs.get_node("Programa (PM)")
+	tabs.current_tab = pm.get_index()
+	return _all(pm, "Tree")[0] as Tree
+
+# A coluna de endereço da PM segue a base global; "Com sinal" nunca mostra endereço negativo.
+func _pm_segue_a_base() -> void:
+	var pm := _pm_tree()
+	await _select("Base numérica global", "Binário")
+	_check(pm.get_root().get_child(255).get_text(1) == "0b11111111", "PM em binário mostra o endereço 255 como 0b11111111")
+	await _select("Base numérica global", "Com sinal")
+	_check(pm.get_root().get_child(255).get_text(1) == "255", "PM em 'Com sinal' mostra o endereço 255, não -1")
+	await _select("Base numérica global", "Decimal")
+	_check(pm.get_root().get_child(255).get_text(1) == "255", "PM em decimal mostra 255")
+	await _select("Base numérica global", "Hexadecimal")
+	_check(pm.get_root().get_child(255).get_text(1) == "0xFF", "PM em hexadecimal mostra 0xFF")

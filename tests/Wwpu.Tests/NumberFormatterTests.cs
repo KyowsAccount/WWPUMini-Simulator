@@ -6,6 +6,16 @@ namespace Wwpu.Tests;
 public sealed class NumberFormatterTests
 {
     [Theory]
+    [InlineData(NumberBase.Decimal, "255")]
+    [InlineData(NumberBase.Hexadecimal, "0xFF")]
+    [InlineData(NumberBase.Binary, "0b11111111")]
+    [InlineData(NumberBase.Signed, "255")] // endereço não tem sinal: 255 nunca vira -1
+    public void FormatAddress_FollowsTheBase_ButNeverShowsANegativeAddress(NumberBase numberBase, string expected)
+    {
+        Assert.Equal(expected, NumberFormatter.FormatAddress(255, numberBase));
+    }
+
+    [Theory]
     [InlineData(NumberBase.Decimal, "200")]
     [InlineData(NumberBase.Hexadecimal, "0xC8")]
     [InlineData(NumberBase.Binary, "0b11001000")]

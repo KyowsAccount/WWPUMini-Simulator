@@ -247,7 +247,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         DecodedInstruction decoded = Isa.Decode(word);
         string disasm = Disassembler.Disassemble(decoded, _host.GetReverseLabels());
 
-        _pcLabel.Text = $"PC: {NumberFormatter.FormatByte(snap.Pc, _base)} (0x{snap.Pc:X2})";
+        _pcLabel.Text = $"PC: {NumberFormatter.FormatAddress(snap.Pc, _base)} (0x{snap.Pc:X2})";
         _stateLabel.Text = snap.Halted ? "Estado: HALT (HLT)" : (_isRunning ? "Estado: Executando" : "Estado: Pausada");
         _stateLabel.AddThemeColorOverride("font_color", snap.Halted ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextPrimary);
 
