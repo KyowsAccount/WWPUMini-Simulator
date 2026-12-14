@@ -119,9 +119,9 @@ public sealed class DisassemblerAndHexTests
         Assert.Equal(2, bad.Errors[0].Line);
         Assert.Equal(3, bad.Errors[1].Line);
 
-        string over256 = string.Join("\n", System.Linq.Enumerable.Repeat("0000", 257));
-        HexLoadResult tooBig = HexLoader.Parse(over256);
+        string over64k = string.Join("\n", System.Linq.Enumerable.Repeat("0000", 65537));
+        HexLoadResult tooBig = HexLoader.Parse(over64k);
         Assert.False(tooBig.Success);
-        Assert.Contains(tooBig.Errors, e => e.Line == 257);
+        Assert.Contains(tooBig.Errors, e => e.Line == 65537);
     }
 }

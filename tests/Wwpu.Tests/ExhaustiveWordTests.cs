@@ -108,6 +108,7 @@ public sealed class ExhaustiveWordTests
         public readonly byte[] Out = new byte[7];
         public bool Of, Zf, Pf, Nf, Halted;
         public byte Cfg;
+        public byte Pg, Rb; // PAGE e BANK (sem efeito visível com 256 palavras e 128 bytes, mas têm de ser guardados)
         public CpuVariant Variant;
         public IndirectAddressMode Indirect;
 
@@ -240,6 +241,12 @@ public sealed class ExhaustiveWordTests
                 case Opcode.Cfg:
                     Cfg = imm;
                     break;
+                case Opcode.Page:
+                    Pg = imm;
+                    break;
+                case Opcode.Bank:
+                    Rb = imm;
+                    break;
                 case Opcode.Hlt:
                     Halted = true;
                     next = Pc;
@@ -278,6 +285,7 @@ public sealed class ExhaustiveWordTests
         if (s.Pc != m.Pc) return $"PC {s.Pc} != {m.Pc}";
         if (s.Halted != m.Halted) return $"Halted {s.Halted} != {m.Halted}";
         if (s.Cfg != m.Cfg) return $"CFG {s.Cfg} != {m.Cfg}";
+        if (s.Page != m.Pg || s.Bank != m.Rb) return $"PAGE/BANK {s.Page}/{s.Bank} != {m.Pg}/{m.Rb}";
         if (s.Flags != new CpuFlags(m.Of, m.Zf, m.Pf, m.Nf)) return $"flags {s.Flags} != OF={m.Of} ZF={m.Zf} PF={m.Pf} NF={m.Nf}";
         for (int i = 0; i < 8; i++)
         {
@@ -427,7 +435,7 @@ public sealed class ExhaustiveWordTests
 
             total++;
             ushort canonical = (ushort)(w & UsedMask(d.Format));
-            AssemblyResult result = Assembler.Assemble(text, CpuVariant.Network);
+            AssemblyResult result = Assembler.Assemble(text, CpuVariant.Network, ramSize: 256); // endereço direto de 8 bits (o bit 15 vale)
             if (!result.Success || result.Words.Length != 1 || result.Words[0] != canonical)
             {
                 if (problems.Count < 8)

@@ -17,7 +17,7 @@ public static class Disassembler
             InstructionFormat.None => d.Mnemonic,
             InstructionFormat.Alu3 => $"{d.Mnemonic} R{d.A}, R{d.B}, R{d.D}",
             InstructionFormat.RegImm => $"{d.Mnemonic} R{d.A}, {d.Imm8}",
-            InstructionFormat.RamDirect => $"{d.Mnemonic} R{d.A}, [{d.Addr7}]",
+            InstructionFormat.RamDirect => $"{d.Mnemonic} R{d.A}, [{d.Imm8}]",
             InstructionFormat.In => $"IN {d.Port}, R{d.D}",
             InstructionFormat.Out => $"OUT {d.Port}, R{d.B}",
             InstructionFormat.Mov => $"MOV R{d.A}, R{d.D}",
@@ -25,6 +25,7 @@ public static class Disassembler
             InstructionFormat.Brc => FormatBrc(d, labels),
             InstructionFormat.Cfg => $"CFG {CfgBits.Format(d.Imm8)}",
             InstructionFormat.Indirect => $"{d.Mnemonic} R{d.A}, [R{d.B}]",
+            InstructionFormat.Imm8 => $"{d.Mnemonic} {d.Imm8}",
             _ => $"??? 0x{d.Word:X4}"
         };
     }

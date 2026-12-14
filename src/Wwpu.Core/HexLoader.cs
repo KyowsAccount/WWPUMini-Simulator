@@ -70,13 +70,13 @@ public static class HexLoader
                 continue;
             }
 
-            if (words.Count >= WwpuCpu.ProgramSize)
+            if (words.Count >= WwpuCpu.MaxProgramSize)
             {
                 if (!overflowReported)
                 {
                     errors.Add(new AssemblyDiagnostic(
                         lineNumber,
-                        "Programa .hex excede o limite de 256 palavras da memória de programa.",
+                        "Programa .hex excede o limite de 65.536 palavras da memória de programa.",
                         DiagnosticSeverity.Error));
                     overflowReported = true;
                 }

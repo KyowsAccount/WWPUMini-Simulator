@@ -366,12 +366,20 @@ public sealed class AssemblerTests
     }
 
     [Fact]
-    public void Assemble_MoreThan256Words_ReturnsErrorAtLine257()
+    public void Assemble_MoreThan65536Words_ReturnsErrorAtLine65537()
     {
-        string source = string.Join("\n", Enumerable.Repeat("NOP", 257));
+        string source = string.Join("\n", Enumerable.Repeat("NOP", 65537));
         AssemblyResult res = Assembler.Assemble(source);
         Assert.False(res.Success);
-        Assert.Contains(res.Errors, e => e.Line == 257);
+        Assert.Contains(res.Errors, e => e.Line == 65537 && e.Message.Contains("65.536"));
+    }
+
+    [Fact]
+    public void Assemble_257Words_NoLongerErrors_AndAddsNoPageWithoutJumps()
+    {
+        AssemblyResult res = Assembler.Assemble(string.Join("\n", Enumerable.Repeat("NOP", 257)));
+        Assert.True(res.Success);
+        Assert.Equal(257, res.Words.Length);
     }
 
     [Fact]

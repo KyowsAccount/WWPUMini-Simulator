@@ -35,6 +35,13 @@ public sealed record SimulatorOptions
     public bool MaskIndirectRamAddress { get; init; } = true;
 
     /// <summary>
+    /// Decisão do autor (14/12/2026): tamanho da RAM em bytes. 128 é a RAM da WWPU Mini (padrão); 256, 1024, 4096 e 65536 são
+    /// as RAMs estendidas, escolhidas na interface (potência de 2 de 128 a 65536). O endereço efetivo é
+    /// <c>((banco &lt;&lt; 8) | a8) &amp; (RamSize - 1)</c>, o que com 128 bytes reproduz o comportamento original.
+    /// </summary>
+    public int RamSize { get; init; } = 128;
+
+    /// <summary>
     /// Anexo A2: Opcodes não definidos (ou STRX/LODX fora da variante Network) executam como NOP com aviso no trace.
     /// </summary>
     public bool UndefinedOpcodeActsAsNop { get; init; } = true;

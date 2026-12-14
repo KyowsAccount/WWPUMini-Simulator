@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Wwpu.Core;
 
-public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, byte Pc);
+public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, int Pc);
 
 /// <summary>Por que um lote de ciclos terminou. Prioridade: Halted, DebugMode, Breakpoint, CycleLimit.</summary>
 public enum StopReason
@@ -32,7 +32,7 @@ public sealed class SimulatorHost
 
     private readonly List<StepTrace> _traces = new List<StepTrace>();
     private readonly List<OutHistoryEntry> _outHistory = new List<OutHistoryEntry>();
-    private readonly HashSet<byte> _breakpoints = new HashSet<byte>();
+    private readonly HashSet<int> _breakpoints = new HashSet<int>();
 
     public SimulatorHost(CpuVariant initialVariant, GpuCommandTable? gpuCommands = null)
     {
@@ -62,7 +62,7 @@ public sealed class SimulatorHost
 
     public IReadOnlyList<OutHistoryEntry> OutHistory => _outHistory;
 
-    public IReadOnlySet<byte> Breakpoints => _breakpoints;
+    public IReadOnlySet<int> Breakpoints => _breakpoints;
 
     public ReadOnlySpan<bool> ScreenPixels => Cpu.Gpu.ScreenPixels;
 
@@ -141,7 +141,7 @@ public sealed class SimulatorHost
 
     public StepTrace Step()
     {
-        CpuSnapshot before = Cpu.Snapshot();
+        CpuSnapshot before = Cpu.Snapshot(includeMemory: false); // sem RAM nem PM: uma cópia por passo tem de ser barata
         StepTrace trace = Cpu.Step();
         PreviousSnapshot = before;
         LastTrace = trace;
@@ -175,7 +175,7 @@ public sealed class SimulatorHost
                 break;
             }
 
-            CpuSnapshot before = Cpu.Snapshot();
+            CpuSnapshot before = Cpu.Snapshot(includeMemory: false); // sem RAM nem PM: uma cópia por passo tem de ser barata
             StepTrace trace = Cpu.Step();
             PreviousSnapshot = before;
             LastTrace = trace;
@@ -226,6 +226,21 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Escolhe o tamanho da RAM (128 padrão; 256, 1024, 4096 ou 65536). A RAM nova vem zerada e a CPU volta ao Reset
+    /// (a memória de programa fica). Quem monta ou compila deve refazer o programa, porque os endereços dependem do tamanho.
+    /// </summary>
+    public void SetRamSize(int size)
+    {
+        if (Cpu.RamSize == size)
+        {
+            return;
+        }
+
+        Cpu.Options = Cpu.Options with { RamSize = size };
+        Reset();
+    }
+
     public void SetIndirectMode(IndirectAddressMode mode)
     {
         if (Cpu.Options.IndirectMode == mode)
@@ -261,7 +276,7 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public void ToggleBreakpoint(byte address)
+    public void ToggleBreakpoint(int address)
     {
         if (!_breakpoints.Add(address))
         {

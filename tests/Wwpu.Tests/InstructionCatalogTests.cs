@@ -114,7 +114,7 @@ public sealed class InstructionCatalogTests
     }
 
     [Theory]
-    [InlineData("", 23)]
+    [InlineData("", 25)]
     [InlineData("add", 1)]
     [InlineData("ADI", 1)]
     [InlineData("  rede  ", 2)]      // STRX e LODX falam de rede

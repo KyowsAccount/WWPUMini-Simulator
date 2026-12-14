@@ -10,24 +10,38 @@ namespace Wwpu.Core;
 /// </summary>
 public sealed class WwpuCpu
 {
+    /// <summary>Tamanho padrão da memória de programa e de cada página (PAGE): 256 palavras.</summary>
     public const int ProgramSize = 256;
-    public const int RamSize = 128;
+
+    /// <summary>Maior memória de programa: 256 páginas de 256 palavras (decisão do autor, 14/12/2026: sem limite de 256).</summary>
+    public const int MaxProgramSize = 65536;
+
+    /// <summary>RAM da WWPU Mini (padrão).</summary>
+    public const int StandardRamSize = 128;
+
+    /// <summary>Maior RAM estendida: 256 bancos de 256 bytes.</summary>
+    public const int MaxRamSize = 65536;
+
     public const int RegisterCount = 8;
     public const int InputPortCount = 5;
     public const int OutputPortCount = 6;
 
-    private readonly ushort[] _program = new ushort[ProgramSize];
-    private readonly byte[] _ram = new byte[RamSize];
+    private ushort[] _program = new ushort[ProgramSize];
+    private byte[] _ram = new byte[StandardRamSize];
     private readonly byte[] _registers = new byte[RegisterCount];
     private readonly byte[] _inputs = new byte[InputPortCount + 1];   // índices 1..5
     private readonly byte[] _outputs = new byte[OutputPortCount + 1]; // índices 1..6
 
-    private byte _pc;
+    private int _pc;
+    private byte _page;   // byte alto dos alvos de JMP/BRC (instrução PAGE)
+    private byte _bank;   // banco de 256 bytes da RAM (instrução BANK)
     private byte _cfg;
     private CpuFlags _flags;
     private bool _halted;
     private long _cycles;
     private long _instructions;
+
+    private SimulatorOptions _options = new SimulatorOptions();
 
     public WwpuCpu(SimulatorOptions? options = null)
     {
@@ -37,10 +51,40 @@ public sealed class WwpuCpu
     /// <summary>Subsistema gráfico 4BAGP conectado às portas na variante <see cref="CpuVariant.Gpu"/>.</summary>
     public Gpu4Bagp Gpu { get; } = new Gpu4Bagp();
 
-    /// <summary>Opções/hipóteses ativas. Podem ser trocadas entre passos (ex.: variante).</summary>
-    public SimulatorOptions Options { get; set; }
+    /// <summary>
+    /// Opções/hipóteses ativas. Podem ser trocadas entre passos (ex.: variante). Trocar <see cref="SimulatorOptions.RamSize"/>
+    /// aloca uma RAM nova, zerada.
+    /// </summary>
+    public SimulatorOptions Options
+    {
+        get => _options;
+        set
+        {
+            ValidateRamSize(value.RamSize);
+            if (value.RamSize != _ram.Length)
+            {
+                _ram = new byte[value.RamSize];
+            }
 
-    public byte Pc => _pc;
+            _options = value;
+        }
+    }
+
+    /// <summary>Tamanho da RAM em bytes (128 por padrão).</summary>
+    public int RamSize => _ram.Length;
+
+    /// <summary>Tamanho da memória de programa: 256 palavras ou o programa arredondado para páginas de 256 (até 65.536).</summary>
+    public int ProgramMemorySize => _program.Length;
+
+    private static void ValidateRamSize(int size)
+    {
+        if (size < StandardRamSize || size > MaxRamSize || (size & (size - 1)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(size), size, "A RAM tem de ser uma potência de 2 entre 128 e 65536 bytes.");
+        }
+    }
+
+    public int Pc => _pc;
 
     public CpuFlags Flags => _flags;
 
@@ -61,6 +105,8 @@ public sealed class WwpuCpu
     public void Reset()
     {
         _pc = 0;
+        _page = 0;
+        _bank = 0;
         _cfg = 0;
         _flags = default;
         _halted = false;
@@ -73,22 +119,26 @@ public sealed class WwpuCpu
         Gpu.Reset();
     }
 
-    /// <summary>Limpa a memória de programa e carrega as palavras a partir do endereço 0. Não faz Reset.</summary>
+    /// <summary>
+    /// Limpa a memória de programa e carrega as palavras a partir do endereço 0. Não faz Reset. A memória tem 256 palavras
+    /// ou, se o programa for maior, o número de palavras arredondado para páginas de 256 (até 65.536).
+    /// </summary>
     public void LoadProgram(IReadOnlyList<ushort> words)
     {
-        if (words.Count > ProgramSize)
+        if (words.Count > MaxProgramSize)
         {
-            throw new ArgumentException($"Programa com {words.Count} palavras excede {ProgramSize}.", nameof(words));
+            throw new ArgumentException($"Programa com {words.Count} palavras excede {MaxProgramSize}.", nameof(words));
         }
 
-        Array.Clear(_program);
+        int size = Math.Max(ProgramSize, (words.Count + ProgramSize - 1) / ProgramSize * ProgramSize);
+        _program = new ushort[size];
         for (int i = 0; i < words.Count; i++)
         {
             _program[i] = words[i];
         }
     }
 
-    public ushort ReadProgramWord(int address) => _program[address & 0xFF];
+    public ushort ReadProgramWord(int address) => _program[address % _program.Length];
 
     /// <summary>Valor bruto guardado no registrador (ignora ZeroReg).</summary>
     public byte GetRegister(int index) => _registers[index];
@@ -119,18 +169,21 @@ public sealed class WwpuCpu
     /// <summary>Modo bancada: liga/desliga um bit do CFG à mão (qualquer um dos 8, o bit 7 inclusive).</summary>
     public void SetCfg(CfgMode mode, bool state) => _cfg = CfgBits.With(_cfg, mode, state);
 
-    public CpuSnapshot Snapshot() => new CpuSnapshot(
+    /// <summary>Cópia imutável do estado. <paramref name="includeMemory"/> falso deixa RAM e PM vazias (barato: uma por passo).</summary>
+    public CpuSnapshot Snapshot(bool includeMemory = true) => new CpuSnapshot(
         _pc,
         ImmutableArray.Create(_registers),
-        ImmutableArray.Create(_ram),
-        ImmutableArray.Create(_program),
+        includeMemory ? ImmutableArray.Create(_ram) : ImmutableArray<byte>.Empty,
+        includeMemory ? ImmutableArray.Create(_program) : ImmutableArray<ushort>.Empty,
         ImmutableArray.Create(_inputs),
         ImmutableArray.Create(_outputs),
         _flags,
         _cfg,
         _halted,
         _cycles,
-        _instructions);
+        _instructions,
+        _page,
+        _bank);
 
     private sealed class StepContext
     {
@@ -142,13 +195,13 @@ public sealed class WwpuCpu
         public PortAccess? Port;
         public GpuEvent? Gpu;
         public bool BranchTaken;
-        public byte NextPc;
+        public int NextPc;
     }
 
     /// <summary>Executa uma instrução. Em HLT devolve um trace com <c>Executed = false</c> sem alterar o estado.</summary>
     public StepTrace Step()
     {
-        byte pcBefore = _pc;
+        int pcBefore = _pc;
         ushort word = _program[_pc];
         DecodedInstruction decoded = Isa.Decode(word);
         CpuFlags flagsBefore = _flags;
@@ -174,7 +227,7 @@ public sealed class WwpuCpu
             };
         }
 
-        StepContext ctx = new StepContext { NextPc = (byte)((_pc + 1) & 0xFF) };
+        StepContext ctx = new StepContext { NextPc = (_pc + 1) % _program.Length };
         Execute(decoded, ctx);
 
         _pc = ctx.NextPc;
@@ -256,12 +309,12 @@ public sealed class WwpuCpu
             }
 
             case Opcode.Str:
-                ctx.Ram = RamWrite(d.Addr7, ReadRegister(d.A, ctx), false);
+                ctx.Ram = RamWrite(DirectRamAddress(d.Imm8), ReadRegister(d.A, ctx), false);
                 break;
 
             case Opcode.Lod:
             {
-                RamAccess access = RamRead(d.Addr7, false);
+                RamAccess access = RamRead(DirectRamAddress(d.Imm8), false);
                 ctx.Ram = access;
                 WriteRegister(d.A, access.ValueOut, ctx);
                 break;
@@ -351,6 +404,14 @@ public sealed class WwpuCpu
                 _cfg = d.Imm8; // o imediato substitui todos os modos de uma vez
                 break;
 
+            case Opcode.Page:
+                _page = d.Imm8; // não mexe nos flags e não é afetada por IgnoreJMPs
+                break;
+
+            case Opcode.Bank:
+                _bank = d.Imm8;
+                break;
+
             case Opcode.Strx:
             {
                 byte value = ReadRegister(d.A, ctx);
@@ -403,7 +464,7 @@ public sealed class WwpuCpu
     {
         if (condition && !IsCfgOn(CfgMode.IgnoreJmps))
         {
-            ctx.NextPc = target;
+            ctx.NextPc = ((_page << 8) | target) % _program.Length; // com 256 palavras o byte alto se perde: nada muda
             ctx.BranchTaken = true;
         }
     }
@@ -434,6 +495,9 @@ public sealed class WwpuCpu
         ctx.RegisterWrite = new RegisterWrite(index, value, applied, r0Latched);
     }
 
+    /// <summary>Endereço efetivo de STR/LOD: o banco (BANK) fornece o byte alto; com 128 bytes ele e o bit 15 somem na máscara.</summary>
+    private int DirectRamAddress(int a8) => ((_bank << 8) | a8) & (_ram.Length - 1);
+
     private RamAccess RamRead(int address, bool indirect)
     {
         byte raw = _ram[address];
@@ -449,7 +513,7 @@ public sealed class WwpuCpu
             }
         }
 
-        return new RamAccess(RamAccessKind.Read, (byte)address, raw, returned, cleared, indirect);
+        return new RamAccess(RamAccessKind.Read, address, raw, returned, cleared, indirect);
     }
 
     private RamAccess RamWrite(int address, byte value, bool indirect)
@@ -458,12 +522,12 @@ public sealed class WwpuCpu
         bool rcw = IsCfgOn(CfgMode.RcwCram);
         if (rom && (!rcw || Options.RomModeOverridesRcwCramWrite))
         {
-            return new RamAccess(RamAccessKind.Write, (byte)address, value, _ram[address], false, indirect);
+            return new RamAccess(RamAccessKind.Write, address, value, _ram[address], false, indirect);
         }
 
         byte stored = rcw ? (byte)0 : value;
         _ram[address] = stored;
-        return new RamAccess(RamAccessKind.Write, (byte)address, value, stored, true, indirect);
+        return new RamAccess(RamAccessKind.Write, address, value, stored, true, indirect);
     }
 
     private bool TryResolveIndirect(DecodedInstruction d, StepContext ctx, out int address)
@@ -471,22 +535,23 @@ public sealed class WwpuCpu
         int raw = Options.IndirectMode == IndirectAddressMode.Port6
             ? _outputs[6]
             : ReadRegister(d.B, ctx);
+        int full = (_bank << 8) | raw; // o banco (BANK) fornece o byte alto
 
-        if (raw >= RamSize)
+        if (full >= _ram.Length)
         {
             if (Options.MaskIndirectRamAddress)
             {
-                raw &= 0x7F;
+                full &= _ram.Length - 1;
             }
             else
             {
-                ctx.Warnings.Add($"{d.Mnemonic}: endereço {raw} fora de 0..127; acesso ignorado.");
+                ctx.Warnings.Add($"{d.Mnemonic}: endereço {full} fora de 0..{_ram.Length - 1}; acesso ignorado.");
                 address = 0;
                 return false;
             }
         }
 
-        address = raw;
+        address = full;
         return true;
     }
 }

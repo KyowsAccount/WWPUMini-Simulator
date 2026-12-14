@@ -4,8 +4,8 @@
 
 ## 1. Arquitetura e Variantes
 - **Baseline:** CPU de 8 bits (`byte`, bits `0..7`), organização Harvard (sem pipeline), 8 registradores gerais `R0..R7` de 8 bits com leitura dupla simulada (Ra e Rb).
-- **Memórias:** Memória de programa (PM) `256 × 16 bits` (512 B) e RAM de dados `128 × 8 bits` (128 B), espaços separados.
-- **PC e Instrução:** PC de 8 bits (wrap mod 256: `255 → 0`); palavra de 16 bits com opcode de 5 bits em `[4:0]` (layout do autor, §5).
+- **Memórias:** Memória de programa (PM) `256 × 16 bits` (512 B) e RAM de dados `128 × 8 bits` (128 B), espaços separados. **Extensões do simulador (decisão do autor, 14/12/2026; o padrão não muda):** a PM não tem o limite de 256 palavras (cresce em páginas de 256, até 65.536, com `PAGE`; ver §5) e a RAM tem tamanho escolhido na interface: 128 B (padrão), 256 B, 1 KB, 4 KB ou 64 KB (banco escolhido por `BANK`).
+- **PC e Instrução:** PC de 8 bits para programas de até 256 palavras (wrap mod 256: `255 → 0`; com programa maior o PC passa a ter 16 bits e dá a volta no tamanho da PM); palavra de 16 bits com opcode de 5 bits em `[4:0]` (layout do autor, §5).
 - **Tempo:** Clock nominal `T_clk ≈ 7 s` (`f_clk ≈ 0,142857 Hz`). Hipótese do simulador: cada instrução ocupa 1 palavra e leva 1 ciclo (`CPI = 1`).
 - **E/S mapeada em portas:** 5 entradas (`IN 1..5`, 8 bits) e 6 saídas (`OUT 1..6`, 8 bits), bancos independentes por direção.
 - **Variantes (`CpuVariant`):**
@@ -27,8 +27,8 @@
 | `01000` | `NAND` | `Rd ← 255 − (Ra & Rb)` | ALU; inversão explícita de 8 bits |
 | `01001` | `NOR` | `Rd ← 255 − (Ra \| Rb)` | ALU; inversão explícita de 8 bits |
 | `01010` | `XNOR` | `Rd ← 255 − (Ra ^ Rb)` | ALU; inversão explícita de 8 bits |
-| `01011` | `STR` | `RAM[m] ← Ra` | Escrita direta na RAM (`m ∈ 0..127`) |
-| `01100` | `LOD` | `Ra ← RAM[m]` | Leitura direta da RAM (`m ∈ 0..127`) |
+| `01011` | `STR` | `RAM[m] ← Ra` | Escrita direta na RAM. O campo de endereço tem 8 bits `[15:8]`; endereço efetivo `((banco << 8) \| m) & (RAM − 1)`, que com 128 bytes dá `m ∈ 0..127` (o bit 15 é ignorado) |
+| `01100` | `LOD` | `Ra ← RAM[m]` | Leitura direta da RAM (mesmo endereço efetivo) |
 | `01101` | `IN` | `Rd ← entrada[porta]` | Campo `A` = porta (`1..5`); `D` = destino |
 | `01110` | `OUT` | `saída[porta] ← Rb` | Campo `A` = porta (`1..6`); `Rb` = dado |
 | `01111` | `JMP` | `PC ← alvo` | Salto incondicional |
@@ -39,6 +39,8 @@
 | `10100` | `CFG` | `CFG ← imm8` | O imediato de 8 bits **substitui** o CFG: cada bit `1` liga o modo daquele bit e cada bit `0` o desliga, todos de uma vez |
 | `10101` | `STRX` | `RAM[end] ← Ra` | Só variante `Network`; endereço indireto |
 | `10110` | `LODX` | `Ra ← RAM[end]` | Só variante `Network`; endereço indireto |
+| `10111` | `PAGE` | `PG ← imm` | **Extensão do simulador.** O imediato vira o byte alto dos alvos de `JMP`/`BRC`: `PC ← (PG << 8) \| alvo`. Não mexe nos flags e `IgnoreJMPs` não a afeta. O montador a insere sozinho antes de cada `JMP`/`BRC` quando o programa passa de 256 palavras |
+| `11000` | `BANK` | `RB ← imm` | **Extensão do simulador.** O imediato escolhe o banco de 256 bytes da RAM para `STR`, `LOD`, `STRX` e `LODX`; sem efeito com 128 bytes |
 
 **Regras da ISA:**
 - Operações de 8 bits usam módulo 256 (`& 0xFF`). Nunca usar `~x` em C# sem máscara: usar `(byte)(255 - x)` ou `(byte)(~x & 0xFF)`.

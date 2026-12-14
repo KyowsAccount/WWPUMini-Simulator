@@ -55,7 +55,9 @@ public static class InstructionCatalog
         new(Opcode.Hlt, "Controle", "HLT", "Para a CPU. O PC fica no HLT e só Reiniciar retoma.", false, "HLT"),
         new(Opcode.Cfg, "Configuração", "CFG imediato", "CFG = imediato de 8 bits: cada bit ligado liga um modo e cada bit desligado desliga o seu, todos de uma vez (o valor substitui o CFG inteiro). Escreva um número (0x41, 0b01000001), nomes ligados por | (ZeroReg|SafeMode) ou 0 para desligar todos.", false, "CFG ZeroReg|SafeMode"),
         new(Opcode.Strx, "Memória", "STRX Rs, [Rj]", "Variante Network (rede): RAM[índice] = Rs. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "STRX R2, [R0]", CpuVariant.Network),
-        new(Opcode.Lodx, "Memória", "LODX Rd, [Rj]", "Variante Network (rede): Rd = RAM[índice]. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "LODX R2, [R0]", CpuVariant.Network)
+        new(Opcode.Lodx, "Memória", "LODX Rd, [Rj]", "Variante Network (rede): Rd = RAM[índice]. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "LODX R2, [R0]", CpuVariant.Network),
+        new(Opcode.Page, "Extensão", "PAGE imm", "Extensão do simulador (não existe no hardware): o imediato vira o byte alto dos alvos de JMP e BRC seguintes. O montador põe PAGE sozinho quando o programa passa de 256 palavras; com 256 palavras ou menos ele não muda nada.", false, "PAGE 1"),
+        new(Opcode.Bank, "Extensão", "BANK imm", "Extensão do simulador (não existe no hardware): escolhe o banco de 256 bytes da RAM para STR, LOD, STRX e LODX. Só tem efeito com RAM maior que 128 bytes (escolha na interface).", false, "BANK 1")
     };
 
     public static IReadOnlyList<FlagInfo> Flags { get; } = new FlagInfo[]

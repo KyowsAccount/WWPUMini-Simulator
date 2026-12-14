@@ -49,12 +49,14 @@ public sealed class ProgramBuilderTests
     [Fact]
     public void AssemblerErrors_OnGeneratedCode_AreMappedBackToTheSource()
     {
-        string src = "void main() {\n    u8 a = inp(1);\n" + string.Concat(Enumerable.Repeat("    out(1, a);\n", 300)) + "}\n";
+        // Só o limite de 65.536 palavras sobrou: um erro do montador em código gerado tem de cair numa linha do código-fonte.
+        const int lines = 65600;
+        string src = "void main() {\n    u8 a = inp(1);\n" + string.Concat(Enumerable.Repeat("    out(1, a);\n", lines)) + "}\n";
         BuildOutput b = ProgramBuilder.Build(src, SourceLanguage.C, CpuVariant.Normal);
         Assert.False(b.Assembly.Success);
         AssemblyDiagnostic error = b.Assembly.Errors.First();
-        Assert.Contains("256", error.Message);
-        Assert.InRange(error.Line, 3, 302); // uma das linhas out(...) do código-fonte
+        Assert.Contains("65.536", error.Message);
+        Assert.InRange(error.Line, 3, lines + 2); // uma das linhas out(...) do código-fonte
     }
 
     [Fact]

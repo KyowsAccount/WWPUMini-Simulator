@@ -158,7 +158,7 @@ func _init() -> void:
 	var ms := Time.get_ticks_msec() - t0
 	_check(ms < 1500, "'Até HLT/BP' em laço infinito volta em %d ms (< 1500)" % ms)
 
-	# 6) referência das instruções: F1 abre, lista as 23 instruções, a busca filtra, Esc fecha
+	# 6) referência das instruções: F1 abre, lista as 25 instruções, a busca filtra, Esc fecha
 	await _key(KEY_F1)
 	var reference: Window = null
 	for w in _all(scene, "Window", []):
@@ -172,7 +172,7 @@ func _init() -> void:
 			table = t
 		for l in _all(reference, "LineEdit", []):
 			search = l
-		_check(table.get_root().get_child_count() == 23, "lista tem as 23 instruções (%d)" % table.get_root().get_child_count())
+		_check(table.get_root().get_child_count() == 25, "lista tem as 25 instruções (%d)" % table.get_root().get_child_count())
 		search.text = "add"
 		search.text_changed.emit("add")
 		_check(table.get_root().get_child_count() == 1 and table.get_root().get_first_child().get_text(0) == "ADD", "busca 'add' filtra para ADD")
