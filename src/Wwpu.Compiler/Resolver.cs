@@ -48,6 +48,8 @@ internal sealed class Resolver
     private FuncDecl? _current;
     private int _loopDepth;
 
+    private int _ramSize = 128;
+
     private Resolver(ProgramNode program, DiagnosticBag diag)
     {
         _program = program;
@@ -70,9 +72,9 @@ internal sealed class Resolver
     /// <summary>Função de entrada em C (main); null em Python.</summary>
     public FuncDecl? Main { get; private set; }
 
-    public static Resolver Run(ProgramNode program, DiagnosticBag diag)
+    public static Resolver Run(ProgramNode program, DiagnosticBag diag, int ramSize = 128)
     {
-        Resolver r = new(program, diag);
+        Resolver r = new(program, diag) { _ramSize = ramSize };
         r.Resolve();
         return r;
     }
@@ -823,9 +825,13 @@ internal sealed class Resolver
                 }
             }
 
-            if (size is null or < 1 or > 127)
+            // RAM de 128 bytes: até 127 elementos (como sempre). RAM maior: até 255 (as constantes são de 8 bits) e o vetor cabe inteiro num banco.
+            int maxSize = _ramSize <= 128 ? 127 : Math.Min(255, _ramSize);
+            if (size is null || size < 1 || size > maxSize)
             {
-                _diag.Error(d.Line, d.Col, $"O vetor '{d.Name}' precisa ter de 1 a 127 elementos (a RAM tem 128 bytes).");
+                _diag.Error(d.Line, d.Col, _ramSize <= 128
+                    ? $"O vetor '{d.Name}' precisa ter de 1 a 127 elementos (a RAM tem 128 bytes)."
+                    : $"O vetor '{d.Name}' precisa ter de 1 a {maxSize} elementos (a RAM tem {_ramSize} bytes e um vetor cabe num banco de 256).");
                 continue;
             }
 

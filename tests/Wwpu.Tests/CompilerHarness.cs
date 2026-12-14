@@ -18,21 +18,21 @@ internal static class CompilerHarness
         public IReadOnlyList<int> Out1 => Port(1);
     }
 
-    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal) =>
-        SourceCompiler.Compile(source, language, variant);
+    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal, int ramSize = 128) =>
+        SourceCompiler.Compile(source, language, variant, ramSize);
 
     public static Outcome Run(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal,
-        int maxSteps = 400_000, IReadOnlyDictionary<int, byte>? inputs = null)
+        int maxSteps = 400_000, IReadOnlyDictionary<int, byte>? inputs = null, int ramSize = 128)
     {
-        CompileResult compiled = Compile(source, language, variant);
+        CompileResult compiled = Compile(source, language, variant, ramSize);
         Assert.True(compiled.Success, "Compilação falhou:\n" + Describe(compiled) + "\n--- fonte ---\n" + source);
 
-        AssemblyResult assembled = Assembler.Assemble(compiled.Assembly, variant);
+        AssemblyResult assembled = Assembler.Assemble(compiled.Assembly, variant, ramSize);
         Assert.True(assembled.Success,
             "Montagem falhou:\n" + string.Join("\n", assembled.Errors.Select(e => $"L{e.Line}: {e.Message}"))
             + "\n--- assembly ---\n" + compiled.Assembly);
 
-        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant });
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = variant, RamSize = ramSize });
         cpu.LoadProgram(assembled.Words);
         if (inputs is not null)
         {

@@ -60,7 +60,7 @@ public static class LanguageGuide
             "Variáveis, listas de tamanho fixo (v = [1, 2, 3] ou v = [0] * 8, com len(v)), def, if/elif/else, while, for i in range(...) com passo constante, break, continue, return, pass, " +
             "global, and/or/not, a if c else b, + - * // % & | ^ ~ << >>, comparações encadeadas (0 < x < 10). O programa são os comandos fora das funções. Não há strings, import, classes, listas que crescem nem print: use out()."),
         ("Limites da máquina",
-            "Sem recursão (não há pilha): cada chamada de função é copiada no lugar. O programa tem até 256 instruções e a RAM 128 bytes. " +
+            "Sem recursão (não há pilha): cada chamada de função é copiada no lugar. O programa não tem limite de instruções (a memória de programa cresce, até 65.536 palavras; o montador põe os PAGE dos saltos sozinho) e a RAM tem 128 bytes por padrão (escolha 256 B, 1 KB, 4 KB ou 64 KB no seletor de RAM; um vetor tem até 255 elementos e fica dentro de um banco de 256 bytes). " +
             "Multiplicação, divisão e resto viram laços (dividir por zero dá 255 e o resto devolve o dividendo). Deslocamentos precisam de quantidade constante. " +
             "Vetor com índice variável vira uma cadeia de comparações (4 instruções por elemento) ou, na variante Network, STRX/LODX."),
         ("Diferenças para C e Python de verdade",

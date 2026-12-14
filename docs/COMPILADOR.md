@@ -29,7 +29,7 @@ Detalhe e exemplos na janela **F1 → "C e Python"** (`LanguageGuide`, testado).
 - **Python `range(a, b, passo)`** com |passo| ≥ 2 sai do laço quando falta menos de um passo para o fim (o contador de 8 bits não dá a volta).
 
 ## 4. Limites que o usuário vai encontrar
-Na variante Network, um índice fora do vetor acessa outra posição da RAM (o endereço é mascarado com `0x7F`), então confira os limites. Breakpoints: um clique marca só o primeiro endereço da linha (numa função expandida em dois lugares, só a primeira cópia para). 256 instruções no total (o montador avisa, e o erro é mostrado na linha do código-fonte); 128 bytes de RAM; sem recursão; sem strings; vetores de índice variável são caros na variante Normal; expressões que pedem mais de 7 registradores dão erro ("divida em partes").
+Na variante Network, um índice fora do vetor acessa outra posição da RAM (o endereço é mascarado com `RAM − 1`: `0x7F` com os 128 bytes padrão), então confira os limites. Breakpoints: um clique marca só o primeiro endereço da linha (numa função expandida em dois lugares, só a primeira cópia para). 256 instruções no total (o montador avisa, e o erro é mostrado na linha do código-fonte); 128 bytes de RAM; sem recursão; sem strings; vetores de índice variável são caros na variante Normal; expressões que pedem mais de 7 registradores dão erro ("divida em partes").
 
 ## 5. Estrutura e testes
 - `Lexer` (C e Python), `ParserBase` + `CParser` + `PyParser` → AST (`Ast.cs`) → `Resolver` (nomes, constantes, recursão, tamanhos de vetor, dobra) → `CodeGen` → `SourceCompiler.Compile` (texto) → `ProgramBuilder.Build` (palavras montadas com linhas do código-fonte) → `SimulatorHost.LoadAssembled`.
@@ -38,3 +38,8 @@ Na variante Network, um índice fora do vetor acessa outra posição da RAM (o e
 
 ## 6. Ideias que ficam para depois (peça o aval)
 Inteiros de 16 bits; vetores passados a funções; `switch`; sub-rotinas compartilhadas (um único corpo para funções chamadas muitas vezes, com retorno por despacho) para economizar instruções; propagação de constantes mais forte; compilar para a V1 quando existir.
+
+## RAM maior e programas sem limite (14/12/2026, decisões A14 e A15)
+- **Programa:** não há mais o limite de 256 instruções. Passando de 256, o **montador** (não o compilador) põe um `PAGE` antes de cada `JMP`/`BRC`; o código gerado não muda. Até 256 tudo sai idêntico.
+- **RAM:** `SourceCompiler.Compile(..., ramSize)` e `ProgramBuilder.Build(..., ramSize)` recebem o tamanho escolhido (128 padrão; 256, 1024, 4096, 65536). Com mais de 256 bytes, variáveis acima do endereço 255 são acessadas com `BANK b` antes e `BANK 0` depois (o resto do programa sempre supõe o banco 0), e cada vetor é alinhado para ficar **inteiro** dentro de um banco de 256 bytes (um vetor tem até 255 elementos, porque as constantes são de 8 bits). Na Network o índice variável usa `ADI` (byte baixo da base) + `BANK` + `OUT 6` + `STRX`/`LODX`.
+- **Custo:** um acesso a variável em banco alto gasta 2 instruções a mais; prefira deixar as variáveis mais usadas no começo (banco 0) ou em registradores.

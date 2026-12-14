@@ -38,6 +38,7 @@ internal sealed class CodeGen
     private readonly CpuVariant _variant;
     private readonly string[] _sourceLines;
     private readonly int _promote;
+    private readonly int _ramSize;
 
     private readonly List<AsmLine> _lines = new();
     private readonly Stack<(string Break, string Continue)?> _loops = new();
@@ -50,8 +51,9 @@ internal sealed class CodeGen
     private string _programEnd = "";
     private readonly Stack<FuncDecl> _inlining = new();
 
-    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote)
+    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote, int ramSize = 128)
     {
+        _ramSize = ramSize;
         _program = program;
         _resolver = resolver;
         _diag = diag;
@@ -158,13 +160,65 @@ internal sealed class CodeGen
             }
 
             int size = v.ArraySize ?? 1;
+            if (_ramSize > 256 && size > 1 && (next & 255) + size > 256)
+            {
+                next = (next + 255) & ~255; // com bancos, um vetor fica inteiro dentro de um banco de 256 bytes
+            }
+
             v.RamAddress = next;
             next += size;
         }
 
-        if (next > 128)
+        if (next > _ramSize)
         {
-            _diag.Error(1, 1, $"A RAM só tem 128 bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores.");
+            _diag.Error(1, 1, _ramSize == 128
+                ? $"A RAM só tem 128 bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores ou escolha mais RAM no seletor."
+                : $"A RAM só tem {_ramSize} bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores ou escolha mais RAM no seletor.");
+        }
+    }
+
+    // ---------------- acesso à RAM (com bancos) ----------------
+
+    /// <summary>
+    /// STR/LOD de um endereço fixo. Acima de 255 o byte alto vai no banco (BANK) e o banco volta a 0 logo depois:
+    /// assim o resto do programa sempre pode supor o banco 0.
+    /// </summary>
+    private void EmitMem(string op, int reg, int address)
+    {
+        if (address < 256)
+        {
+            Emit($"{op} {R(reg)}, [{address}]");
+            return;
+        }
+
+        Emit($"BANK {address >> 8}");
+        Emit($"{op} {R(reg)}, [{address & 255}]");
+        Emit("BANK 0");
+    }
+
+    /// <summary>
+    /// Índice variável na Network: soma o byte baixo da base do vetor ao índice, escolhe o banco e usa OUT 6 + STRX/LODX.
+    /// O vetor cabe num banco, então índice + byte baixo nunca passa de 255.
+    /// </summary>
+    private void EmitIndirect(string op, int valueReg, int addrReg, int baseAddress)
+    {
+        int low = baseAddress & 255;
+        int bank = baseAddress >> 8;
+        if (low != 0)
+        {
+            Emit($"ADI {R(addrReg)}, {low}");
+        }
+
+        if (bank != 0)
+        {
+            Emit($"BANK {bank}");
+        }
+
+        Emit($"OUT 6, {R(addrReg)}");
+        Emit($"{op} {R(valueReg)}, [R0]");
+        if (bank != 0)
+        {
+            Emit("BANK 0");
         }
     }
 
@@ -338,7 +392,7 @@ internal sealed class CodeGen
                         cachedValue = lit.Value;
                     }
 
-                    Emit($"STR {R(cache)}, [{v.RamAddress + i}]");
+                    EmitMem("STR", cache, v.RamAddress + i);
                     continue;
                 }
 
@@ -453,11 +507,11 @@ internal sealed class CodeGen
         {
             int t = AllocTemp(at);
             Emit($"LDI {R(t)}, {op.Value}");
-            Emit($"STR {R(t)}, [{address}]");
+            EmitMem("STR", t, address);
             return;
         }
 
-        Emit($"STR {R(op.Reg)}, [{address}]");
+        EmitMem("STR", op.Reg, address);
     }
 
     private void GenIf(IfStmt i)
@@ -907,7 +961,7 @@ internal sealed class CodeGen
         }
 
         int t = dest >= 0 ? dest : AllocTemp(n);
-        Emit($"LOD {R(t)}, [{v.RamAddress}]");
+        EmitMem("LOD", t, v.RamAddress);
         return Op.R(t, dest < 0);
     }
 
@@ -1302,7 +1356,7 @@ internal sealed class CodeGen
         if (ix.Index is IntLit lit)
         {
             int t = dest >= 0 ? dest : AllocTemp(ix);
-            Emit($"LOD {R(t)}, [{ConstIndex(ix, v, lit.Value)}]");
+            EmitMem("LOD", t, ConstIndex(ix, v, lit.Value));
             return Op.R(t, dest < 0);
         }
 
@@ -1318,13 +1372,7 @@ internal sealed class CodeGen
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
-            if (v.RamAddress != 0)
-            {
-                Emit($"ADI {R(addr)}, {v.RamAddress}");
-            }
-
-            Emit($"OUT 6, {R(addr)}");
-            Emit($"LODX {R(result)}, [R0]");
+            EmitIndirect("LODX", result, addr, v.RamAddress);
             return;
         }
 
@@ -1337,7 +1385,7 @@ internal sealed class CodeGen
         {
             if (k == size - 1)
             {
-                Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
+                EmitMem("LOD", result, v.RamAddress + k);
                 break;
             }
 
@@ -1352,7 +1400,7 @@ internal sealed class CodeGen
             }
 
             Emit($"BRC NZF, {next}");
-            Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
+            EmitMem("LOD", result, v.RamAddress + k);
             Emit($"JMP {end}");
             Label(next);
         }
@@ -1388,13 +1436,7 @@ internal sealed class CodeGen
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
-            if (v.RamAddress != 0)
-            {
-                Emit($"ADI {R(addr)}, {v.RamAddress}");
-            }
-
-            Emit($"OUT 6, {R(addr)}");
-            Emit($"STRX {R(val.Reg)}, [R0]");
+            EmitIndirect("STRX", val.Reg, addr, v.RamAddress);
             return;
         }
 
@@ -1405,7 +1447,7 @@ internal sealed class CodeGen
         {
             if (k == size - 1)
             {
-                Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
+                EmitMem("STR", val.Reg, v.RamAddress + k);
                 break;
             }
 
@@ -1420,7 +1462,7 @@ internal sealed class CodeGen
             }
 
             Emit($"BRC NZF, {next}");
-            Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
+            EmitMem("STR", val.Reg, v.RamAddress + k);
             Emit($"JMP {end}");
             Label(next);
         }
