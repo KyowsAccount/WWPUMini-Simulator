@@ -61,6 +61,7 @@ func _init() -> void:
 	await _hex_mapeado()
 	await _pm_segue_a_base()
 	_nomes_acessiveis()
+	await _entrada_com_foco_apos_reset()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -160,3 +161,28 @@ func _nomes_acessiveis() -> void:
 	_check(sem_nome.is_empty(), "todo campo, árvore e botão-bit tem nome acessível (sem nome: %d)" % sem_nome.size())
 	for item in sem_nome.slice(0, 12):
 		print("      sem nome: ", item)
+
+func _line_edit(accessible_name: String) -> LineEdit:
+	for c in _all(_scene, "LineEdit"):
+		if (c as LineEdit).accessibility_name == accessible_name:
+			return c
+	return null
+
+# IN 1 editado e ainda com foco: o Reset zera a entrada, e sair do campo não pode regravar o valor antigo.
+func _entrada_com_foco_apos_reset() -> void:
+	var tabs := _all(_scene, "TabContainer")[0] as TabContainer
+	tabs.current_tab = tabs.get_node("Portas & Perif_").get_index()
+	await create_timer(0.2).timeout
+	var rx := _line_edit("Valor de IN 1")
+	_check(rx != null, "o campo 'Valor de IN 1' existe")
+	if rx == null:
+		return
+	rx.text_submitted.emit("99")
+	await create_timer(0.1).timeout
+	_check(rx.text == "0x63", "IN 1 recebe 99 (0x63): %s" % rx.text)
+	rx.grab_focus()
+	await _key(KEY_R, true)
+	_check(rx.text == "0x00", "Reset com o campo em foco mostra a entrada zerada (campo: %s)" % rx.text)
+	rx.release_focus()
+	await create_timer(0.2).timeout
+	_check(rx.text == "0x00", "sair do campo não restaura o valor anterior ao Reset (campo: %s)" % rx.text)

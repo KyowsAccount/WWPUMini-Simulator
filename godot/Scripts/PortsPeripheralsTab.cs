@@ -16,6 +16,7 @@ public partial class PortsPeripheralsTab : ScrollContainer
     private bool _updatingUi;
 
     private readonly LineEdit[] _inEdits = new LineEdit[WwpuCpu.InputPortCount + 1];
+    private readonly byte[] _displayedInputs = new byte[WwpuCpu.InputPortCount + 1];
     private readonly Button[,] _inBitButtons = new Button[WwpuCpu.InputPortCount + 1, 8];
     private readonly Label[] _inTitleLabels = new Label[WwpuCpu.InputPortCount + 1];
 
@@ -60,8 +61,11 @@ public partial class PortsPeripheralsTab : ScrollContainer
                 bool isRead = lastPort is { Direction: PortDirection.Input, Valid: true } lp && lp.Port == p;
                 _inTitleLabels[p].AddThemeColorOverride("font_color", isRead ? UiThemeFactory.AccentReadBlue : UiThemeFactory.TextPrimary);
 
-                if (!_inEdits[p].HasFocus())
+                // Com o campo em foco o texto só é preservado enquanto a entrada não mudou por fora (Reset, teclado):
+                // senão, ao sair do campo, o valor antigo seria regravado na CPU.
+                if (!_inEdits[p].HasFocus() || _displayedInputs[p] != val)
                 {
+                    _displayedInputs[p] = val;
                     _inEdits[p].Text = NumberFormatter.FormatByte(val, _base);
                 }
 
