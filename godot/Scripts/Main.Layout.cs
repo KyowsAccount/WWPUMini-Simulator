@@ -220,6 +220,20 @@ public partial class Main
         _referenceButton = new Button { Text = "Instruções (F1)" };
         _referenceButton.Pressed += ShowReference;
 
+        Label ramLabel = new Label { Text = "RAM:" };
+        _ramOption = new OptionButton
+        {
+            AccessibilityName = "Tamanho da RAM",
+            TooltipText = "128 B é a RAM da WWPU Mini. Mais RAM (256 B, 1 KB, 4 KB, 64 KB) é uma extensão do simulador: a instrução BANK escolhe a janela de 256 bytes. Trocar remonta o programa."
+        };
+        _ramOption.AddItem("128 B (WWPU)", 128);
+        _ramOption.AddItem("256 B", 256);
+        _ramOption.AddItem("1 KB", 1024);
+        _ramOption.AddItem("4 KB", 4096);
+        _ramOption.AddItem("64 KB", 65536);
+        _ramOption.Selected = Math.Max(0, Array.IndexOf(SimulatorSettings.RamSizes, _settings.RamSize));
+        _ramOption.ItemSelected += OnRamSizeSelected;
+
         Label variantLabel = new Label { Text = "Variante:" };
         _variantOption = new OptionButton { AccessibilityName = "Variante da CPU", TooltipText = "Normal, GPU (4BAGP) ou Network: muda o mapa de portas." };
         _variantOption.AddItem("Normal", (int)CpuVariant.Normal);
@@ -266,6 +280,8 @@ public partial class Main
         row2.AddChild(new VSeparator());
         row2.AddChild(variantLabel);
         row2.AddChild(_variantOption);
+        row2.AddChild(ramLabel);
+        row2.AddChild(_ramOption);
         row2.AddChild(_keyboardIn2Check);
         row2.AddChild(_fileStatusLabel);
         row2.AddChild(_effectiveHzLabel);

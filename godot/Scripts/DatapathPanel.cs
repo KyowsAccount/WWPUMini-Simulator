@@ -87,7 +87,7 @@ public partial class DatapathPanel : VBoxContainer
 
             // Barramentos e setas (sólidas = dados/endereço, tracejadas = controle/status)
             // PC -> PM (endereço)
-            string pcVal = $"end={NumberFormatter.FormatByte(hasStep ? trace!.PcBefore : snap.Pc, _base)}";
+            string pcVal = $"end={NumberFormatter.FormatAddress(hasStep ? trace!.PcBefore : snap.Pc, _base)}";
             DrawArrow(font, P(134, 63), P(178, 63), usedPc ? cActiveRead : cIdleWire, dashed: false, pcVal);
 
             // PM -> Decodificador (palavra 16b)
@@ -152,7 +152,7 @@ public partial class DatapathPanel : VBoxContainer
             DrawArrow(font, P(434, 369), P(484, 369), usedPerif ? cActiveCtrl : cIdleWire, dashed: false, linkLabel);
 
             // Desenha blocos por cima das setas
-            DrawBlock(font, rPc, "PC (8b)", $"0x{snap.Pc:X2} ({snap.Pc})", usedPc, cActiveRead);
+            DrawBlock(font, rPc, snap.ProgramMemory.Length > WwpuCpu.ProgramSize ? "PC (16b)" : "PC (8b)", $"0x{snap.Pc:X2} ({snap.Pc})", usedPc, cActiveRead);
             DrawBlock(font, rPm, "Memória Programa", "256 × 16 bits", usedPm, cActiveRead);
             DrawBlock(font, rDec, "Decodificador", d.Mnemonic, usedDecoder, cActiveCtrl);
             DrawBlock(font, rCfg, "Status / CFG", $"CFG=0x{snap.Cfg:X2}", usedStatus, cActiveCtrl);

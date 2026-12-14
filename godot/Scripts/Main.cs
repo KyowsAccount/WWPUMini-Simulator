@@ -42,6 +42,7 @@ public partial class Main : Control
     private OptionButton _variantOption = null!;
     private CheckBox _keyboardIn2Check = null!;
     private CheckBox _fullscreenCheck = null!;
+    private OptionButton _ramOption = null!;
     private Label _fileStatusLabel = null!;
 
     private LampPanel _lampPanel = null!;
@@ -80,6 +81,7 @@ public partial class Main : Control
             ProjectSettings.GlobalizePath("res://gpu_commands.json")
         }));
 
+        _host.SetRamSize(_settings.RamSize);
         BuildUi();
         ConnectSignals();
         FitWindowToScreen();

@@ -6,6 +6,30 @@ namespace Wwpu.Tests;
 public sealed class NumberFormatterTests
 {
     [Theory]
+    [InlineData(NumberBase.Decimal, "300")]
+    [InlineData(NumberBase.Hexadecimal, "0x012C")]
+    [InlineData(NumberBase.Binary, "0b0000000100101100")]
+    [InlineData(NumberBase.Signed, "300")]
+    public void FormatAddress_Above255_UsesWiderFields(NumberBase numberBase, string expected)
+    {
+        Assert.Equal(expected, NumberFormatter.FormatAddress(300, numberBase));
+    }
+
+    [Theory]
+    [InlineData("300", 300, true)]
+    [InlineData("0x1F4", 500, true)]
+    [InlineData("0b100000000", 256, true)]
+    [InlineData("65535", 65535, true)]
+    [InlineData("65536", 0, false)]
+    [InlineData("-1", 0, false)]
+    [InlineData("abc", 0, false)]
+    [InlineData("", 0, false)]
+    public void TryParseAddress_AcceptsDecimalHexAndBinaryUpTo65535(string text, int expected, bool ok)
+    {
+        Assert.Equal((ok, expected), (NumberFormatter.TryParseAddress(text, out int value), ok ? value : 0));
+    }
+
+    [Theory]
     [InlineData(NumberBase.Decimal, "255")]
     [InlineData(NumberBase.Hexadecimal, "0xFF")]
     [InlineData(NumberBase.Binary, "0b11111111")]

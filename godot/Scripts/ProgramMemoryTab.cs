@@ -6,8 +6,8 @@ using Wwpu.Core;
 namespace Wwpu.GodotApp;
 
 /// <summary>
-/// Aba "Programa (PM)": 256 endereços com palavra em hex e desmontagem,
-/// linha do PC destacada, breakpoints por clique e ligação endereço ↔ linha do código-fonte.
+/// Aba "Programa (PM)": páginas de 256 endereços com palavra em hex e desmontagem (programas com mais de 256 palavras ganham
+/// um seletor de página), linha do PC destacada, breakpoints por clique e ligação endereço ↔ linha do código-fonte.
 /// </summary>
 public partial class ProgramMemoryTab : VBoxContainer
 {
@@ -16,6 +16,10 @@ public partial class ProgramMemoryTab : VBoxContainer
     private readonly TreeItem[] _rows = new TreeItem[WwpuCpu.ProgramSize];
 
     private CheckBox _followPcCheck = null!;
+    private HBoxContainer _pageBox = null!;
+    private SpinBox _pageSpin = null!;
+    private int _page;
+    private bool _suppressPageSignal;
     private Label _bpSummaryLabel = null!;
     private Tree _tree = null!;
     private int? _linkedAddress;
@@ -39,8 +43,8 @@ public partial class ProgramMemoryTab : VBoxContainer
         Button clearBpBtn = new Button { Text = "Limpar breakpoints" };
         clearBpBtn.Pressed += () =>
         {
-            List<byte> copy = new List<byte>(_host.Breakpoints);
-            foreach (byte bp in copy)
+            List<int> copy = new List<int>(_host.Breakpoints);
+            foreach (int bp in copy)
             {
                 _host.ToggleBreakpoint(bp);
             }
@@ -49,7 +53,33 @@ public partial class ProgramMemoryTab : VBoxContainer
         _bpSummaryLabel = new Label { Text = "0 breakpoints", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _bpSummaryLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
+        _pageBox = new HBoxContainer { Visible = false };
+        _pageBox.AddThemeConstantOverride("separation", 4);
+        _pageSpin = new SpinBox
+        {
+            AccessibilityName = "Página da memória de programa",
+            TooltipText = "A memória de programa tem páginas de 256 palavras. O PAGE escolhe a página dos saltos.",
+            MinValue = 0,
+            MaxValue = 0,
+            Step = 1,
+            CustomMinimumSize = new Vector2(80, 0)
+        };
+        _pageSpin.ValueChanged += value =>
+        {
+            if (_suppressPageSignal)
+            {
+                return;
+            }
+
+            _page = (int)value;
+            _followPcCheck.SetPressedNoSignal(false); // escolher a página à mão desliga o "Seguir PC"
+            RefreshView(_base);
+        };
+        _pageBox.AddChild(new Label { Text = "Página:" });
+        _pageBox.AddChild(_pageSpin);
+
         toolbar.AddChild(_followPcCheck);
+        toolbar.AddChild(_pageBox);
         toolbar.AddChild(clearBpBtn);
         toolbar.AddChild(_bpSummaryLabel);
         AddChild(toolbar);
@@ -108,20 +138,36 @@ public partial class ProgramMemoryTab : VBoxContainer
         IReadOnlyDictionary<int, string>? labels = _host.GetReverseLabels();
 
         _bpSummaryLabel.Text = $"{_host.Breakpoints.Count} breakpoint(s)";
-        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? 100 : 56); // 0b11111111 é mais largo que 0xFF
 
-        for (int addr = 0; addr < WwpuCpu.ProgramSize; addr++)
+        int pages = Math.Max(1, snap.ProgramMemory.Length / WwpuCpu.ProgramSize);
+        _pageBox.Visible = pages > 1;
+        if (_followPcCheck.ButtonPressed)
         {
-            TreeItem item = _rows[addr];
+            _page = snap.Pc >> 8;
+        }
+
+        _page = Math.Clamp(_page, 0, pages - 1);
+        _suppressPageSignal = true;
+        _pageSpin.MaxValue = pages - 1;
+        _pageSpin.Value = _page;
+        _suppressPageSignal = false;
+
+        // 0b11111111 e os endereços com mais de 8 bits são mais largos que 0xFF
+        _tree.SetColumnCustomMinimumWidth(1, numberBase == NumberBase.Binary ? (pages > 1 ? 150 : 100) : (pages > 1 ? 68 : 56));
+
+        for (int i = 0; i < WwpuCpu.ProgramSize; i++)
+        {
+            int addr = _page * WwpuCpu.ProgramSize + i;
+            TreeItem item = _rows[i];
             ushort word = snap.ProgramMemory[addr];
-            bool hasBp = _host.Breakpoints.Contains((byte)addr);
+            bool hasBp = _host.Breakpoints.Contains(addr);
             bool isPc = addr == snap.Pc;
             bool isLinked = _linkedAddress == addr;
 
             item.SetText(0, hasBp ? "●" : "");
             item.SetCustomColor(0, UiThemeFactory.AccentErrorRed);
 
-            item.SetText(1, NumberFormatter.FormatAddress((byte)addr, numberBase));
+            item.SetText(1, NumberFormatter.FormatAddress(addr, numberBase));
             item.SetText(2, $"0x{word:X4}");
 
             item.SetText(3, _host.GetSourceLine(addr) is int line ? $"L{line}" : "-");
@@ -161,7 +207,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
         if (_followPcCheck.ButtonPressed)
         {
-            _tree.ScrollToItem(_rows[snap.Pc], true);
+            _tree.ScrollToItem(_rows[snap.Pc & 0xFF], true);
         }
     }
 
@@ -179,13 +225,18 @@ public partial class ProgramMemoryTab : VBoxContainer
             return;
         }
 
+        if (nextLinked.HasValue && !_followPcCheck.ButtonPressed)
+        {
+            _page = nextLinked.Value >> 8; // mostra a página da linha escolhida no editor
+        }
+
         RefreshView(_base);
-        if (nextLinked.HasValue)
+        if (nextLinked.HasValue && (nextLinked.Value >> 8) == _page)
         {
             _suppressSelectionSignal = true;
             try
             {
-                _tree.ScrollToItem(_rows[nextLinked.Value], true);
+                _tree.ScrollToItem(_rows[nextLinked.Value & 0xFF], true);
             }
             finally
             {
@@ -236,7 +287,7 @@ public partial class ProgramMemoryTab : VBoxContainer
 
         if (col == 0)
         {
-            _host.ToggleBreakpoint((byte)addr);
+            _host.ToggleBreakpoint(addr);
             return;
         }
 
@@ -253,7 +304,7 @@ public partial class ProgramMemoryTab : VBoxContainer
         {
             if (_rows[i] == item)
             {
-                return i;
+                return _page * WwpuCpu.ProgramSize + i;
             }
         }
 

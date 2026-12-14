@@ -78,10 +78,10 @@ public sealed class SimulatorHost
 
     /// <summary>Monta o código sem alterar memória de programa, estado da CPU ou histórico.</summary>
     public AssemblyResult AssembleOnly(string source) =>
-        Assembler.Assemble(source, Cpu.Options.Variant);
+        Assembler.Assemble(source, Cpu.Options.Variant, Cpu.RamSize);
 
     public AssemblyResult AssembleAndLoad(string source, string? filePath = null) =>
-        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant), generatedAssembly: null, filePath);
+        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant, Cpu.RamSize), generatedAssembly: null, filePath);
 
     /// <summary>
     /// Carrega um programa já montado. As linhas do resultado são as do que o usuário vê no editor; para código gerado
@@ -258,7 +258,7 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public void SetBenchRam(byte address, byte value)
+    public void SetBenchRam(int address, byte value)
     {
         Cpu.WriteRam(address, value);
         StateChanged?.Invoke();

@@ -25,8 +25,54 @@ public static class NumberFormatter
     };
 
     /// <summary>Endereço (PC, PM): segue a base escolhida, mas nunca tem sinal (em "Com sinal" mostra o decimal).</summary>
-    public static string FormatAddress(byte address, NumberBase numberBase) =>
-        FormatByte(address, numberBase == NumberBase.Signed ? NumberBase.Decimal : numberBase);
+    public static string FormatAddress(int address, NumberBase numberBase)
+    {
+        if (address <= 255)
+        {
+            return FormatByte((byte)address, numberBase == NumberBase.Signed ? NumberBase.Decimal : numberBase);
+        }
+
+        // Memória de programa ou RAM com mais de 256 posições: campos mais largos
+        return numberBase switch
+        {
+            NumberBase.Hexadecimal => $"0x{address:X4}",
+            NumberBase.Binary => "0b" + Convert.ToString(address, 2).PadLeft(16, '0'),
+            _ => address.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    /// <summary>Endereço de 0 a 65535 em decimal, 0x... ou 0b....</summary>
+    public static bool TryParseAddress(string text, out int result)
+    {
+        result = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        string s = text.Trim().Replace("_", "", StringComparison.Ordinal);
+        try
+        {
+            if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                result = Convert.ToInt32(s[2..], 16);
+            }
+            else if (s.StartsWith("0b", StringComparison.OrdinalIgnoreCase))
+            {
+                result = Convert.ToInt32(s[2..], 2);
+            }
+            else if (!int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out result))
+            {
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+        {
+            return false;
+        }
+
+        return result is >= 0 and <= 65535;
+    }
 
     public static string FormatWord(ushort value, NumberBase numberBase) => numberBase switch
     {

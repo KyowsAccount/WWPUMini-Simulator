@@ -22,6 +22,8 @@ public sealed class SimulatorSettings
     public NumberBase DisplayBase { get; set; } = NumberBase.Hexadecimal;
     public double UiScale { get; set; } = 1.0; // acessibilidade: Ctrl +/- /0
     public bool Fullscreen { get; set; } = false; // F11: tela cheia ou janela
+    public int RamSize { get; set; } = 128; // 128 (WWPU), 256, 1024, 4096 ou 65536
+    public static readonly int[] RamSizes = { 128, 256, 1024, 4096, 65536 };
     public const double MinUiScale = 0.8;
     public const double MaxUiScale = 1.6;
 
@@ -56,6 +58,8 @@ public sealed class SimulatorSettings
         settings.DisplayBase = Enum.IsDefined(typeof(NumberBase), rawBase) ? (NumberBase)rawBase : NumberBase.Hexadecimal;
         settings.UiScale = Math.Clamp(cfg.GetValue("ui", "ui_scale", settings.UiScale).AsDouble(), MinUiScale, MaxUiScale);
         settings.Fullscreen = cfg.GetValue("ui", "fullscreen", settings.Fullscreen).AsBool();
+        int rawRam = cfg.GetValue("cpu", "ram_size", settings.RamSize).AsInt32();
+        settings.RamSize = Array.IndexOf(RamSizes, rawRam) >= 0 ? rawRam : 128;
         return settings;
     }
 
@@ -71,6 +75,7 @@ public sealed class SimulatorSettings
         cfg.SetValue("cpu", "variant", (int)Variant);
         cfg.SetValue("cpu", "keyboard_to_in2", KeyboardToIn2);
         cfg.SetValue("cpu", "n_cycles", RunNCycles);
+        cfg.SetValue("cpu", "ram_size", RamSize);
         cfg.SetValue("ui", "trace_expanded", TraceExpanded);
         cfg.SetValue("ui", "display_base", (int)DisplayBase);
         cfg.SetValue("ui", "ui_scale", UiScale);
