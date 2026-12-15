@@ -68,7 +68,7 @@ Operandos separados por vírgula ou espaço (`OUT 1 7`, `BRC 3 127`); comentári
 ## Programas de Exemplo (`examples/`)
 
 As [demos visuais](examples/demos/README.md) (Sierpinski, bolinha, espiral, crivo de Eratóstenes, Pong, Regra 30, hélice, `print("Hello, World!")` e escada de luz) desenham na tela de lâmpadas e nos displays da GPU em assembly, C e Python.
-Os [programas avançados](examples/avancados/README.md) (SHA-1 e SHA-256 de `abc`, CRC-32, teste de Network, teste de teclado e Tron) usam a memória estendida; o guia de comandos de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
+Os [programas avançados](examples/avancados/README.md) (SHA-1 e SHA-256 de `abc`, CRC-32, teste de Network, teste de teclado, Tron, jogo da velha, cobrinha e um contador de 0 a 255) usam a memória estendida; o guia de comandos de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
 O [kit de testes em Assembly, C e Python](examples/kit/README.md) traz sete programas WWPU, oito cenários e um passo a passo para conferir as saídas nas três linguagens.
 
 | Arquivo | Variante | O que demonstra |

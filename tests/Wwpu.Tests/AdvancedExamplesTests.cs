@@ -457,4 +457,370 @@ public sealed class AdvancedExamplesTests
         Assert.Equal("Empate!", g.Text);
         Assert.Equal(0, g.Cpu.Gpu.NumberDisplayValue);
     }
+
+    // ---------- cobrinha ----------
+
+    /// <summary>
+    /// A cobrinha como o programa a joga, escrita de novo em C#: movimento, parede, colisão com o corpo (o rabo conta), comida que
+    /// pisca e o sorteio da comida (mesmo gerador). Serve de modelo para o teste quadro a quadro.
+    /// </summary>
+    private sealed class SnakeModel
+    {
+        public List<(int X, int Y)> Cells = new();
+        public int Dx = 1;
+        public int Dy;
+        public int Fx;
+        public int Fy;
+        public int Seed = 1;
+        public int Quadro;
+        public bool Alive;
+        public string Text = "";
+        public int Number;
+        private HashSet<(int, int)> _screen = new();
+
+        public SnakeModel() => Start();
+
+        public void Start()
+        {
+            Cells = new List<(int, int)> { (8, 8), (7, 8), (6, 8) };
+            Dx = 1;
+            Dy = 0;
+            Alive = true;
+            Text = "Cobrinha";
+            Number = 0;
+            SpawnFood();
+            Draw();
+        }
+
+        /// <summary>O que está na tela: o desenho do último quadro mostrado (no fim de jogo nada é redesenhado).</summary>
+        private void Draw()
+        {
+            _screen = new HashSet<(int, int)>(Cells);
+            if ((Quadro & 1) == 0)
+            {
+                _screen.Add((Fx, Fy));
+            }
+        }
+
+        private bool Occupied(int x, int y) => Cells.Contains((x, y));
+
+        private void SpawnFood()
+        {
+            Fx = Seed & 15;
+            Fy = (Seed >> 4) & 15;
+            while (Occupied(Fx, Fy))
+            {
+                Seed = (Seed * 5 + 1) & 255;
+                Fx = Seed & 15;
+                Fy = (Seed >> 4) & 15;
+            }
+        }
+
+        /// <summary>Um quadro com a tecla dada. Devolve true se o programa desenha (mostra) um quadro novo.</summary>
+        public bool Frame(int key)
+        {
+            Seed = (Seed * 5 + 1) & 255;
+            Quadro = (Quadro + 1) & 255;
+            if ((key & 1) != 0 && Dy != 1) { Dx = 0; Dy = 255; }
+            else if ((key & 2) != 0 && Dx != 1) { Dx = 255; Dy = 0; }
+            else if ((key & 4) != 0 && Dy != 255) { Dx = 0; Dy = 1; }
+            else if ((key & 8) != 0 && Dx != 255) { Dx = 1; Dy = 0; }
+
+            int nx = (Cells[0].X + Dx) & 255;
+            int ny = (Cells[0].Y + Dy) & 255;
+            bool eats = false;
+            if (((nx | ny) & 240) != 0)
+            {
+                Alive = false;
+            }
+            else if (nx == Fx && ny == Fy)
+            {
+                eats = true;
+            }
+            else if (Occupied(nx, ny))
+            {
+                Alive = false;
+            }
+
+            if (!Alive)
+            {
+                Text = "Fim de jogo";
+                return false;
+            }
+
+            Cells.Insert(0, (nx, ny));
+            if (!eats)
+            {
+                Cells.RemoveAt(Cells.Count - 1);
+            }
+            else
+            {
+                Number = Cells.Count - 3;
+                if (Cells.Count == 16)
+                {
+                    Alive = false;
+                    Text = "Voce venceu!";
+                }
+                else
+                {
+                    SpawnFood();
+                }
+            }
+
+            Draw();
+            return true;
+        }
+
+        /// <summary>Lâmpadas acesas na tela: o corpo e a comida, que só aparece nos quadros pares.</summary>
+        public HashSet<(int, int)> Lit() => _screen;
+    }
+
+    /// <summary>O programa da cobrinha na CPU, andando de quadro em quadro (um quadro termina no MBS do show()).</summary>
+    private sealed class SnakeGame
+    {
+        private const int HoldSteps = 120;                   // a tecla fica apertada só no começo do quadro, como um toque
+        public readonly WwpuCpu Cpu = Load("cobrinha.c", CpuVariant.Gpu);
+
+        public SnakeGame() => Frame(0);                       // o desenho do começo
+
+        /// <summary>Roda até o próximo quadro desenhado. Devolve false se nada foi desenhado (fim de jogo).</summary>
+        public bool Frame(byte key, int maxSteps = 30_000)
+        {
+            for (int i = 0; i < maxSteps; i++)
+            {
+                Cpu.SetInput(2, i < HoldSteps ? key : (byte)0);
+                StepTrace t = Cpu.Step();
+                if (t.Port is { Direction: PortDirection.Output, Valid: true, Port: 6, Value: 4 })
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public HashSet<(int, int)> Lit()
+        {
+            HashSet<(int, int)> lit = new();
+            for (int i = 0; i < 256; i++)
+            {
+                if (Cpu.Gpu.GetScreenPixel(i % 16, i / 16))
+                {
+                    lit.Add((i % 16, i / 16));
+                }
+            }
+
+            return lit;
+        }
+    }
+
+    private static void AssertSame(SnakeGame game, SnakeModel model, string where)
+    {
+        Assert.True(model.Lit().SetEquals(game.Lit()), $"{where}: tela diferente.\nmodelo: {string.Join(" ", model.Lit().OrderBy(p => p))}\nprograma: {string.Join(" ", game.Lit().OrderBy(p => p))}");
+        Assert.Equal(model.Text, game.Cpu.Gpu.CharDisplayText);
+        Assert.Equal(model.Number, game.Cpu.Gpu.NumberDisplayValue);
+    }
+
+    [Fact]
+    public void Snake_StartsWithThreeSegmentsAndFood_AndGoesRightByItself()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();
+        Assert.Equal((1, 0), (model.Fx, model.Fy));              // o primeiro sorteio, com a semente 1
+        AssertSame(game, model, "começo");
+        Assert.Equal(4, game.Lit().Count);                       // 3 pedaços + a comida
+        Assert.Equal("Cobrinha", game.Cpu.Gpu.CharDisplayText);
+
+        Assert.True(game.Frame(0));
+        Assert.True(model.Frame(0));
+        Assert.Contains((9, 8), game.Lit());                     // a cabeça andou para a direita
+        Assert.DoesNotContain((6, 8), game.Lit());               // e o rabo saiu
+        AssertSame(game, model, "quadro 1");
+    }
+
+    [Fact]
+    public void Snake_KeysTurnIt_AndTheOppositeKeyIsIgnored()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();
+        Assert.True(game.Frame(1));                              // W: sobe
+        Assert.True(model.Frame(1));
+        Assert.Contains((8, 7), game.Lit());
+        AssertSame(game, model, "W");
+        Assert.True(game.Frame(4));                              // S logo depois de subir: ignorado, continua subindo
+        Assert.True(model.Frame(4));
+        Assert.Contains((8, 6), game.Lit());
+        AssertSame(game, model, "S ignorado");
+        Assert.True(game.Frame(2));                              // A: esquerda
+        Assert.True(model.Frame(2));
+        Assert.Contains((7, 6), game.Lit());
+        AssertSame(game, model, "A");
+    }
+
+    [Fact]
+    public void Snake_EatsTheFood_GrowsAndScores()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();                                // a comida nasce em (1,0): sobe até a linha 0 e vai para a esquerda
+        for (int f = 0; f < 8; f++)
+        {
+            Assert.True(game.Frame(1));
+            Assert.True(model.Frame(1));
+        }
+
+        for (int f = 0; f < 7; f++)
+        {
+            Assert.True(game.Frame(2));
+            Assert.True(model.Frame(2));
+        }
+
+        AssertSame(game, model, "depois de comer");
+        Assert.Equal(1, game.Cpu.Gpu.NumberDisplayValue);        // um ponto
+        Assert.Equal(4, model.Cells.Count);
+        foreach ((int x, int y) in new[] { (1, 0), (2, 0), (3, 0), (4, 0) })
+        {
+            Assert.Contains((x, y), game.Lit());                 // a cobra tem 4 pedaços
+        }
+    }
+
+    [Fact]
+    public void Snake_HittingTheWallEndsTheGame_AndTOrYStartsAgain()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();
+        for (int f = 0; f < 7; f++)                              // a cabeça vai de x=8 até x=15
+        {
+            Assert.True(game.Frame(0));
+            Assert.True(model.Frame(0));
+        }
+
+        Assert.Contains((15, 8), game.Lit());
+        Assert.False(game.Frame(0));                             // x=16: parede
+        Assert.False(model.Frame(0));
+        AssertSame(game, model, "fim de jogo");
+        Assert.Equal("Fim de jogo", game.Cpu.Gpu.CharDisplayText);
+
+        Assert.False(game.Frame(0, 3_000));                      // parada: nada muda sem T ou Y
+        Assert.Equal("Fim de jogo", game.Cpu.Gpu.CharDisplayText);
+
+        Assert.True(game.Frame(16));                             // T: nova partida
+        model.Start();
+        Assert.Equal("Cobrinha", game.Cpu.Gpu.CharDisplayText);
+        Assert.Contains((8, 8), game.Lit());
+        Assert.Contains((6, 8), game.Lit());
+    }
+
+    [Fact]
+    public void Snake_PlaysLikeTheModel_ForHundredsOfFramesWithRandomKeys()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();
+        Random random = new(7);
+        int[] keys = { 0, 0, 0, 1, 2, 4, 8 };
+        int deaths = 0;
+        int eaten = 0;
+        for (int frame = 1; frame <= 900; frame++)
+        {
+            if (!model.Alive)
+            {
+                deaths++;
+                Assert.True(game.Frame(16), $"quadro {frame}: devia recomeçar");
+                model.Start();
+                AssertSame(game, model, $"recomeço {frame}");
+                continue;
+            }
+
+            int key = keys[random.Next(keys.Length)];
+            int before = model.Cells.Count;
+            bool drew = model.Frame(key);
+            Assert.Equal(drew, game.Frame((byte)key));
+            if (model.Cells.Count > before)
+            {
+                eaten++;
+            }
+
+            AssertSame(game, model, $"quadro {frame}");
+        }
+
+        Assert.True(deaths >= 3, "o jogo devia terminar e recomeçar várias vezes");
+        Assert.True(eaten >= 1, "devia comer pelo menos uma comida");
+    }
+
+    /// <summary>Escolhe a tecla de um jogador esperto (olha o modelo): foge de parede e de corpo e prefere o caminho livre mais curto até a comida.</summary>
+    private static int BotKey(SnakeModel m)
+    {
+        (int hx, int hy) = m.Cells[0];
+        (int Key, int Dx, int Dy)[] moves = { (1, 0, 255), (2, 255, 0), (4, 0, 1), (8, 1, 0) };
+        int best = 0;
+        int bestScore = int.MaxValue;
+        foreach ((int key, int dx, int dy) in moves)
+        {
+            bool reverse = (dx != 0 && dx == ((256 - m.Dx) & 255) && m.Dx != 0) || (dy != 0 && dy == ((256 - m.Dy) & 255) && m.Dy != 0);
+            if (reverse)
+            {
+                continue;
+            }
+
+            int nx = hx + (dx == 255 ? -1 : dx);
+            int ny = hy + (dy == 255 ? -1 : dy);
+            if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || m.Cells.Contains((nx, ny)))
+            {
+                continue;
+            }
+
+            // casas livres que ainda dá para alcançar depois do passo (evita entrar num beco)
+            HashSet<(int, int)> seen = new() { (nx, ny) };
+            Queue<(int, int)> queue = new();
+            queue.Enqueue((nx, ny));
+            while (queue.Count > 0)
+            {
+                (int cx, int cy) = queue.Dequeue();
+                foreach ((int ax, int ay) in new[] { (cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1) })
+                {
+                    if (ax is >= 0 and <= 15 && ay is >= 0 and <= 15 && !m.Cells.Contains((ax, ay)) && seen.Add((ax, ay)))
+                    {
+                        queue.Enqueue((ax, ay));
+                    }
+                }
+            }
+
+            int score = Math.Abs(nx - m.Fx) + Math.Abs(ny - m.Fy) + (seen.Count < m.Cells.Count + 2 ? 1000 : 0);
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = key;
+            }
+        }
+
+        bool alreadyGoing = (best == 1 && m.Dy == 255) || (best == 2 && m.Dx == 255) || (best == 4 && m.Dy == 1) || (best == 8 && m.Dx == 1);
+        return alreadyGoing ? 0 : best;
+    }
+
+    [Fact]
+    public void Snake_AGoodPlayerEatsFifteenFoodsAndWins_WithEveryFrameMatchingTheModel()
+    {
+        SnakeGame game = new();
+        SnakeModel model = new();
+        for (int frame = 1; frame <= 4000 && model.Text != "Voce venceu!"; frame++)
+        {
+            if (!model.Alive)
+            {
+                Assert.True(game.Frame(16));                     // morreu: recomeça (o jogador esperto raramente morre)
+                model.Start();
+                AssertSame(game, model, "recomeço");
+                continue;
+            }
+
+            int key = BotKey(model);
+            bool drew = model.Frame(key);
+            Assert.Equal(drew, game.Frame((byte)key));
+            AssertSame(game, model, $"quadro {frame}");
+        }
+
+        Assert.Equal("Voce venceu!", model.Text);
+        Assert.Equal("Voce venceu!", game.Cpu.Gpu.CharDisplayText);
+        Assert.Equal(13, game.Cpu.Gpu.NumberDisplayValue);       // 16 pedaços - 3 do começo
+        Assert.Equal(16, Enumerable.Range(0, 256).Count(i => game.Cpu.Gpu.GetScreenPixel(i % 16, i / 16) && model.Cells.Contains((i % 16, i / 16))));
+        Assert.False(game.Frame(0, 3_000));                      // depois de vencer o jogo para até apertar T ou Y
+    }
 }

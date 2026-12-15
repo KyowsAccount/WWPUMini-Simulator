@@ -189,6 +189,7 @@ Com a memória de programa sem limite e a RAM escolhida no seletor, cabem progra
 | `teste_teclado.asm` | GPU | 128 B | cada tecla (W A S D T Y J K) acende uma lâmpada |
 | `tron.py` | GPU | 128 B | Tron com o teclado (W A S D, T/Y recomeça) |
 | `jogo_da_velha.c` | GPU | 128 B | Jogo da Velha para dois (W A S D, T joga, Y recomeça) com `print`, `pixel` e `number` |
+| `cobrinha.c` | GPU | 128 B | Jogo da Cobrinha (W A S D, T/Y recomeça) com `print`, `pixel` e `clear_buffer` |
 | `contador_0_255.c` | GPU | 128 B | Contador de 0 a 255 no display de número com `number(i)` |
 
 O `sha256.c` guarda a tabela K (64 constantes de 32 bits = 256 bytes) na RAM, por isso **não compila com 128 B**: o erro pede mais RAM no seletor. Com mais de 256 bytes, o compilador usa `BANK` sozinho (e volta ao banco 0), e cada vetor fica inteiro dentro de um banco.

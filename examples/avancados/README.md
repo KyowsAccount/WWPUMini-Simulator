@@ -1,6 +1,6 @@
 # Programas avançados
 
-Oito programas maiores, que só cabem porque a memória de programa não tem limite e a RAM pode ser escolhida (seletor **RAM**, barra de cima). Cada um é conferido por `tests/Wwpu.Tests/AdvancedExamplesTests.cs`. O guia de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
+Nove programas maiores, que só cabem porque a memória de programa não tem limite e a RAM pode ser escolhida (seletor **RAM**, barra de cima). Cada um é conferido por `tests/Wwpu.Tests/AdvancedExamplesTests.cs`. O guia de C e Python é `docs/TUTORIAL_C_PYTHON.md`.
 
 | Arquivo | Variante | RAM | Resultado |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Oito programas maiores, que só cabem porque a memória de programa não tem lim
 | `teste_teclado.asm` | GPU | 128 B | cada tecla acende uma lâmpada |
 | `tron.py` | GPU | 128 B | Tron: W A S D viram a cobra, T ou Y recomeça |
 | `jogo_da_velha.c` | GPU | 128 B | Jogo da Velha para dois: W A S D movem o cursor, T joga, Y recomeça; `print` diz a vez e o resultado, `pixel` desenha o tabuleiro e o placar vai no display de número |
+| `cobrinha.c` | GPU | 128 B | Jogo da Cobrinha: W A S D viram, a cobra come a lâmpada que pisca e cresce (3 a 16 pedaços), T/Y recomeça. `print` mostra "Fim de jogo" ou "Voce venceu!", `pixel` desenha, o display de número conta os pontos. Use o clock máximo (2000 Hz, ~7 quadros por segundo) |
 | `contador_0_255.c` | GPU | 128 B | `number(i)` conta de 0 a 255 no display de número (~16.000 ciclos) e termina com `puts("Chegou em 255")` |
 
 ## Como rodar
