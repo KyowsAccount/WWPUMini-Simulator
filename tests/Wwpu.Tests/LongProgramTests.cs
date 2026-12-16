@@ -33,6 +33,30 @@ public sealed class LongProgramTests
     }
 
     [Fact]
+    public void NumericJumpTargets_StayTheInstructionNumber_WhenPageWordsShiftTheAddresses()
+    {
+        // instrução 0: LDI, 1: JMP 303 (a instrução OUT), 2..301: NOPs, 302: LDI R1, 7 (pulada), 303: OUT, 304: HLT
+        string jmp = $"    LDI R1, 1\n    JMP 303\n{Fillers(300)}\n    LDI R1, 7\n    OUT 1, R1\n    HLT";
+        WwpuCpu a = Run(Assembler.Assemble(jmp));
+        Assert.Equal(1, a.GetRegister(1));                       // o JMP pulou o LDI R1, 7
+
+        string brc = $"    LDI R1, 1\n    SUB R1, R1, R2\n    BRC ZF, 304\n{Fillers(300)}\n    LDI R1, 7\n    OUT 1, R1\n    HLT";
+        WwpuCpu b = Run(Assembler.Assemble(brc));
+        Assert.Equal(1, b.GetRegister(1));                       // ZF ligado: o BRC pulou o LDI R1, 7
+
+        string defined = $".define ALVO 303\n    LDI R1, 1\n    JMP ALVO\n{Fillers(300)}\n    LDI R1, 7\n    OUT 1, R1\n    HLT";
+        Assert.Equal(1, Run(Assembler.Assemble(defined)).GetRegister(1));
+    }
+
+    [Fact]
+    public void NumericJumpTarget_BeyondTheProgram_IsRefusedInAPagedProgram()
+    {
+        AssemblyResult result = Assembler.Assemble($"    JMP 9999\n{Fillers(300)}\n    HLT");
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Message.Contains("rótulo", System.StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void LoopsAndBranchesAcrossPages_ComputeTheSameAsAShortProgram()
     {
         // conta de 1 a 10 com um BRC que volta e um bloco longo no meio do laço (o corpo passa de 256 palavras)

@@ -183,6 +183,7 @@ public static class Assembler
         // Passo 1b: passou de 256 palavras: cada JMP/BRC ganha um PAGE antes (2 palavras) e os rótulos são refeitos
         bool paged = pending.Count > WwpuCpu.ProgramSize;
         int total = pending.Count;
+        int[]? indexToAddress = null;   // número da instrução -> endereço depois dos PAGE (alvos numéricos)
         if (paged)
         {
             int[] newAddress = new int[pending.Count + 1];
@@ -194,6 +195,7 @@ public static class Assembler
             }
 
             newAddress[pending.Count] = running;
+            indexToAddress = newAddress;
             if (running > WwpuCpu.MaxProgramSize && !overflowReported)
             {
                 errors.Add(new AssemblyDiagnostic(
@@ -228,7 +230,7 @@ public static class Assembler
             lineToAddr[inst.Line] = inst.Address;
 
             int manualPage = paged && IsJump(inst.Mnemonic) ? ManualPage(pending, i, defines) : -1;
-            if (TryAssembleInstruction(inst, variant, labels, defines, errors, warnings, maxDirect, paged, manualPage, out ushort word, out int jumpTarget))
+            if (TryAssembleInstruction(inst, variant, labels, defines, errors, warnings, maxDirect, paged, manualPage, indexToAddress, out ushort word, out int jumpTarget))
             {
                 if (paged && jumpTarget >= 0)
                 {
@@ -512,6 +514,7 @@ public static class Assembler
         int maxDirectAddress,
         bool paged,
         int manualPage,
+        int[]? indexToAddress,
         out ushort word,
         out int jumpTarget)
     {
@@ -657,7 +660,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!CheckManualPage(inst, ops[0], jmpTarget, manualPage, labels, errors))
+                if (!CheckManualPage(inst, ops[0], jmpTarget, manualPage, labels, errors)
+                    || !TryRemapNumericTarget(inst, ops[0], ref jmpTarget, manualPage, labels, indexToAddress, errors))
                 {
                     return false;
                 }
@@ -688,7 +692,8 @@ public static class Assembler
                     return false;
                 }
 
-                if (!CheckManualPage(inst, ops[1], brcTarget, manualPage, labels, errors))
+                if (!CheckManualPage(inst, ops[1], brcTarget, manualPage, labels, errors)
+                    || !TryRemapNumericTarget(inst, ops[1], ref brcTarget, manualPage, labels, indexToAddress, errors))
                 {
                     return false;
                 }
@@ -758,6 +763,37 @@ public static class Assembler
                 errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução não suportada: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Em programa com mais de 256 palavras os PAGE automáticos deslocam os endereços. Um alvo numérico (ou .define) sem PAGE manual
+    /// continua sendo o número da instrução, como num programa curto, e vira o endereço novo; rótulos já foram refeitos.
+    /// </summary>
+    private static bool TryRemapNumericTarget(
+        PendingInstruction inst,
+        string token,
+        ref int target,
+        int manualPage,
+        Dictionary<string, int> labels,
+        int[]? indexToAddress,
+        List<AssemblyDiagnostic> errors)
+    {
+        if (indexToAddress is null || manualPage >= 0 || labels.ContainsKey(token))
+        {
+            return true;
+        }
+
+        if (target >= indexToAddress.Length)
+        {
+            errors.Add(new AssemblyDiagnostic(
+                inst.Line,
+                $"Em um programa com mais de 256 palavras o alvo numérico é o número da instrução (0..{indexToAddress.Length - 1}); recebeu {target}. Use um rótulo para saltar para um lugar certo.",
+                DiagnosticSeverity.Error));
+            return false;
+        }
+
+        target = indexToAddress[target];
+        return true;
     }
 
     /// <summary>Depois de um PAGE manual o alvo é o byte baixo: número até 255, ou rótulo da mesma página.</summary>
