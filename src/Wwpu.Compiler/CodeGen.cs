@@ -1589,8 +1589,7 @@ internal sealed class CodeGen
             case "pixel":
                 if (GpuArgs(call, 2, "pixel(x, y)"))
                 {
-                    GpuCoord(call.Args[0], 3);
-                    GpuCoord(call.Args[1], 5);
+                    GpuPorts(new[] { call.Args[0], call.Args[1] }, new[] { 3, 5 });
                     GpuCommand(call, GpuCommandKind.Pnd);
                 }
 
@@ -1598,10 +1597,7 @@ internal sealed class CodeGen
             case "line":
                 if (GpuArgs(call, 4, "line(x0, y0, x1, y1)"))
                 {
-                    GpuCoord(call.Args[0], 3);
-                    GpuCoord(call.Args[1], 5);
-                    GpuCoord(call.Args[2], 2);
-                    GpuCoord(call.Args[3], 4);
+                    GpuPorts(call.Args.ToArray(), new[] { 3, 5, 2, 4 });
                     GpuCommand(call, GpuCommandKind.Drw);
                 }
 
@@ -1634,8 +1630,7 @@ internal sealed class CodeGen
                     return Op.Imm(0);
                 }
 
-                GpuCoord(call.Args[0], 3);
-                GpuCoord(call.Args[1], 5);
+                GpuPorts(new[] { call.Args[0], call.Args[1] }, new[] { 3, 5 });
                 GpuCommand(call, GpuCommandKind.Pxd);
                 int t = dest >= 0 ? dest : AllocTemp(call);
                 Emit($"IN 1, {R(t)}");
@@ -1668,18 +1663,33 @@ internal sealed class CodeGen
         _top = mark;
     }
 
-    /// <summary>Coordenada (0 a 15) ou valor de 4 bits na porta indicada.</summary>
-    private void GpuCoord(Expr e, int port)
+    /// <summary>
+    /// Coordenadas (0 a 15) ou valores de 4 bits, cada um na sua porta. Todos os argumentos são calculados antes do primeiro OUT:
+    /// um argumento que também usa a GPU (uma função que desenha, read_pixel) reescreve essas portas e apagaria as anteriores.
+    /// </summary>
+    private void GpuPorts(Expr[] args, int[] ports)
     {
-        if (e is IntLit lit && lit.Value > 15)
+        foreach (Expr e in args)
         {
-            Error(lit, $"A coordenada vai de 0 a 15; recebeu {lit.Value}.");
-            return;
+            if (e is IntLit lit && lit.Value > 15)
+            {
+                Error(lit, $"A coordenada vai de 0 a 15; recebeu {lit.Value}.");
+                return;
+            }
         }
 
         int mark = _top;
-        Op v = GenReg(e);
-        Emit($"OUT {port}, {R(v.Reg)}");
+        Op[] values = new Op[args.Length];
+        for (int i = 0; i < args.Length; i++)
+        {
+            values[i] = GenReg(args[i]);
+        }
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            Emit($"OUT {ports[i]}, {R(values[i].Reg)}");
+        }
+
         _top = mark;
     }
 
@@ -1790,8 +1800,7 @@ internal sealed class CodeGen
             : new BinaryExpr(">>", arg, new IntLit(4).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
         Expr low = arg is IntLit l ? new IntLit(l.Value & 15).At<IntLit>(arg.Line, arg.Col)
             : new BinaryExpr("&", arg, new IntLit(15).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
-        GpuCoord(high, 2);
-        GpuCoord(low, 3);
+        GpuPorts(new[] { high, low }, new[] { 2, 3 });
         GpuCommand(call, GpuCommandKind.Nmb);
     }
 

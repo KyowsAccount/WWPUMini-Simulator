@@ -148,6 +148,31 @@ public sealed class CompilerGpuTests
     }
 
     [Fact]
+    public void Arguments_ThatTouchTheGpuThemselves_DoNotOverwriteTheEarlierCoordinates()
+    {
+        // f() desenha em (9,9); o x=2 de pixel(2, f(5)) não pode ser trocado por 9
+        const string nested = "def f(a):\n    pixel(9, 9)\n    return a\n\npixel(2, f(5))\nshow()\n";
+        Gpu4Bagp g = Gpu(nested, SourceLanguage.Python).Cpu.Gpu;
+        Assert.True(g.GetScreenPixel(2, 5));
+        Assert.True(g.GetScreenPixel(9, 9));
+        Assert.False(g.GetScreenPixel(9, 5));
+
+        // read_pixel() usa as mesmas portas: pixel(x, read_pixel(a, b)) deve ligar (4, 1) e não (a, 1)
+        const string readInside = "pixel(6, 6)\nshow()\npixel(4, read_pixel(6, 6))\nshow()\n";
+        Gpu4Bagp r = Gpu(readInside, SourceLanguage.Python).Cpu.Gpu;
+        Assert.True(r.GetScreenPixel(4, 1));
+        Assert.False(r.GetScreenPixel(6, 1));
+
+        // line com uma chamada em cada argumento
+        const string lineArgs = "def a(v):\n    pixel(15, 15)\n    return v\n\nline(a(1), a(2), a(7), a(2))\nshow()\n";
+        Gpu4Bagp l = Gpu(lineArgs, SourceLanguage.Python).Cpu.Gpu;
+        for (int x = 1; x <= 7; x++)
+        {
+            Assert.True(l.GetScreenPixel(x, 2), $"linha em ({x},2)");
+        }
+    }
+
+    [Fact]
     public void Coordinates_AboveFifteen_AreAnErrorWhenConstant()
     {
         Assert.Contains("0 a 15", FirstError("pixel(16, 0)\n", SourceLanguage.Python));
