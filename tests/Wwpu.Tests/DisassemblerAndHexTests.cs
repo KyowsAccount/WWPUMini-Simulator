@@ -119,9 +119,30 @@ public sealed class DisassemblerAndHexTests
         Assert.Equal(2, bad.Errors[0].Line);
         Assert.Equal(3, bad.Errors[1].Line);
 
-        string over256 = string.Join("\n", System.Linq.Enumerable.Repeat("0000", 257));
-        HexLoadResult tooBig = HexLoader.Parse(over256);
+        string over64k = string.Join("\n", System.Linq.Enumerable.Repeat("0000", 65537));
+        HexLoadResult tooBig = HexLoader.Parse(over64k);
         Assert.False(tooBig.Success);
-        Assert.Contains(tooBig.Errors, e => e.Line == 257);
+        Assert.Contains(tooBig.Errors, e => e.Line == 65537);
+    }
+
+    [Fact]
+    public void RamDirectAddress_IsShownMaskedToTheRamSize_SoAHexWithBit15SetStillReassembles()
+    {
+        ushort word = Isa.EncodeMemory(Opcode.Lod, 1, 200);          // o bit 15 do campo está ligado
+        Assert.Equal("LOD R1, [200]", Disassembler.Disassemble(word));                  // sem tamanho de RAM: o campo inteiro
+        Assert.Equal("LOD R1, [72]", Disassembler.Disassemble(word, null, 128));        // RAM de 128 bytes: o bit 15 não existe
+        Assert.Equal("LOD R1, [200]", Disassembler.Disassemble(word, null, 256));
+        Assert.Equal("LOD R1, [200]", Disassembler.Disassemble(word, null, 1024));      // com bancos o campo é todo do banco
+
+        string hex = $"{word:X4}\n{Isa.EncodeSimple(Opcode.Hlt):X4}\n";
+        SimulatorHost host = new SimulatorHost(CpuVariant.Normal);
+        host.LoadHex(hex, out string text128);
+        Assert.StartsWith("LOD R1, [72]", text128);
+        Assert.True(Assembler.Assemble(text128, CpuVariant.Normal, 128).Success);        // antes dava erro: endereço acima de 127
+
+        host.SetRamSize(256);
+        host.LoadHex(hex, out string text256);
+        Assert.StartsWith("LOD R1, [200]", text256);
+        Assert.True(Assembler.Assemble(text256, CpuVariant.Normal, 256).Success);
     }
 }

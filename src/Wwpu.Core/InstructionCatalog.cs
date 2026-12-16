@@ -55,7 +55,9 @@ public static class InstructionCatalog
         new(Opcode.Hlt, "Controle", "HLT", "Para a CPU. O PC fica no HLT e só Reiniciar retoma.", false, "HLT"),
         new(Opcode.Cfg, "Configuração", "CFG imediato", "CFG = imediato de 8 bits: cada bit ligado liga um modo e cada bit desligado desliga o seu, todos de uma vez (o valor substitui o CFG inteiro). Escreva um número (0x41, 0b01000001), nomes ligados por | (ZeroReg|SafeMode) ou 0 para desligar todos.", false, "CFG ZeroReg|SafeMode"),
         new(Opcode.Strx, "Memória", "STRX Rs, [Rj]", "Variante Network (rede): RAM[índice] = Rs. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "STRX R2, [R0]", CpuVariant.Network),
-        new(Opcode.Lodx, "Memória", "LODX Rd, [Rj]", "Variante Network (rede): Rd = RAM[índice]. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "LODX R2, [R0]", CpuVariant.Network)
+        new(Opcode.Lodx, "Memória", "LODX Rd, [Rj]", "Variante Network (rede): Rd = RAM[índice]. No modo padrão o índice é o último valor escrito em OUT 6 e o campo [Rj] é ignorado.", false, "LODX R2, [R0]", CpuVariant.Network),
+        new(Opcode.Page, "Extensão", "PAGE imm", "Extensão do simulador (não existe no hardware): o imediato vira o byte alto dos alvos de JMP e BRC seguintes. O montador põe PAGE sozinho quando o programa passa de 256 palavras; com 256 palavras ou menos ele não muda nada.", false, "PAGE 1"),
+        new(Opcode.Bank, "Extensão", "BANK imm", "Extensão do simulador (não existe no hardware): escolhe o banco de 256 bytes da RAM para STR, LOD, STRX e LODX. Só tem efeito com RAM maior que 128 bytes (escolha na interface).", false, "BANK 1")
     };
 
     public static IReadOnlyList<FlagInfo> Flags { get; } = new FlagInfo[]
@@ -92,7 +94,8 @@ public static class InstructionCatalog
         ("Registradores", "R0 a R7. Em IN e OUT o registrador também pode ser só o número (OUT 1 2). Com ZeroReg desligado, R0 recebe cópia de todo resultado."),
         ("Memória", "A RAM tem 128 bytes (0 a 127) e o endereço vai entre colchetes: STR R1, [5]. Instrução e dados ficam em memórias separadas."),
         ("Portas", "Entradas IN 1 a 5, saídas OUT 1 a 6. GPU: OUT 2 a 5 são as coordenadas x1, x0, y1, y0, OUT 6 é o comando e IN 1 o retorno. Network: OUT 1 controle, OUT 2 dado, OUT 3 IP, OUT 6 índice; IN 1 usuário, IN 2 rede."),
-        ("Tamanho", "O programa tem até 256 instruções de 16 bits; cada linha de instrução ocupa um endereço."),
+        ("GPU", GpuCommandCatalog.Guide),
+        ("Tamanho", "A memória de programa tem 256 instruções de 16 bits e cresce em páginas de 256 (até 65.536) quando o programa é maior; cada linha de instrução ocupa um endereço (o montador acrescenta PAGE antes dos saltos, quando passa de 256)."),
         ("Erros", "O montador avisa a linha e a coluna do problema e sugere o nome mais parecido quando acha um.")
     };
 

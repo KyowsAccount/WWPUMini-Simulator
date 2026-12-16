@@ -7,17 +7,21 @@ namespace Wwpu.Core;
 /// <summary>Desmontador de palavras de 16 bits da WWPU Mini (SPEC §5).</summary>
 public static class Disassembler
 {
-    public static string Disassemble(ushort word, IReadOnlyDictionary<int, string>? labels = null) =>
-        Disassemble(Isa.Decode(word), labels);
+    /// <summary>
+    /// <paramref name="ramSize"/> mascara o endereço de STR/LOD: com 128 bytes o bit 15 do campo não existe (a RAM original), então
+    /// o texto fica remontável. O padrão (256) mostra o campo de 8 bits inteiro.
+    /// </summary>
+    public static string Disassemble(ushort word, IReadOnlyDictionary<int, string>? labels = null, int ramSize = 256) =>
+        Disassemble(Isa.Decode(word), labels, ramSize);
 
-    public static string Disassemble(DecodedInstruction d, IReadOnlyDictionary<int, string>? labels = null)
+    public static string Disassemble(DecodedInstruction d, IReadOnlyDictionary<int, string>? labels = null, int ramSize = 256)
     {
         return d.Format switch
         {
             InstructionFormat.None => d.Mnemonic,
             InstructionFormat.Alu3 => $"{d.Mnemonic} R{d.A}, R{d.B}, R{d.D}",
             InstructionFormat.RegImm => $"{d.Mnemonic} R{d.A}, {d.Imm8}",
-            InstructionFormat.RamDirect => $"{d.Mnemonic} R{d.A}, [{d.Addr7}]",
+            InstructionFormat.RamDirect => $"{d.Mnemonic} R{d.A}, [{d.Imm8 & (System.Math.Min(ramSize, 256) - 1)}]",
             InstructionFormat.In => $"IN {d.Port}, R{d.D}",
             InstructionFormat.Out => $"OUT {d.Port}, R{d.B}",
             InstructionFormat.Mov => $"MOV R{d.A}, R{d.D}",
@@ -25,18 +29,20 @@ public static class Disassembler
             InstructionFormat.Brc => FormatBrc(d, labels),
             InstructionFormat.Cfg => $"CFG {CfgBits.Format(d.Imm8)}",
             InstructionFormat.Indirect => $"{d.Mnemonic} R{d.A}, [R{d.B}]",
+            InstructionFormat.Imm8 => $"{d.Mnemonic} {d.Imm8}",
             _ => $"??? 0x{d.Word:X4}"
         };
     }
 
     public static ImmutableArray<string> DisassembleAll(
         IReadOnlyList<ushort> words,
-        IReadOnlyDictionary<int, string>? labels = null)
+        IReadOnlyDictionary<int, string>? labels = null,
+        int ramSize = 256)
     {
         string[] result = new string[words.Count];
         for (int i = 0; i < words.Count; i++)
         {
-            result[i] = Disassemble(words[i], labels);
+            result[i] = Disassemble(words[i], labels, ramSize);
         }
 
         return ImmutableArray.Create(result);

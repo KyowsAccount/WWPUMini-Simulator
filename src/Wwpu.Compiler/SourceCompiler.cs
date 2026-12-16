@@ -46,7 +46,12 @@ public static class SourceCompiler
         _ => ".asm"
     };
 
-    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal)
+    /// <summary>
+    /// Compila C ou Python. <paramref name="ramSize"/> é o tamanho da RAM escolhido (128 padrão): com mais de 256 bytes as variáveis acima
+    /// do endereço 255 são acessadas com BANK, e cada vetor fica inteiro dentro de um banco de 256 bytes. <paramref name="gpuCommands"/>
+    /// é a tabela de códigos da GPU em uso (print, pixel, show...); sem ela valem os códigos padrão 1..14.
+    /// </summary>
+    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal, int ramSize = 128, GpuCommandTable? gpuCommands = null)
     {
         string[] sourceLines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         if (language == SourceLanguage.Assembly)
@@ -67,7 +72,7 @@ public static class SourceCompiler
             return Failure(diag);
         }
 
-        Resolver resolver = Resolver.Run(program, diag);
+        Resolver resolver = Resolver.Run(program, diag, ramSize);
         if (diag.HasErrors)
         {
             return Failure(diag);
@@ -75,7 +80,7 @@ public static class SourceCompiler
 
         // 1ª passada: tudo na RAM, só para medir quantos temporários as expressões pedem
         DiagnosticBag scratch = new();
-        CodeGen first = new(program, resolver, scratch, variant, sourceLines, promote: 0);
+        CodeGen first = new(program, resolver, scratch, variant, sourceLines, promote: 0, ramSize, gpuCommands);
         first.Generate();
         if (scratch.HasErrors)
         {
@@ -93,7 +98,7 @@ public static class SourceCompiler
         for (int k = maxPromote; k >= 1; k--)
         {
             DiagnosticBag attempt = new();
-            CodeGen gen = new(program, resolver, attempt, variant, sourceLines, promote: k);
+            CodeGen gen = new(program, resolver, attempt, variant, sourceLines, promote: k, ramSize, gpuCommands);
             gen.Generate();
             if (!attempt.HasErrors)
             {

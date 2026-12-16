@@ -57,7 +57,9 @@ public static class Assembler
         ["HLT"] = Opcode.Hlt,
         ["CFG"] = Opcode.Cfg,
         ["STRX"] = Opcode.Strx,
-        ["LODX"] = Opcode.Lodx
+        ["LODX"] = Opcode.Lodx,
+        ["PAGE"] = Opcode.Page,
+        ["BANK"] = Opcode.Bank
     };
 
     private static readonly Dictionary<string, int> BrcConditions = new(StringComparer.OrdinalIgnoreCase)
@@ -114,7 +116,13 @@ public static class Assembler
         return set;
     }
 
-    public static AssemblyResult Assemble(string source, CpuVariant? variant = null)
+    /// <summary>
+    /// Monta o programa. Até 256 palavras, cada instrução ocupa uma palavra e os alvos de JMP/BRC têm 8 bits (como na WWPU Mini).
+    /// Passando de 256 (até 65.536, decisão do autor de 14/12/2026) o montador põe um <c>PAGE</c> antes de cada JMP/BRC, com o byte
+    /// alto do alvo, e os rótulos passam a valer 0..65535. <paramref name="ramSize"/> limita o endereço direto de STR/LOD
+    /// (0..ramSize-1, no máximo 255: acima disso o banco, BANK, escolhe a janela).
+    /// </summary>
+    public static AssemblyResult Assemble(string source, CpuVariant? variant = null, int ramSize = WwpuCpu.StandardRamSize)
     {
         string normalized = (source ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         string[] lines = normalized.Split('\n');
@@ -153,13 +161,13 @@ public static class Assembler
             }
 
             int address = pending.Count;
-            if (address >= WwpuCpu.ProgramSize)
+            if (address >= WwpuCpu.MaxProgramSize)
             {
                 if (!overflowReported)
                 {
                     errors.Add(new AssemblyDiagnostic(
                         lineNumber,
-                        "Programa excede o limite de 256 palavras da memória de programa.",
+                        "Programa excede o limite de 65.536 palavras da memória de programa.",
                         DiagnosticSeverity.Error));
                     overflowReported = true;
                 }
@@ -172,10 +180,48 @@ public static class Assembler
             pending.Add(new PendingInstruction(lineNumber, address, mnemonic, operandsText, start));
         }
 
+        // Passo 1b: passou de 256 palavras: cada JMP/BRC ganha um PAGE antes (2 palavras) e os rótulos são refeitos
+        bool paged = pending.Count > WwpuCpu.ProgramSize;
+        int total = pending.Count;
+        int[]? indexToAddress = null;   // número da instrução -> endereço depois dos PAGE (alvos numéricos)
+        if (paged)
+        {
+            int[] newAddress = new int[pending.Count + 1];
+            int running = 0;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                newAddress[i] = running;
+                running += IsJump(pending[i].Mnemonic) && ManualPage(pending, i, defines) < 0 ? 2 : 1;
+            }
+
+            newAddress[pending.Count] = running;
+            indexToAddress = newAddress;
+            if (running > WwpuCpu.MaxProgramSize && !overflowReported)
+            {
+                errors.Add(new AssemblyDiagnostic(
+                    pending[^1].Line,
+                    $"Programa excede o limite de 65.536 palavras da memória de programa (com os PAGE antes dos saltos, {running}).",
+                    DiagnosticSeverity.Error));
+            }
+
+            foreach (string name in labels.Keys.ToList())
+            {
+                labels[name] = newAddress[labels[name]];
+            }
+
+            for (int i = 0; i < pending.Count; i++)
+            {
+                pending[i] = pending[i] with { Address = newAddress[i] };
+            }
+
+            total = running;
+        }
+
         // Passo 2: resolução de operandos e codificação
-        ushort[] words = new ushort[pending.Count];
-        int[] addrToLine = new int[pending.Count];
+        ushort[] words = new ushort[total];
+        int[] addrToLine = new int[total];
         Dictionary<int, int> lineToAddr = new();
+        int maxDirect = Math.Min(ramSize, 256) - 1;
 
         for (int i = 0; i < pending.Count; i++)
         {
@@ -183,9 +229,23 @@ public static class Assembler
             addrToLine[inst.Address] = inst.Line;
             lineToAddr[inst.Line] = inst.Address;
 
-            if (TryAssembleInstruction(inst, variant, labels, defines, errors, warnings, out ushort word))
+            int manualPage = paged && IsJump(inst.Mnemonic) ? ManualPage(pending, i, defines) : -1;
+            if (TryAssembleInstruction(inst, variant, labels, defines, errors, warnings, maxDirect, paged, manualPage, indexToAddress, out ushort word, out int jumpTarget))
             {
-                words[i] = word;
+                if (paged && jumpTarget >= 0)
+                {
+                    words[inst.Address] = Isa.EncodePage(jumpTarget >> 8);
+                    words[inst.Address + 1] = word;
+                    addrToLine[inst.Address + 1] = inst.Line;
+                }
+                else
+                {
+                    words[inst.Address] = word;
+                }
+            }
+            else if (paged && IsJump(inst.Mnemonic) && manualPage < 0)
+            {
+                addrToLine[inst.Address + 1] = inst.Line;
             }
         }
 
@@ -424,6 +484,26 @@ public static class Assembler
         }
     }
 
+    /// <summary>
+    /// Se a instrução anterior é um <c>PAGE n</c> escrito à mão (n literal ou .define), devolve n: o salto que vem depois dele
+    /// já tem a página e o montador não insere outro PAGE (assim a desmontagem de um .hex grande volta a montar igual).
+    /// </summary>
+    private static int ManualPage(List<PendingInstruction> pending, int index, Dictionary<string, int> defines)
+    {
+        if (index == 0 || !pending[index - 1].Mnemonic.Equals("PAGE", StringComparison.OrdinalIgnoreCase))
+        {
+            return -1;
+        }
+
+        string operand = pending[index - 1].OperandsText.Trim();
+        int page;
+        bool known = defines.TryGetValue(operand, out page) || TryParseIntegerLiteral(operand, out page, out _);
+        return known && page is >= 0 and <= 255 ? page : -1;
+    }
+
+    private static bool IsJump(string mnemonic) =>
+        mnemonic.Equals("JMP", StringComparison.OrdinalIgnoreCase) || mnemonic.Equals("BRC", StringComparison.OrdinalIgnoreCase);
+
     private static bool TryAssembleInstruction(
         PendingInstruction inst,
         CpuVariant? variant,
@@ -431,9 +511,16 @@ public static class Assembler
         Dictionary<string, int> defines,
         List<AssemblyDiagnostic> errors,
         List<AssemblyDiagnostic> warnings,
-        out ushort word)
+        int maxDirectAddress,
+        bool paged,
+        int manualPage,
+        int[]? indexToAddress,
+        out ushort word,
+        out int jumpTarget)
     {
         word = 0;
+        jumpTarget = -1; // só JMP/BRC devolvem o alvo completo (o PAGE vem do byte alto dele)
+        int maxTarget = paged ? WwpuCpu.MaxProgramSize - 1 : 255;
 
         if (!Mnemonics.TryGetValue(inst.Mnemonic, out Opcode op))
         {
@@ -509,7 +596,7 @@ public static class Assembler
                 }
 
                 if (!TryParseRegister(ops[0], inst.Line, errors, out int rMem)
-                    || !TryParseBracketedValue(ops[1], 0, 127, inst.Line, defines, errors, out int addr))
+                    || !TryParseBracketedValue(ops[1], 0, maxDirectAddress, inst.Line, defines, errors, out int addr))
                 {
                     return false;
                 }
@@ -568,12 +655,19 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryResolveValue(ops[0], 0, 255, true, inst.Line, labels, defines, errors, out int jmpTarget))
+                if (!TryResolveValue(ops[0], 0, maxTarget, true, inst.Line, labels, defines, errors, out int jmpTarget))
                 {
                     return false;
                 }
 
-                word = Isa.EncodeJmp(jmpTarget);
+                if (!CheckManualPage(inst, ops[0], jmpTarget, manualPage, labels, errors)
+                    || !TryRemapNumericTarget(inst, ops[0], ref jmpTarget, manualPage, labels, indexToAddress, errors))
+                {
+                    return false;
+                }
+
+                jumpTarget = manualPage >= 0 ? -1 : jmpTarget; // com PAGE manual o PAGE automático não entra
+                word = Isa.EncodeJmp(jmpTarget & 0xFF);
                 return true;
 
             case Opcode.Brc:
@@ -593,12 +687,19 @@ public static class Assembler
                     return false;
                 }
 
-                if (!TryResolveValue(ops[1], 0, 255, true, inst.Line, labels, defines, errors, out int brcTarget))
+                if (!TryResolveValue(ops[1], 0, maxTarget, true, inst.Line, labels, defines, errors, out int brcTarget))
                 {
                     return false;
                 }
 
-                word = Isa.EncodeBrc(cond, brcTarget);
+                if (!CheckManualPage(inst, ops[1], brcTarget, manualPage, labels, errors)
+                    || !TryRemapNumericTarget(inst, ops[1], ref brcTarget, manualPage, labels, indexToAddress, errors))
+                {
+                    return false;
+                }
+
+                jumpTarget = manualPage >= 0 ? -1 : brcTarget;
+                word = Isa.EncodeBrc(cond, brcTarget & 0xFF);
                 return true;
 
             case Opcode.Cfg:
@@ -608,6 +709,21 @@ public static class Assembler
                 }
 
                 word = Isa.EncodeCfg(cfgValue);
+                return true;
+
+            case Opcode.Page:
+            case Opcode.Bank:
+                if (!ExpectCount(ops, 1, inst, errors))
+                {
+                    return false;
+                }
+
+                if (!TryResolveValue(ops[0], 0, 255, false, inst.Line, null, defines, errors, out int pageOrBank))
+                {
+                    return false;
+                }
+
+                word = op == Opcode.Page ? Isa.EncodePage(pageOrBank) : Isa.EncodeBank(pageOrBank);
                 return true;
 
             case Opcode.Strx:
@@ -647,6 +763,66 @@ public static class Assembler
                 errors.Add(new AssemblyDiagnostic(inst.Line, $"Instrução não suportada: '{inst.Mnemonic}'.", DiagnosticSeverity.Error));
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Em programa com mais de 256 palavras os PAGE automáticos deslocam os endereços. Um alvo numérico (ou .define) sem PAGE manual
+    /// continua sendo o número da instrução, como num programa curto, e vira o endereço novo; rótulos já foram refeitos.
+    /// </summary>
+    private static bool TryRemapNumericTarget(
+        PendingInstruction inst,
+        string token,
+        ref int target,
+        int manualPage,
+        Dictionary<string, int> labels,
+        int[]? indexToAddress,
+        List<AssemblyDiagnostic> errors)
+    {
+        if (indexToAddress is null || manualPage >= 0 || labels.ContainsKey(token))
+        {
+            return true;
+        }
+
+        if (target >= indexToAddress.Length)
+        {
+            errors.Add(new AssemblyDiagnostic(
+                inst.Line,
+                $"Em um programa com mais de 256 palavras o alvo numérico é o número da instrução (0..{indexToAddress.Length - 1}); recebeu {target}. Use um rótulo para saltar para um lugar certo.",
+                DiagnosticSeverity.Error));
+            return false;
+        }
+
+        target = indexToAddress[target];
+        return true;
+    }
+
+    /// <summary>Depois de um PAGE manual o alvo é o byte baixo: número até 255, ou rótulo da mesma página.</summary>
+    private static bool CheckManualPage(
+        PendingInstruction inst,
+        string token,
+        int target,
+        int manualPage,
+        Dictionary<string, int> labels,
+        List<AssemblyDiagnostic> errors)
+    {
+        if (manualPage < 0)
+        {
+            return true;
+        }
+
+        bool isLabel = labels.ContainsKey(token);
+        if (isLabel ? (target >> 8) != manualPage : target > 255)
+        {
+            errors.Add(new AssemblyDiagnostic(
+                inst.Line,
+                isLabel
+                    ? $"O rótulo '{token}' está na página {target >> 8}, mas o PAGE logo antes escolhe a página {manualPage}."
+                    : $"Depois de um PAGE o alvo é o byte baixo (0..255); recebido {target}.",
+                DiagnosticSeverity.Error));
+            return false;
+        }
+
+        return true;
     }
 
     private static bool TrySplitOperands(

@@ -62,10 +62,12 @@ public sealed class CpuEdgeTests
     }
 
     [Fact]
-    public void LoadProgram_RejectsMoreThan256Words()
+    public void LoadProgram_AcceptsMoreThan256Words_UpTo65536()
     {
         WwpuCpu cpu = new WwpuCpu();
-        Assert.Throws<System.ArgumentException>(() => cpu.LoadProgram(new ushort[257]));
+        cpu.LoadProgram(new ushort[257]);
+        Assert.Equal(512, cpu.ProgramMemorySize);
+        Assert.Throws<System.ArgumentException>(() => cpu.LoadProgram(new ushort[65537]));
     }
 
     [Fact]

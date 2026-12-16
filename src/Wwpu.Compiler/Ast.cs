@@ -80,6 +80,14 @@ public sealed class IntLit : Expr
     public int Value { get; }
 }
 
+/// <summary>Texto entre aspas: só existe como primeiro argumento de print, puts e printf (vai para o display de caracteres).</summary>
+public sealed class StrLit : Expr
+{
+    public StrLit(string value) { Value = value; }
+
+    public string Value { get; }
+}
+
 public sealed class NameRef : Expr
 {
     public NameRef(string name) { Name = name; }

@@ -240,12 +240,14 @@ public partial class PortsPeripheralsTab : ScrollContainer
         string activeTag = _host.Cpu.Options.Variant == CpuVariant.Gpu ? "Ativa" : $"Inativa (variante {_host.Cpu.Options.Variant})";
         GpuEvent? ev = _host.Cpu.Gpu.LastEvent;
         string lastCmd = ev is not null
-            ? $"{ev.Name}({ev.Command}) @ ({ev.X0},{ev.Y0})→({ev.X1},{ev.Y1}){(ev.IsStub ? " [stub]" : string.Empty)}"
+            ? $"{ev.Name}({ev.Command}) [{GpuCommandCatalog.Describe(ev.Kind)}] @ ({ev.X0},{ev.Y0})→({ev.X1},{ev.Y1}){(ev.IsStub ? " [formato provisório]" : string.Empty)}"
             : "nenhum";
+        Gpu4Bagp gpu = _host.Cpu.Gpu;
 
         _gpuStateLabel.Text =
             $"Status: {activeTag} | Porta OUT 6: {cmd} ({cmdName}) | Último disparo: {lastCmd}\n" +
             $"Coordenadas: x0={x0} (OUT 3)  y0={y0} (OUT 5)  |  x1={x1} (OUT 2)  y1={y1} (OUT 4)\n" +
+            $"Caracteres: buffer=\"{gpu.CharBufferText}\"  display=\"{gpu.CharDisplayText}\"  |  Número (sem buffer): {(gpu.NumberDisplayValue.HasValue ? gpu.NumberDisplayValue.Value.ToString() : "—")}\n" +
             $"Retorno (IN 1): {NumberFormatter.FormatByte(ret, _base)} | Pixels acesos: Tela={screenLit}/256, Buffer={bufferLit}/256";
     }
 
@@ -311,3 +313,4 @@ public partial class PortsPeripheralsTab : ScrollContainer
         return count;
     }
 }
+

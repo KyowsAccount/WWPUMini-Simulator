@@ -6,17 +6,22 @@ using Wwpu.Core;
 namespace Wwpu.GodotApp;
 
 /// <summary>
-/// Aba "RAM": grade 16×8 (128 bytes) em hexadecimal + coluna ASCII, último acesso destacado,
-/// busca por endereço e edição por duplo clique.
+/// Aba "RAM": grade de 8 colunas em hexadecimal + coluna ASCII (16 linhas com os 128 bytes padrão; 32 linhas = uma janela de 256 bytes
+/// com a RAM estendida, com seletor de banco), último acesso destacado, busca por endereço e edição por duplo clique.
 /// </summary>
 public partial class RamInspectorTab : VBoxContainer
 {
-    private const int RowCount = 16;
+    private const int MaxRows = 32; // janela de 256 bytes
     private const int ColBytes = 8;
 
     private SimulatorHost _host = null!;
     private NumberBase _base = NumberBase.Hexadecimal;
-    private readonly TreeItem[] _rows = new TreeItem[RowCount];
+    private readonly TreeItem[] _rows = new TreeItem[MaxRows];
+    private int _bank;
+    private bool _suppressBankSignal;
+    private HBoxContainer _bankBox = null!;
+    private SpinBox _bankSpin = null!;
+    private Label _bankRegisterLabel = null!;
 
     private LineEdit _searchEdit = null!;
     private Label _lastAccessLabel = null!;
@@ -25,8 +30,8 @@ public partial class RamInspectorTab : VBoxContainer
 
     private ConfirmationDialog _editDialog = null!;
     private LineEdit _editValueInput = null!;
-    private byte _editingAddress;
-    private byte? _selectedAddress;
+    private int _editingAddress;
+    private int? _selectedAddress;
 
     public void Initialize(SimulatorHost host)
     {
@@ -53,9 +58,37 @@ public partial class RamInspectorTab : VBoxContainer
         _lastAccessLabel = new Label { Text = "Último acesso: -", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _lastAccessLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
+        _bankBox = new HBoxContainer { Visible = false };
+        _bankBox.AddThemeConstantOverride("separation", 4);
+        _bankSpin = new SpinBox
+        {
+            AccessibilityName = "Banco da RAM",
+            TooltipText = "Com RAM de mais de 256 bytes, cada banco é uma janela de 256 bytes. A instrução BANK escolhe o banco da CPU.",
+            MinValue = 0,
+            MaxValue = 0,
+            Step = 1,
+            CustomMinimumSize = new Vector2(80, 0)
+        };
+        _bankSpin.ValueChanged += value =>
+        {
+            if (_suppressBankSignal)
+            {
+                return;
+            }
+
+            _bank = (int)value;
+            RefreshView(_base);
+        };
+        _bankRegisterLabel = new Label();
+        _bankRegisterLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        _bankBox.AddChild(new Label { Text = "Banco:" });
+        _bankBox.AddChild(_bankSpin);
+        _bankBox.AddChild(_bankRegisterLabel);
+
         toolbar.AddChild(searchLbl);
         toolbar.AddChild(_searchEdit);
         toolbar.AddChild(goBtn);
+        toolbar.AddChild(_bankBox);
         toolbar.AddChild(_lastAccessLabel);
         AddChild(toolbar);
 
@@ -86,7 +119,7 @@ public partial class RamInspectorTab : VBoxContainer
         _tree.SetColumnExpand(9, false);
 
         TreeItem root = _tree.CreateItem();
-        for (int r = 0; r < RowCount; r++)
+        for (int r = 0; r < MaxRows; r++)
         {
             TreeItem item = _tree.CreateItem(root);
             item.SetText(0, $"0x{r * ColBytes:X2}");
@@ -112,6 +145,20 @@ public partial class RamInspectorTab : VBoxContainer
         CpuSnapshot snap = _host.Cpu.Snapshot();
         RamAccess? lastRam = _host.LastTrace?.Ram;
 
+        int ramSize = snap.Ram.Length;
+        int rowCount = Math.Min(256, ramSize) / ColBytes;
+        int banks = Math.Max(1, ramSize / 256);
+        _bank = Math.Clamp(_bank, 0, banks - 1);
+        _bankBox.Visible = banks > 1;
+        _suppressBankSignal = true;
+        _bankSpin.MaxValue = banks - 1;
+        _bankSpin.Value = _bank;
+        _suppressBankSignal = false;
+        _bankRegisterLabel.Text = $"(BANK da CPU = {snap.Bank})";
+        _searchEdit.PlaceholderText = $"0..{ramSize - 1} / 0x..";
+        int bankBase = _bank * 256;
+        int digits = ramSize > 256 ? 4 : 2;
+
         if (lastRam is not null)
         {
             string kind = lastRam.Kind == RamAccessKind.Write ? "Escrita" : "Leitura";
@@ -130,13 +177,20 @@ public partial class RamInspectorTab : VBoxContainer
             _lastAccessLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         }
 
-        for (int r = 0; r < RowCount; r++)
+        for (int r = 0; r < MaxRows; r++)
         {
             TreeItem item = _rows[r];
+            item.Visible = r < rowCount;
+            if (r >= rowCount)
+            {
+                continue;
+            }
+
+            item.SetText(0, "0x" + (bankBase + r * ColBytes).ToString("X" + digits));
             StringBuilder ascii = new StringBuilder(ColBytes);
             for (int c = 0; c < ColBytes; c++)
             {
-                int addr = r * ColBytes + c;
+                int addr = bankBase + r * ColBytes + c;
                 byte val = snap.Ram[addr];
                 int col = c + 1;
                 item.SetText(col, $"{val:X2}");
@@ -165,14 +219,17 @@ public partial class RamInspectorTab : VBoxContainer
 
     private void OnSearchAddress()
     {
-        if (!NumberFormatter.TryParseByte(_searchEdit.Text, out byte addr) || addr >= WwpuCpu.RamSize)
+        int ramSize = _host.Cpu.RamSize;
+        if (!NumberFormatter.TryParseAddress(_searchEdit.Text, out int addr) || addr >= ramSize)
         {
-            _selectedCellLabel.Text = "Endereço inválido para busca (esperado 0..127 ou 0x00..0x7F).";
+            _selectedCellLabel.Text = $"Endereço inválido para busca (esperado 0..{ramSize - 1} ou 0x0..0x{ramSize - 1:X}).";
             _selectedCellLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentErrorRed);
             return;
         }
 
-        int row = addr / ColBytes;
+        _bank = addr >> 8; // mostra o banco do endereço
+        RefreshView(_base);
+        int row = (addr & 255) / ColBytes;
         int col = (addr % ColBytes) + 1;
         _selectedAddress = addr;
         _rows[row].Select(col);
@@ -192,7 +249,7 @@ public partial class RamInspectorTab : VBoxContainer
         int row = FindRowIndex(selected);
         if (row >= 0)
         {
-            _selectedAddress = (byte)(row * ColBytes + (col - 1));
+            _selectedAddress = _bank * 256 + row * ColBytes + (col - 1);
             UpdateSelectedSummary(_host.Cpu.Snapshot());
         }
     }
@@ -212,7 +269,7 @@ public partial class RamInspectorTab : VBoxContainer
             return;
         }
 
-        _editingAddress = (byte)(row * ColBytes + (col - 1));
+        _editingAddress = _bank * 256 + row * ColBytes + (col - 1);
         byte current = _host.Cpu.ReadRam(_editingAddress);
         _editDialog.Title = $"Editar RAM[0x{_editingAddress:X2}] ({_editingAddress})";
         _editValueInput.Text = NumberFormatter.FormatByte(current, _base);
@@ -259,7 +316,12 @@ public partial class RamInspectorTab : VBoxContainer
             return;
         }
 
-        byte addr = _selectedAddress.Value;
+        int addr = _selectedAddress.Value;
+        if (addr >= snap.Ram.Length)
+        {
+            return; // a RAM encolheu (outro tamanho escolhido)
+        }
+
         byte val = snap.Ram[addr];
         _selectedCellLabel.Text =
             $"RAM[{addr} / 0x{addr:X2}] = {NumberFormatter.FormatByte(val, _base)} | " +
@@ -269,7 +331,7 @@ public partial class RamInspectorTab : VBoxContainer
 
     private int FindRowIndex(TreeItem item)
     {
-        for (int r = 0; r < RowCount; r++)
+        for (int r = 0; r < MaxRows; r++)
         {
             if (_rows[r] == item)
             {

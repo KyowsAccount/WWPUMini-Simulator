@@ -51,7 +51,7 @@ public sealed class IsaTests
         DecodedInstruction alu = Isa.Decode(0x1A21);
         Assert.Equal((Opcode.Add, 1, 2, 3), (alu.Opcode, alu.A, alu.B, alu.D));
 
-        // RAM tem 128 endereços (7 bits em [14:8]); o bit 15 não faz parte do endereço.
+        // O campo de endereço direto tem 8 bits em [15:8]; a RAM padrão (128 bytes) mascara o bit 15 na execução.
         Assert.Equal(127, Isa.Decode(0xFF2B).Addr7);
         Assert.Equal(0x7F, Isa.Decode(0x7F2B).Addr7);
         Assert.Equal(255, Isa.Decode(0xFF31).Imm8);
@@ -84,7 +84,8 @@ public sealed class IsaTests
         {
             (InstructionFormat.Alu3, Isa.EncodeAlu(Opcode.Add, 7, 7, 7)),
             (InstructionFormat.RegImm, Isa.EncodeImmediate(Opcode.Ldi, 7, 255)),
-            (InstructionFormat.RamDirect, Isa.EncodeMemory(Opcode.Str, 7, 127)),
+            (InstructionFormat.RamDirect, Isa.EncodeMemory(Opcode.Str, 7, 255)),
+            (InstructionFormat.Imm8, Isa.EncodePage(255)),
             (InstructionFormat.In, Isa.EncodeIn(7, 7)),
             (InstructionFormat.Out, Isa.EncodeOut(7, 7)),
             (InstructionFormat.Mov, Isa.EncodeMov(7, 7)),
@@ -172,7 +173,9 @@ public sealed class IsaTests
     public void Encode_RejectsOutOfRangeFields()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodeAlu(Opcode.Add, 8, 0, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodeMemory(Opcode.Str, 0, 128));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodeMemory(Opcode.Str, 0, 256)); // 8 bits (a RAM padrão de 128 ignora o bit 15)
+        Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodePage(256));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodeBank(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => Isa.EncodeImmediate(Opcode.Ldi, 0, 256));
         Assert.Throws<ArgumentException>(() => Isa.EncodeAlu(Opcode.Adi, 0, 0, 0));
     }

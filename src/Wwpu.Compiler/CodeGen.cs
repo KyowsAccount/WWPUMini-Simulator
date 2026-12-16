@@ -38,6 +38,8 @@ internal sealed class CodeGen
     private readonly CpuVariant _variant;
     private readonly string[] _sourceLines;
     private readonly int _promote;
+    private readonly int _ramSize;
+    private readonly GpuCommandTable _gpuCommands;
 
     private readonly List<AsmLine> _lines = new();
     private readonly Stack<(string Break, string Continue)?> _loops = new();
@@ -50,8 +52,10 @@ internal sealed class CodeGen
     private string _programEnd = "";
     private readonly Stack<FuncDecl> _inlining = new();
 
-    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote)
+    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote, int ramSize = 128, GpuCommandTable? gpuCommands = null)
     {
+        _ramSize = ramSize;
+        _gpuCommands = gpuCommands ?? GpuCommandTable.Default;
         _program = program;
         _resolver = resolver;
         _diag = diag;
@@ -158,13 +162,65 @@ internal sealed class CodeGen
             }
 
             int size = v.ArraySize ?? 1;
+            if (_ramSize > 256 && size > 1 && (next & 255) + size > 256)
+            {
+                next = (next + 255) & ~255; // com bancos, um vetor fica inteiro dentro de um banco de 256 bytes
+            }
+
             v.RamAddress = next;
             next += size;
         }
 
-        if (next > 128)
+        if (next > _ramSize)
         {
-            _diag.Error(1, 1, $"A RAM só tem 128 bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores.");
+            _diag.Error(1, 1, _ramSize == 128
+                ? $"A RAM só tem 128 bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores ou escolha mais RAM no seletor."
+                : $"A RAM só tem {_ramSize} bytes e o programa precisa de {next}. Use menos variáveis ou vetores menores ou escolha mais RAM no seletor.");
+        }
+    }
+
+    // ---------------- acesso à RAM (com bancos) ----------------
+
+    /// <summary>
+    /// STR/LOD de um endereço fixo. Acima de 255 o byte alto vai no banco (BANK) e o banco volta a 0 logo depois:
+    /// assim o resto do programa sempre pode supor o banco 0.
+    /// </summary>
+    private void EmitMem(string op, int reg, int address)
+    {
+        if (address < 256)
+        {
+            Emit($"{op} {R(reg)}, [{address}]");
+            return;
+        }
+
+        Emit($"BANK {address >> 8}");
+        Emit($"{op} {R(reg)}, [{address & 255}]");
+        Emit("BANK 0");
+    }
+
+    /// <summary>
+    /// Índice variável na Network: soma o byte baixo da base do vetor ao índice, escolhe o banco e usa OUT 6 + STRX/LODX.
+    /// O vetor cabe num banco, então índice + byte baixo nunca passa de 255.
+    /// </summary>
+    private void EmitIndirect(string op, int valueReg, int addrReg, int baseAddress)
+    {
+        int low = baseAddress & 255;
+        int bank = baseAddress >> 8;
+        if (low != 0)
+        {
+            Emit($"ADI {R(addrReg)}, {low}");
+        }
+
+        if (bank != 0)
+        {
+            Emit($"BANK {bank}");
+        }
+
+        Emit($"OUT 6, {R(addrReg)}");
+        Emit($"{op} {R(valueReg)}, [R0]");
+        if (bank != 0)
+        {
+            Emit("BANK 0");
         }
     }
 
@@ -338,7 +394,7 @@ internal sealed class CodeGen
                         cachedValue = lit.Value;
                     }
 
-                    Emit($"STR {R(cache)}, [{v.RamAddress + i}]");
+                    EmitMem("STR", cache, v.RamAddress + i);
                     continue;
                 }
 
@@ -453,11 +509,11 @@ internal sealed class CodeGen
         {
             int t = AllocTemp(at);
             Emit($"LDI {R(t)}, {op.Value}");
-            Emit($"STR {R(t)}, [{address}]");
+            EmitMem("STR", t, address);
             return;
         }
 
-        Emit($"STR {R(op.Reg)}, [{address}]");
+        EmitMem("STR", op.Reg, address);
     }
 
     private void GenIf(IfStmt i)
@@ -907,7 +963,7 @@ internal sealed class CodeGen
         }
 
         int t = dest >= 0 ? dest : AllocTemp(n);
-        Emit($"LOD {R(t)}, [{v.RamAddress}]");
+        EmitMem("LOD", t, v.RamAddress);
         return Op.R(t, dest < 0);
     }
 
@@ -1302,7 +1358,7 @@ internal sealed class CodeGen
         if (ix.Index is IntLit lit)
         {
             int t = dest >= 0 ? dest : AllocTemp(ix);
-            Emit($"LOD {R(t)}, [{ConstIndex(ix, v, lit.Value)}]");
+            EmitMem("LOD", t, ConstIndex(ix, v, lit.Value));
             return Op.R(t, dest < 0);
         }
 
@@ -1318,13 +1374,7 @@ internal sealed class CodeGen
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
-            if (v.RamAddress != 0)
-            {
-                Emit($"ADI {R(addr)}, {v.RamAddress}");
-            }
-
-            Emit($"OUT 6, {R(addr)}");
-            Emit($"LODX {R(result)}, [R0]");
+            EmitIndirect("LODX", result, addr, v.RamAddress);
             return;
         }
 
@@ -1337,7 +1387,7 @@ internal sealed class CodeGen
         {
             if (k == size - 1)
             {
-                Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
+                EmitMem("LOD", result, v.RamAddress + k);
                 break;
             }
 
@@ -1352,7 +1402,7 @@ internal sealed class CodeGen
             }
 
             Emit($"BRC NZF, {next}");
-            Emit($"LOD {R(result)}, [{v.RamAddress + k}]");
+            EmitMem("LOD", result, v.RamAddress + k);
             Emit($"JMP {end}");
             Label(next);
         }
@@ -1388,13 +1438,7 @@ internal sealed class CodeGen
         if (HasIndirect)
         {
             int addr = idx.IsTemp ? idx.Reg : CopyToTemp(idx, ix);
-            if (v.RamAddress != 0)
-            {
-                Emit($"ADI {R(addr)}, {v.RamAddress}");
-            }
-
-            Emit($"OUT 6, {R(addr)}");
-            Emit($"STRX {R(val.Reg)}, [R0]");
+            EmitIndirect("STRX", val.Reg, addr, v.RamAddress);
             return;
         }
 
@@ -1405,7 +1449,7 @@ internal sealed class CodeGen
         {
             if (k == size - 1)
             {
-                Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
+                EmitMem("STR", val.Reg, v.RamAddress + k);
                 break;
             }
 
@@ -1420,7 +1464,7 @@ internal sealed class CodeGen
             }
 
             Emit($"BRC NZF, {next}");
-            Emit($"STR {R(val.Reg)}, [{v.RamAddress + k}]");
+            EmitMem("STR", val.Reg, v.RamAddress + k);
             Emit($"JMP {end}");
             Label(next);
         }
@@ -1512,10 +1556,280 @@ internal sealed class CodeGen
 
         if (call.Func is null)
         {
-            return Op.Imm(0);
+            return Resolver.GpuBuiltins.Contains(call.Name) ? GenGpuCall(call, dest, wantValue) : Op.Imm(0);
         }
 
         return GenInline(call.Func, call.Args, call, dest, wantValue);
+    }
+
+    // ---------------- GPU como funções (print, pixel, line, ...) ----------------
+    // Os códigos são os padrão (provisórios) de godot/gpu_commands.json: 1..14 na ordem da Tabela 7 do relatório.
+
+    private Op? GenGpuCall(CallExpr call, int dest, bool wantValue)
+    {
+        if (_variant != CpuVariant.Gpu)
+        {
+            string what = call.Name is "print" or "puts" or "printf" or "number" ? "escreve nos displays" : "desenha na tela";
+            Error(call, $"{call.Name}() {what} da GPU: escolha a variante GPU na barra de cima. Nas outras variantes use out(porta, valor) e inp(porta).");
+            return wantValue ? Op.Imm(0) : null;
+        }
+
+        switch (call.Name)
+        {
+            case "print":
+            case "puts":
+            case "printf":
+                GenPrint(call);
+                break;
+            case "number":
+                if (GpuArgs(call, 1, "number(valor)"))
+                {
+                    GenNumber(call, call.Args[0]);
+                }
+
+                break;
+            case "pixel":
+                if (GpuArgs(call, 2, "pixel(x, y)"))
+                {
+                    GpuPorts(new[] { call.Args[0], call.Args[1] }, new[] { 3, 5 });
+                    GpuCommand(call, GpuCommandKind.Pnd);
+                }
+
+                break;
+            case "line":
+                if (GpuArgs(call, 4, "line(x0, y0, x1, y1)"))
+                {
+                    GpuPorts(call.Args.ToArray(), new[] { 3, 5, 2, 4 });
+                    GpuCommand(call, GpuCommandKind.Drw);
+                }
+
+                break;
+            case "show":
+                if (GpuArgs(call, 0, "show()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Mbs);
+                }
+
+                break;
+            case "clear":
+                if (GpuArgs(call, 0, "clear()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Cev);
+                }
+
+                break;
+            case "clear_buffer":
+                if (GpuArgs(call, 0, "clear_buffer()"))
+                {
+                    GpuCommand(call, GpuCommandKind.Csb);
+                }
+
+                break;
+            case "read_pixel":
+            {
+                if (!GpuArgs(call, 2, "read_pixel(x, y)"))
+                {
+                    return Op.Imm(0);
+                }
+
+                GpuPorts(new[] { call.Args[0], call.Args[1] }, new[] { 3, 5 });
+                GpuCommand(call, GpuCommandKind.Pxd);
+                int t = dest >= 0 ? dest : AllocTemp(call);
+                Emit($"IN 1, {R(t)}");
+                return Op.R(t, dest < 0);
+            }
+        }
+
+        RejectValue(call, wantValue);
+        return null;
+    }
+
+    private bool GpuArgs(CallExpr call, int count, string usage)
+    {
+        if (call.Args.Count == count)
+        {
+            return true;
+        }
+
+        Error(call, $"Use {usage}: esperava {count} argumento(s), mas recebeu {call.Args.Count}.");
+        return false;
+    }
+
+    /// <summary>OUT 6 = o código do comando (dispara a GPU).</summary>
+    private void GpuCommand(Node at, GpuCommandKind kind)
+    {
+        if (!GpuCode(at, kind, out int code))
+        {
+            return;
+        }
+
+        int mark = _top;
+        int t = AllocTemp(at);
+        Emit($"LDI {R(t)}, {code}");
+        Emit($"OUT 6, {R(t)}");
+        _top = mark;
+    }
+
+    /// <summary>O código do comando na tabela de comandos da GPU em uso (godot/gpu_commands.json, que o usuário pode editar).</summary>
+    private bool GpuCode(Node at, GpuCommandKind kind, out int code)
+    {
+        if (_gpuCommands.TryGetCode(kind, out byte found))
+        {
+            code = found;
+            return true;
+        }
+
+        code = 0;
+        Error(at, $"A tabela de comandos da GPU (gpu_commands.json) não tem o comando {kind.ToString().ToUpperInvariant()}.");
+        return false;
+    }
+
+    /// <summary>
+    /// Coordenadas (0 a 15) ou valores de 4 bits, cada um na sua porta. Todos os argumentos são calculados antes do primeiro OUT:
+    /// um argumento que também usa a GPU (uma função que desenha, read_pixel) reescreve essas portas e apagaria as anteriores.
+    /// </summary>
+    private void GpuPorts(Expr[] args, int[] ports)
+    {
+        foreach (Expr e in args)
+        {
+            if (e is IntLit lit && lit.Value > 15)
+            {
+                Error(lit, $"A coordenada vai de 0 a 15; recebeu {lit.Value}.");
+                return;
+            }
+        }
+
+        int mark = _top;
+        Op[] values = new Op[args.Length];
+        for (int i = 0; i < args.Length; i++)
+        {
+            values[i] = GenReg(args[i]);
+        }
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            Emit($"OUT {ports[i]}, {R(values[i].Reg)}");
+        }
+
+        _top = mark;
+    }
+
+    /// <summary>
+    /// Texto no display de caracteres: limpa o buffer (CCB), põe cada caractere (CHR, ASCII em OUT 2:OUT 3) e puxa o buffer
+    /// para o display (MBC). Número (print(x) ou printf("%d", x)): NMB, que vai direto ao display de número.
+    /// </summary>
+    private void GenPrint(CallExpr call)
+    {
+        if (call.Args.Count == 0)
+        {
+            Error(call, $"{call.Name}() espera um texto entre aspas ou um número.");
+            return;
+        }
+
+        if (call.Args[0] is not StrLit s)
+        {
+            if (call.Name == "print" && call.Args.Count == 1)
+            {
+                GenNumber(call, call.Args[0]);
+            }
+            else
+            {
+                Error(call, $"{call.Name}() espera um texto entre aspas. Para mostrar um número use print(valor) ou number(valor).");
+            }
+
+            return;
+        }
+
+        string text = s.Value.TrimEnd('\n');
+        if (call.Args.Count > 1)
+        {
+            if (call.Name == "printf" && call.Args.Count == 2 && text == "%d")
+            {
+                GenNumber(call, call.Args[1]);
+            }
+            else
+            {
+                Error(call, "O texto não aceita valores no meio. Só existe printf(\"%d\", x) para um número; para os dois, use print(\"texto\") e number(x): cada um tem o seu display.");
+            }
+
+            return;
+        }
+
+        if (call.Name == "printf" && text.Contains('%'))
+        {
+            Error(s, "printf só imprime texto fixo ou printf(\"%d\", x) para um número.");
+            return;
+        }
+
+        if (text.Length > 16)
+        {
+            Error(s, $"O display de caracteres tem 16 posições, e o texto tem {text.Length}.");
+            return;
+        }
+
+        foreach (char c in text)
+        {
+            if (c < 32 || c > 126)
+            {
+                Error(s, $"O display só mostra ASCII de 32 a 126; o caractere '{c}' não cabe.");
+                return;
+            }
+        }
+
+        if (!GpuCode(call, GpuCommandKind.Ccb, out int clearBuffer)
+            || !GpuCode(call, GpuCommandKind.Chr, out int putChar)
+            || !GpuCode(call, GpuCommandKind.Mbc, out int moveBuffer))
+        {
+            return;
+        }
+
+        int mark = _top;
+        int command = AllocTemp(call);
+        int value = AllocTemp(call);
+        Emit($"LDI {R(command)}, {clearBuffer}");
+        Emit($"OUT 6, {R(command)}");
+        Emit($"LDI {R(command)}, {putChar}");
+        int lastHigh = -1;
+        int lastLow = -1;
+        foreach (char c in text)
+        {
+            if (c >> 4 != lastHigh)
+            {
+                lastHigh = c >> 4;
+                Emit($"LDI {R(value)}, {lastHigh}");
+                Emit($"OUT 2, {R(value)}");
+            }
+
+            if ((c & 15) != lastLow)
+            {
+                lastLow = c & 15;
+                Emit($"LDI {R(value)}, {lastLow}");
+                Emit($"OUT 3, {R(value)}");
+            }
+
+            Emit($"OUT 6, {R(command)}");
+        }
+
+        Emit($"LDI {R(command)}, {moveBuffer}");
+        Emit($"OUT 6, {R(command)}");
+        _top = mark;
+    }
+
+    /// <summary>NMB: o número (OUT 2 = nibble alto, OUT 3 = nibble baixo) vai direto ao display de número, que não tem buffer.</summary>
+    private void GenNumber(CallExpr call, Expr arg)
+    {
+        if (arg is not IntLit && HasCall(arg))
+        {
+            Error(arg, "Para mostrar um número, guarde o valor numa variável antes (a conta é feita duas vezes e uma chamada, como inp(), seria repetida).");
+            return;
+        }
+
+        Expr high = arg is IntLit h ? new IntLit(h.Value >> 4).At<IntLit>(arg.Line, arg.Col)
+            : new BinaryExpr(">>", arg, new IntLit(4).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
+        Expr low = arg is IntLit l ? new IntLit(l.Value & 15).At<IntLit>(arg.Line, arg.Col)
+            : new BinaryExpr("&", arg, new IntLit(15).At<IntLit>(arg.Line, arg.Col)).At<BinaryExpr>(arg.Line, arg.Col);
+        GpuPorts(new[] { high, low }, new[] { 2, 3 });
+        GpuCommand(call, GpuCommandKind.Nmb);
     }
 
     private void RejectValue(CallExpr call, bool wantValue)

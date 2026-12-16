@@ -96,7 +96,7 @@ public partial class Main
         {
             StopReason.DebugMode => DebugModeNote,
             StopReason.Breakpoint => $"Parado no breakpoint em 0x{_host.Cpu.Pc:X2}.",
-            StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt} ciclos).",
+            StopReason.CycleLimit => $"Parado após limite de segurança ({MaxCyclesUntilHalt:N0} ciclos); clique de novo para continuar.",
             _ => null
         };
         if (note is not null)
@@ -141,7 +141,7 @@ public partial class Main
     /// <summary>Monta (assembly) ou compila (C, Python) o texto e carrega; as linhas do resultado são as do editor.</summary>
     private AssemblyResult BuildAndLoad(string text, string? filePath)
     {
-        BuildOutput build = ProgramBuilder.Build(text, _editorPanel.Language, _host.Cpu.Options.Variant);
+        BuildOutput build = ProgramBuilder.Build(text, _editorPanel.Language, _host.Cpu.Options.Variant, _host.Cpu.RamSize, _host.Cpu.Gpu.CommandTable);
         _host.LoadAssembled(build.Assembly, build.GeneratedAssembly, filePath);
         _editorPanel.SetGeneratedAvailable(build.GeneratedAssembly is not null);
         return build.Assembly;
@@ -215,6 +215,22 @@ public partial class Main
         }
 
         OnAssembleAndLoadPressed();
+    }
+
+    /// <summary>Muda o tamanho da RAM (zera a RAM, volta ao Reset) e remonta o programa do editor, porque os endereços dependem dele.</summary>
+    private void OnRamSizeSelected(long index)
+    {
+        int size = _ramOption.GetItemId((int)index);
+        _settings.RamSize = size;
+        _settings.Save();
+        _host.SetRamSize(size);
+        OnAssembleAndLoadPressed();
+        if (_host.LastAssembly is { Success: false })
+        {
+            // o programa não cabe na RAM escolhida: o antigo, feito para a RAM anterior, não pode continuar rodando nela
+            _host.UnloadProgram();
+            RefreshAllViews(forceAllCenterTabs: true);
+        }
     }
 
     private void OnVariantSelected(long index)

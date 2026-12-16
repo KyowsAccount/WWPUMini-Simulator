@@ -89,7 +89,17 @@ public partial class FullStateTab : VBoxContainer
 
         ushort word = snap.ProgramMemory[snap.Pc];
         bool pcChanged = prev is not null && prev.Pc != snap.Pc;
-        _currentRows.Add(ByteRow("PC", snap.Pc, pcChanged ? "SIM" : "não", pcChanged ? UiThemeFactory.AccentWriteGreen : null));
+        _currentRows.Add(ByteRow("PC", (byte)(snap.Pc & 0xFF), pcChanged ? "SIM" : "não", pcChanged ? UiThemeFactory.AccentWriteGreen : null));
+        if (snap.ProgramMemory.Length > WwpuCpu.ProgramSize || snap.Page != 0)
+        {
+            _currentRows.Add(ByteRow("PAGE", snap.Page, snap.ProgramMemory.Length > WwpuCpu.ProgramSize ? $"PC completo = {snap.Pc}" : "-", null));
+        }
+
+        if (snap.Ram.Length > 128 || snap.Bank != 0)
+        {
+            _currentRows.Add(ByteRow("BANK", snap.Bank, $"RAM de {snap.Ram.Length} bytes", null));
+        }
+
         _currentRows.Add(new StateRow(
             "Palavra(PC)",
             word.ToString(CultureInfo.InvariantCulture),
@@ -180,17 +190,19 @@ public partial class FullStateTab : VBoxContainer
             _currentRows.Add(ByteRow("Rede IN2 (rede)", snap.Inputs[2], "-", null));
         }
 
-        // RAM 0..127
+        // RAM: com 128 bytes a RAM inteira; com mais, a janela de 256 bytes do banco atual da CPU (BANK)
         if (_includeRamCheck.ButtonPressed)
         {
             RamAccess? lastRam = last?.Ram;
-            for (int addr = 0; addr < WwpuCpu.RamSize; addr++)
+            int windowStart = snap.Ram.Length <= 256 ? 0 : (snap.Bank * 256) & (snap.Ram.Length - 1);
+            int windowEnd = Math.Min(snap.Ram.Length, windowStart + 256);
+            for (int addr = windowStart; addr < windowEnd; addr++)
             {
                 bool isWritten = lastRam is { Kind: RamAccessKind.Write, Applied: true } && lastRam.Address == addr;
                 bool isRead = lastRam is { Kind: RamAccessKind.Read } && lastRam.Address == addr;
                 string status = isWritten ? "ESCRITO" : (isRead ? "LIDO" : "não");
                 Color? hi = isWritten ? UiThemeFactory.AccentWriteGreen : (isRead ? UiThemeFactory.AccentReadBlue : null);
-                _currentRows.Add(ByteRow($"RAM[0x{addr:X2}]", snap.Ram[addr], status, hi));
+                _currentRows.Add(ByteRow(snap.Ram.Length > 256 ? $"RAM[0x{addr:X4}]" : $"RAM[0x{addr:X2}]", snap.Ram[addr], status, hi));
             }
         }
 

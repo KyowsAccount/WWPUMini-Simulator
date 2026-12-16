@@ -276,7 +276,7 @@ internal abstract class ParserBase
                 return new IntLit(t.Value).At<IntLit>(t.Line, t.Col);
 
             case Tk.Str:
-                throw Err(t, "Texto entre aspas só é aceito em ord(\"x\") ou como comentário (docstring).");
+                throw Err(t, "Texto entre aspas só é aceito em print(\"...\"), puts, printf, ord(\"x\") ou como comentário (docstring).");
 
             case Tk.Ident:
             {
@@ -334,6 +334,20 @@ internal abstract class ParserBase
             }
 
             return new IntLit(s.Text[0]).At<IntLit>(name.Line, name.Col);
+        }
+
+        // print("texto"), puts("texto"), printf("texto") e printf("%d", x): o texto vai para o display de caracteres da GPU
+        if (Cur.Kind == Tk.Str && name.Text is "print" or "puts" or "printf")
+        {
+            Token s = Next();
+            List<Expr> textArgs = new() { new StrLit(s.Text).At<StrLit>(s.Line, s.Col) };
+            while (AcceptOp(","))
+            {
+                textArgs.Add(ParseExpr());
+            }
+
+            ExpectOp(")", "ao fechar a chamada");
+            return new CallExpr(name.Text, textArgs).At<CallExpr>(name.Line, name.Col);
         }
 
         List<Expr> args = new();

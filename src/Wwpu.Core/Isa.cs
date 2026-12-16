@@ -28,7 +28,11 @@ public enum Opcode : byte
     Hlt = 19,
     Cfg = 20,
     Strx = 21,
-    Lodx = 22
+    Lodx = 22,
+    /// <summary>Extensão do simulador (decisão do autor, 14/12/2026): byte alto dos alvos de JMP/BRC (memória de programa sem limite).</summary>
+    Page = 23,
+    /// <summary>Extensão do simulador (decisão do autor, 14/12/2026): banco de 256 bytes da RAM (RAM com mais de 256 bytes).</summary>
+    Bank = 24
 }
 
 /// <summary>Formato de campos da palavra de instrução (SPEC §5).</summary>
@@ -40,7 +44,7 @@ public enum InstructionFormat
     Alu3,
     /// <summary>ADI/SUI/LDI: A e imm8.</summary>
     RegImm,
-    /// <summary>STR/LOD: A e endereço de 7 bits.</summary>
+    /// <summary>STR/LOD: A e endereço de 8 bits (a RAM padrão de 128 bytes ignora o bit 15).</summary>
     RamDirect,
     /// <summary>IN: porta [7:5] e destino D [13:11].</summary>
     In,
@@ -56,6 +60,8 @@ public enum InstructionFormat
     Cfg,
     /// <summary>STRX/LODX: A e B.</summary>
     Indirect,
+    /// <summary>PAGE/BANK: imediato de 8 bits em [15:8].</summary>
+    Imm8,
     /// <summary>Opcode não definido (executa como NOP com aviso).</summary>
     Undefined
 }
@@ -134,8 +140,8 @@ public static class Isa
     /// <summary>Imediato de 8 bits, alvo do PC e endereço da RAM começam aqui (e se sobrepõem a B e D).</summary>
     public const int HighByteShift = 8;
 
-    /// <summary>Maior opcode definido (LODX = 10110).</summary>
-    public const byte MaxDefinedOpcode = (byte)Opcode.Lodx;
+    /// <summary>Maior opcode definido (BANK = 11000).</summary>
+    public const byte MaxDefinedOpcode = (byte)Opcode.Bank;
 
     public static bool IsDefinedOpcode(byte value) => value <= MaxDefinedOpcode;
 
@@ -162,6 +168,7 @@ public static class Isa
             Opcode.Brc => InstructionFormat.Brc,
             Opcode.Cfg => InstructionFormat.Cfg,
             Opcode.Strx or Opcode.Lodx => InstructionFormat.Indirect,
+            Opcode.Page or Opcode.Bank => InstructionFormat.Imm8,
             _ => InstructionFormat.Alu3
         };
     }
@@ -206,7 +213,7 @@ public static class Isa
         return Pack(op, Reg(a), Range(imm, 0, 255, nameof(imm)) << HighByteShift);
     }
 
-    /// <summary>STR, LOD: op[4:0] A[7:5] endereço[14:8] (7 bits).</summary>
+    /// <summary>STR, LOD: op[4:0] A[7:5] endereço[15:8] (8 bits; a RAM padrão de 128 bytes ignora o bit 15).</summary>
     public static ushort EncodeMemory(Opcode op, int a, int address)
     {
         if (op != Opcode.Str && op != Opcode.Lod)
@@ -214,7 +221,7 @@ public static class Isa
             throw new ArgumentException("Opcode não é STR/LOD.", nameof(op));
         }
 
-        return Pack(op, Reg(a), Range(address, 0, 127, nameof(address)) << HighByteShift);
+        return Pack(op, Reg(a), Range(address, 0, 255, nameof(address)) << HighByteShift);
     }
 
     /// <summary>IN: op[4:0] porta[7:5] D[13:11].</summary>
@@ -240,6 +247,14 @@ public static class Isa
     /// <summary>CFG: op[4:0] imediato[15:8]. Cada bit do imediato liga (1) ou desliga (0) um modo; o CFG inteiro é substituído.</summary>
     public static ushort EncodeCfg(int value) =>
         Pack(Opcode.Cfg, 0, Range(value, 0, 255, nameof(value)) << HighByteShift);
+
+    /// <summary>PAGE: op[4:0] imediato[15:8]. O imediato vira o byte alto dos alvos de JMP/BRC seguintes (memória de programa sem limite).</summary>
+    public static ushort EncodePage(int value) =>
+        Pack(Opcode.Page, 0, Range(value, 0, 255, nameof(value)) << HighByteShift);
+
+    /// <summary>BANK: op[4:0] imediato[15:8]. O imediato escolhe a janela de 256 bytes da RAM (RAM com mais de 256 bytes).</summary>
+    public static ushort EncodeBank(int value) =>
+        Pack(Opcode.Bank, 0, Range(value, 0, 255, nameof(value)) << HighByteShift);
 
     /// <summary>STRX/LODX: op[4:0] A[7:5] B[10:8].</summary>
     public static ushort EncodeIndirect(Opcode op, int a, int b)
@@ -271,7 +286,7 @@ public static class Isa
     {
         InstructionFormat.Alu3 => new[] { Unused(15, 14), RegD(13, 11), RegB(10, 8), RegA(7, 5), OpcodeSpan },
         InstructionFormat.RegImm => new[] { new FieldSpan("imm", 15, 8, FieldKind.Immediate), RegA(7, 5), OpcodeSpan },
-        InstructionFormat.RamDirect => new[] { Unused(15, 15), new FieldSpan("end. RAM", 14, 8, FieldKind.RamAddress), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.RamDirect => new[] { new FieldSpan("end. RAM", 15, 8, FieldKind.RamAddress), RegA(7, 5), OpcodeSpan },
         InstructionFormat.In => new[] { Unused(15, 14), RegD(13, 11), Unused(10, 8), new FieldSpan("porta", 7, 5, FieldKind.Port), OpcodeSpan },
         InstructionFormat.Out => new[] { Unused(15, 11), RegB(10, 8), new FieldSpan("porta", 7, 5, FieldKind.Port), OpcodeSpan },
         InstructionFormat.Mov => new[] { Unused(15, 14), RegD(13, 11), Unused(10, 8), RegA(7, 5), OpcodeSpan },
@@ -279,6 +294,7 @@ public static class Isa
         InstructionFormat.Brc => new[] { new FieldSpan("alvo", 15, 8, FieldKind.Target), new FieldSpan("flag", 7, 5, FieldKind.Flag), OpcodeSpan },
         InstructionFormat.Cfg => new[] { new FieldSpan("modos", 15, 8, FieldKind.Mode), Unused(7, 5), OpcodeSpan },
         InstructionFormat.Indirect => new[] { Unused(15, 11), RegB(10, 8), RegA(7, 5), OpcodeSpan },
+        InstructionFormat.Imm8 => new[] { new FieldSpan("imm", 15, 8, FieldKind.Immediate), Unused(7, 5), OpcodeSpan },
         _ => new[] { Unused(15, 5), OpcodeSpan }
     };
 

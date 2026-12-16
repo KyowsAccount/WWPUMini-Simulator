@@ -1,20 +1,20 @@
 {
   "provisional": true,
-  "note": "Codigos binarios 1..14 provisorios na ordem da Tabela 7 do relatorio tecnico v1.0 (Apendice B8). Edite os codigos aqui caso o hardware final defina outros valores.",
+  "note": "Codigos binarios 1..14 provisorios na ordem da Tabela 7 do relatorio tecnico v1.0 (Apendice B8). Operandos (autor, 14/12/2026): prefixo C = Clear, prefixo M = Move Buffer, sem C nem M escreve no buffer; o display de numero e o unico sem buffer. Edite os codigos aqui caso o hardware final defina outros valores.",
   "commands": [
-    { "code": 1, "name": "DRW", "description": "Desenhar linha/pixels no buffer de video (Bresenham de x0,y0 a x1,y1)" },
-    { "code": 2, "name": "CHR", "description": "Definir caractere no buffer de caracteres (stub)" },
-    { "code": 3, "name": "NMB", "description": "Exibir numero no display de numero (stub)" },
-    { "code": 4, "name": "MBS", "description": "Copiar buffer de video para a tela" },
-    { "code": 5, "name": "MBC", "description": "Copiar buffer de caracteres para o display de caracteres (stub)" },
-    { "code": 6, "name": "CSC", "description": "Limpar a tela" },
-    { "code": 7, "name": "CSB", "description": "Limpar o buffer de video" },
-    { "code": 8, "name": "CCH", "description": "Limpar o display de caracteres (stub)" },
-    { "code": 9, "name": "CCB", "description": "Limpar o buffer de caracteres (stub)" },
-    { "code": 10, "name": "CNB", "description": "Limpar o display de numero (stub)" },
-    { "code": 11, "name": "PXD", "description": "Ler pixel (x0,y0) do buffer de video para IN 1" },
-    { "code": 12, "name": "NMD", "description": "Ler dados do display de numero (stub)" },
-    { "code": 13, "name": "CEV", "description": "Limpar tudo (tela, buffers e stubs da GPU)" },
-    { "code": 14, "name": "PND", "description": "Ligar um ponto (x0,y0) no buffer de video (rotulado PNT nas fotos)" }
+    { "code": 1, "name": "DRW", "description": "Escreve no buffer de video: linha de Bresenham de (x0,y0) a (x1,y1)" },
+    { "code": 2, "name": "CHR", "description": "Escreve no buffer de caracteres (formato do operando provisorio)" },
+    { "code": 3, "name": "NMB", "description": "Display de numero, sem buffer: mostra o numero direto (formato provisorio)" },
+    { "code": 4, "name": "MBS", "description": "Move Buffer: buffer de video para a tela" },
+    { "code": 5, "name": "MBC", "description": "Move Buffer: buffer de caracteres para o display de caracteres" },
+    { "code": 6, "name": "CSC", "description": "Clear: limpa a tela" },
+    { "code": 7, "name": "CSB", "description": "Clear: limpa o buffer de video" },
+    { "code": 8, "name": "CCH", "description": "Clear: limpa o display de caracteres" },
+    { "code": 9, "name": "CCB", "description": "Clear: limpa o buffer de caracteres" },
+    { "code": 10, "name": "CNB", "description": "Clear: limpa o display de numero" },
+    { "code": 11, "name": "PXD", "description": "Leitura: pixel (x0,y0) do buffer de video para IN 1" },
+    { "code": 12, "name": "NMD", "description": "Leitura: numero do display de numero para IN 1 (formato provisorio)" },
+    { "code": 13, "name": "CEV", "description": "Clear: limpa tudo (tela, buffers e displays)" },
+    { "code": 14, "name": "PND", "description": "Escreve no buffer de video: um ponto em (x0,y0) (rotulado PNT nas fotos)" }
   ]
 }

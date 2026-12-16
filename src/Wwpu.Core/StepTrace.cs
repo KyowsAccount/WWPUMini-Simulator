@@ -27,7 +27,7 @@ public sealed record RegisterWrite(int Index, byte Value, bool Applied, bool R0L
 /// </summary>
 public sealed record RamAccess(
     RamAccessKind Kind,
-    byte Address,
+    int Address,
     byte ValueIn,
     byte ValueOut,
     bool Applied,
@@ -67,9 +67,9 @@ public sealed record StepTrace
 
     public long InstructionCount { get; init; }
 
-    public byte PcBefore { get; init; }
+    public int PcBefore { get; init; }
 
-    public byte PcAfter { get; init; }
+    public int PcAfter { get; init; }
 
     public ushort Word { get; init; }
 
@@ -108,7 +108,7 @@ public sealed record StepTrace
 
 /// <summary>Cópia imutável do estado completo da CPU (para UI e "Estado completo").</summary>
 public sealed record CpuSnapshot(
-    byte Pc,
+    int Pc,
     ImmutableArray<byte> Registers,
     ImmutableArray<byte> Ram,
     ImmutableArray<ushort> ProgramMemory,
@@ -118,4 +118,6 @@ public sealed record CpuSnapshot(
     byte Cfg,
     bool Halted,
     long Cycles,
-    long Instructions);
+    long Instructions,
+    byte Page = 0,
+    byte Bank = 0);

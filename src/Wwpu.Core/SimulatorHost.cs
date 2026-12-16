@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Wwpu.Core;
 
-public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, byte Pc);
+public sealed record OutHistoryEntry(long Cycle, int Port, byte Value, int Pc);
 
 /// <summary>Por que um lote de ciclos terminou. Prioridade: Halted, DebugMode, Breakpoint, CycleLimit.</summary>
 public enum StopReason
@@ -32,7 +32,7 @@ public sealed class SimulatorHost
 
     private readonly List<StepTrace> _traces = new List<StepTrace>();
     private readonly List<OutHistoryEntry> _outHistory = new List<OutHistoryEntry>();
-    private readonly HashSet<byte> _breakpoints = new HashSet<byte>();
+    private readonly HashSet<int> _breakpoints = new HashSet<int>();
 
     public SimulatorHost(CpuVariant initialVariant, GpuCommandTable? gpuCommands = null)
     {
@@ -62,7 +62,7 @@ public sealed class SimulatorHost
 
     public IReadOnlyList<OutHistoryEntry> OutHistory => _outHistory;
 
-    public IReadOnlySet<byte> Breakpoints => _breakpoints;
+    public IReadOnlySet<int> Breakpoints => _breakpoints;
 
     public ReadOnlySpan<bool> ScreenPixels => Cpu.Gpu.ScreenPixels;
 
@@ -78,10 +78,10 @@ public sealed class SimulatorHost
 
     /// <summary>Monta o código sem alterar memória de programa, estado da CPU ou histórico.</summary>
     public AssemblyResult AssembleOnly(string source) =>
-        Assembler.Assemble(source, Cpu.Options.Variant);
+        Assembler.Assemble(source, Cpu.Options.Variant, Cpu.RamSize);
 
     public AssemblyResult AssembleAndLoad(string source, string? filePath = null) =>
-        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant), generatedAssembly: null, filePath);
+        LoadAssembled(Assembler.Assemble(source, Cpu.Options.Variant, Cpu.RamSize), generatedAssembly: null, filePath);
 
     /// <summary>
     /// Carrega um programa já montado. As linhas do resultado são as do que o usuário vê no editor; para código gerado
@@ -128,7 +128,7 @@ public sealed class SimulatorHost
             Cpu.LoadProgram(result.Words);
             Cpu.Reset();
             ClearDisplaysAndTraces();
-            disassembledSource = string.Join("\n", Disassembler.DisassembleAll(result.Words));
+            disassembledSource = string.Join("\n", Disassembler.DisassembleAll(result.Words, null, Cpu.RamSize));
             StateChanged?.Invoke();
         }
         else
@@ -141,7 +141,7 @@ public sealed class SimulatorHost
 
     public StepTrace Step()
     {
-        CpuSnapshot before = Cpu.Snapshot();
+        CpuSnapshot before = Cpu.Snapshot(includeMemory: false); // sem RAM nem PM: uma cópia por passo tem de ser barata
         StepTrace trace = Cpu.Step();
         PreviousSnapshot = before;
         LastTrace = trace;
@@ -157,7 +157,7 @@ public sealed class SimulatorHost
 
     /// <summary>
     /// Executa um lote de ciclos sem notificar a UI a cada passo. Um breakpoint no PC inicial não para o lote
-    /// (dá para retomar parado nele). Devolve os traces executados e o motivo da parada.
+    /// (dá para retomar parado nele). Devolve os últimos MaxTraceLines traces executados (o log não comporta mais) e o motivo da parada.
     /// </summary>
     public BatchResult RunBatch(int maxCycles, bool stopOnBreakpoint, bool stopOnDebugMode)
     {
@@ -175,7 +175,7 @@ public sealed class SimulatorHost
                 break;
             }
 
-            CpuSnapshot before = Cpu.Snapshot();
+            CpuSnapshot before = Cpu.Snapshot(includeMemory: false); // sem RAM nem PM: uma cópia por passo tem de ser barata
             StepTrace trace = Cpu.Step();
             PreviousSnapshot = before;
             LastTrace = trace;
@@ -183,6 +183,10 @@ public sealed class SimulatorHost
             {
                 RecordTrace(trace);
                 batch.Add(trace);
+                if (batch.Count >= 2 * MaxTraceLines)
+                {
+                    batch.RemoveRange(0, batch.Count - MaxTraceLines); // só as últimas MaxTraceLines cabem no log: lotes de milhões de ciclos não guardam tudo
+                }
             }
             else
             {
@@ -198,6 +202,11 @@ public sealed class SimulatorHost
         if (batch.Count > 0)
         {
             StateChanged?.Invoke();
+        }
+
+        if (batch.Count > MaxTraceLines)
+        {
+            batch.RemoveRange(0, batch.Count - MaxTraceLines);
         }
 
         StopReason reason =
@@ -226,6 +235,36 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Escolhe o tamanho da RAM (128 padrão; 256, 1024, 4096 ou 65536). A RAM nova vem zerada e a CPU volta ao Reset
+    /// (a memória de programa fica). Quem monta ou compila deve refazer o programa, porque os endereços dependem do tamanho.
+    /// </summary>
+    public void SetRamSize(int size)
+    {
+        if (Cpu.RamSize == size)
+        {
+            return;
+        }
+
+        Cpu.Options = Cpu.Options with { RamSize = size };
+        Reset();
+    }
+
+    /// <summary>
+    /// Tira o programa da memória (fica só NOP) e volta ao Reset. Usado quando o programa deixou de caber, por exemplo ao escolher uma
+    /// RAM menor: o programa antigo foi feito para os endereços da RAM anterior e não deve continuar rodando na nova.
+    /// </summary>
+    public void UnloadProgram()
+    {
+        LastAssembly = null;
+        LastHexLoad = null;
+        GeneratedAssembly = null;
+        Cpu.LoadProgram(System.Array.Empty<ushort>());
+        Cpu.Reset();
+        ClearDisplaysAndTraces();
+        StateChanged?.Invoke();
+    }
+
     public void SetIndirectMode(IndirectAddressMode mode)
     {
         if (Cpu.Options.IndirectMode == mode)
@@ -243,7 +282,7 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public void SetBenchRam(byte address, byte value)
+    public void SetBenchRam(int address, byte value)
     {
         Cpu.WriteRam(address, value);
         StateChanged?.Invoke();
@@ -261,7 +300,7 @@ public sealed class SimulatorHost
         StateChanged?.Invoke();
     }
 
-    public void ToggleBreakpoint(byte address)
+    public void ToggleBreakpoint(int address)
     {
         if (!_breakpoints.Add(address))
         {

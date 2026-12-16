@@ -161,7 +161,7 @@ public partial class LampPanel : PanelContainer
         _bufferSection.AddChild(bufferFrame);
         gridsRow.AddChild(_bufferSection);
 
-        // Displays inferiores (stubs até o M5 completar a 4BAGP)
+        // Displays inferiores: display de caracteres (buffer → MBC) e display de número (sem buffer)
         HBoxContainer stubRow = new HBoxContainer();
         stubRow.AddThemeConstantOverride("separation", 8);
         stubRow.AddChild(CreateStubPanel("Display de caracteres", "----------------", out _charDisplayStubLabel));

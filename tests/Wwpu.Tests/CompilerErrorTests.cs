@@ -133,14 +133,14 @@ public sealed class CompilerErrorTests
     [Fact]
     public void TooManyInstructions_IsCaughtByTheAssembler_WithAMappableLine()
     {
-        string body = string.Concat(Enumerable.Repeat("    out(1, a);\n", 300));
+        string body = string.Concat(Enumerable.Repeat("    out(1, a);\n", 65600));
         string src = "void main() {\n    u8 a = inp(1);\n" + body + "}\n";
         CompileResult r = Compile(src, SourceLanguage.C);
         Assert.True(r.Success);
         AssemblyResult asm = Assembler.Assemble(r.Assembly, CpuVariant.Normal);
         Assert.False(asm.Success);
         AssemblyDiagnostic error = asm.Errors.First();
-        Assert.Contains("256", error.Message);
+        Assert.Contains("65.536", error.Message);
         Assert.InRange(error.Line, 1, r.AsmLineToSourceLine.Length);
         Assert.True(r.AsmLineToSourceLine[error.Line - 1] >= 3, "a linha do erro precisa apontar para o código-fonte");
     }

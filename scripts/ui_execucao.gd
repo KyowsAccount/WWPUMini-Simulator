@@ -65,6 +65,8 @@ func _init() -> void:
 	await _arquivo_incompativel()
 	await _pm_pelo_teclado()
 	await _tela_cheia()
+	await _ram_e_programa_grande()
+	await _ram_menor_descarrega_o_programa()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -240,10 +242,10 @@ func _checkbox(text_start: String) -> CheckBox:
 			return c
 	return null
 
-func _salvo_em_settings(chave: String) -> Variant:
+func _salvo_em_settings(chave: String, secao := "ui") -> Variant:
 	var cfg := ConfigFile.new()
 	cfg.load("user://settings.cfg")
-	return cfg.get_value("ui", chave, null)
+	return cfg.get_value(secao, chave, null)
 
 # Modo janela x tela cheia: caixa "Tela cheia (F11)" e a tecla F11 fazem a mesma coisa, e a escolha é lembrada.
 func _tela_cheia() -> void:
@@ -272,3 +274,116 @@ func _tela_cheia() -> void:
 	box.button_pressed = false
 	await create_timer(0.2).timeout
 	_check(not box.button_pressed and _salvo_em_settings("fullscreen") == false, "desmarcar a caixa volta ao modo janela")
+
+func _option(accessible_name: String) -> OptionButton:
+	for o in _all(_scene, "OptionButton"):
+		if (o as OptionButton).accessibility_name == accessible_name:
+			return o
+	return null
+
+func _spin(accessible_name: String) -> SpinBox:
+	for o in _all(_scene, "SpinBox"):
+		if (o as SpinBox).accessibility_name == accessible_name:
+			return o
+	return null
+
+func _tem_texto(text_part: String) -> bool:
+	for l in _all(_scene, "Label"):
+		if (l as Label).text.contains(text_part):
+			return true
+	return false
+
+# Decisões do autor (A14, A15): programa sem limite de 256 palavras (páginas na aba PM) e RAM selecionável (bancos na aba RAM).
+func _ram_e_programa_grande() -> void:
+	var tabs := _all(_scene, "TabContainer")[0] as TabContainer
+	tabs.current_tab = 0
+	var ram := _option("Tamanho da RAM")
+	_check(ram != null, "existe o seletor 'Tamanho da RAM'")
+	if ram == null:
+		return
+	_check(ram.item_count == 5 and ram.get_item_text(0).begins_with("128 B"), "o seletor tem 5 tamanhos e começa na RAM padrão de 128 B")
+	_check(ram.tooltip_text != "", "o seletor de RAM tem dica")
+	# um vetor de 200 bytes não cabe em 128 B e cabe em 1 KB
+	_code.text = "u8 v[200];\nvoid main() {\n    v[199] = 5;\n    out(1, v[199]);\n}\n"
+	var lang := _option("Linguagem do programa")
+	lang.select(1)
+	lang.item_selected.emit(1)
+	await create_timer(0.2).timeout
+	_code.text = "u8 v[200];\nvoid main() {\n    v[199] = 5;\n    out(1, v[199]);\n}\n"
+	await _press("Compilar + Carregar")
+	_check(not _tem_texto("Compilado: "), "com 128 B o vetor de 200 bytes não compila")
+	await _select("Tamanho da RAM", "1 KB")
+	await create_timer(0.3).timeout
+	_check(_tem_texto("Compilado: "), "escolher 1 KB remonta sozinho e o vetor de 200 bytes compila")
+	_check(_salvo_em_settings("ram_size", "cpu") == 1024, "o tamanho da RAM fica salvo nas preferências")
+	await _press("Até HLT/BP")
+	tabs.current_tab = tabs.get_node("RAM").get_index()
+	await create_timer(0.2).timeout
+	var banco := _spin("Banco da RAM")
+	_check(banco != null and banco.visible and banco.max_value == 3, "com 1 KB a aba RAM mostra o seletor de banco (0..3)")
+	# programa com mais de 256 palavras: a aba PM ganha páginas
+	lang.select(0)
+	lang.item_selected.emit(0)
+	await create_timer(0.2).timeout
+	var linhas := "    LDI R1, 7\n    JMP fim\n"
+	for i in 300:
+		linhas += "    NOP\n"
+	_code.text = linhas + "fim:\n    HLT\n"
+	await _press("Montar + Carregar")
+	await _press("Até HLT/BP")
+	tabs.current_tab = tabs.get_node("Programa (PM)").get_index()
+	await create_timer(0.3).timeout
+	var pagina := _spin("Página da memória de programa")
+	_check(pagina != null and pagina.visible and pagina.max_value == 1, "programa de 305 palavras: a aba PM mostra o seletor de página (0..1)")
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	_check(_salvo_em_settings("ram_size", "cpu") == 128, "voltar a 128 B também fica salvo")
+	await _sha256_na_janela()
+
+# O SHA-256 de "abc" (examples/avancados/sha256.c, ~5.100 palavras, 1 KB de RAM, 4.961.313 ciclos) roda inteiro pela janela.
+func _sha256_na_janela() -> void:
+	var caminho := ProjectSettings.globalize_path("res://").path_join("../examples/avancados/sha256.c")
+	var arquivo := FileAccess.open(caminho, FileAccess.READ)
+	_check(arquivo != null, "o sha256.c está em examples/avancados")
+	if arquivo == null:
+		return
+	var fonte := arquivo.get_as_text()
+	await _select("Variante da CPU", "Network")
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	var lang := _option("Linguagem do programa")
+	lang.select(1)
+	lang.item_selected.emit(1)
+	await create_timer(0.2).timeout
+	_code.text = fonte
+	await _press("Compilar + Carregar")
+	_check(not _tem_texto("Compilado: "), "o SHA-256 não compila com 128 B de RAM")
+	await _select("Tamanho da RAM", "1 KB")
+	await create_timer(0.5).timeout
+	_check(_tem_texto("Compilado: "), "com 1 KB o SHA-256 compila")
+	# "Até HLT/BP" para a cada 2.000.000 de ciclos (limite de segurança): clica de novo para continuar
+	var espera := 0.0
+	for clique in 5:
+		await _press("Até HLT/BP")
+		if _cycles() >= 4961313:
+			break
+	_check(_cycles() == 4961313, "o SHA-256 terminou em 4.961.313 ciclos pela janela (%d, %.1f s)" % [_cycles(), espera])
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	await _select("Variante da CPU", "Normal")
+
+# Escolher uma RAM menor que o programa carregado precisa: o programa antigo (feito para a RAM maior) é descarregado.
+func _ram_menor_descarrega_o_programa() -> void:
+	var lang := _option("Linguagem do programa")
+	lang.select(1)
+	lang.item_selected.emit(1)
+	await create_timer(0.2).timeout
+	await _select("Tamanho da RAM", "1 KB")
+	_code.text = "u8 v[200];\nvoid main() {\n    v[199] = 5;\n    out(1, v[199]);\n}\n"
+	await _press("Compilar + Carregar")
+	_check(_tem_texto("Compilado: "), "com 1 KB o programa do vetor de 200 bytes compila e carrega")
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	await create_timer(0.3).timeout
+	_check(not _tem_texto("Compilado: "), "voltar a 128 B: o vetor de 200 bytes não compila mais")
+	var ciclos := _spin("Quantidade de ciclos de Executar N")
+	ciclos.value = 60
+	await _press("Executar N")
+	_check(not _tem_texto("HLT"), "o programa antigo não continua rodando na RAM menor (sem programa só há NOPs: nunca chega ao HLT)")
+

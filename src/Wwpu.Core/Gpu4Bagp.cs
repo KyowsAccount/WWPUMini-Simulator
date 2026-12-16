@@ -48,6 +48,22 @@ public sealed class GpuCommandTable
 
     public static GpuCommandTable Default { get; } = CreateDefault();
 
+    /// <summary>O código (0..15) em que a tabela põe o comando; false se o comando não está na tabela.</summary>
+    public bool TryGetCode(GpuCommandKind kind, out byte code)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            if (_kinds[i] == kind)
+            {
+                code = (byte)i;
+                return true;
+            }
+        }
+
+        code = 0;
+        return false;
+    }
+
     public (GpuCommandKind Kind, string Name) Resolve(byte code)
     {
         int idx = code & 0x0F;
@@ -256,32 +272,27 @@ public sealed class Gpu4Bagp
                 returnValue = _videoBuffer[y0 * Width + x0] ? (byte)1 : (byte)0;
                 break;
 
-            // Comandos de caractere e número permanecem como stubs documentados (Apêndice B8)
+            // Caractere e número (autor, 14/12/2026): MBC/CCH/CCB/CNB não têm operando a decidir e estão completos.
+            // CHR, NMB e NMD seguem com o formato do operando provisório (stub) até o autor definir os campos.
             case GpuCommandKind.Chr:
                 isStub = true;
-                string token = $"{x0:X}{y0:X}";
-                CharBufferText = CharBufferText.Length + token.Length > 16
-                    ? (CharBufferText + token)[^16..]
-                    : CharBufferText + token;
+                // formato provisório: o código ASCII é (x1 << 4) | x0 (o mesmo par de portas do NMB); fora de 32..126 aparece '?'
+                int code = (x1 << 4) | x0;
+                char shown = code is >= 32 and <= 126 ? (char)code : '?';
+                CharBufferText = CharBufferText.Length >= 16 ? CharBufferText[1..] + shown : CharBufferText + shown;
                 warning = StubWarning(name, cmd);
                 break;
 
             case GpuCommandKind.Mbc:
-                isStub = true;
                 CharDisplayText = CharBufferText;
-                warning = StubWarning(name, cmd);
                 break;
 
             case GpuCommandKind.Cch:
-                isStub = true;
                 CharDisplayText = string.Empty;
-                warning = StubWarning(name, cmd);
                 break;
 
             case GpuCommandKind.Ccb:
-                isStub = true;
                 CharBufferText = string.Empty;
-                warning = StubWarning(name, cmd);
                 break;
 
             case GpuCommandKind.Nmb:
@@ -291,9 +302,7 @@ public sealed class Gpu4Bagp
                 break;
 
             case GpuCommandKind.Cnb:
-                isStub = true;
                 NumberDisplayValue = null;
-                warning = StubWarning(name, cmd);
                 break;
 
             case GpuCommandKind.Nmd:
@@ -346,5 +355,5 @@ public sealed class Gpu4Bagp
     }
 
     private static string StubWarning(string name, byte cmd) =>
-        $"GPU stub: {name} (código {cmd}) — formato/comportamento em aberto (Apêndice B8).";
+        $"GPU stub: {name} (código {cmd}) — formato do operando provisório, a definir pelo autor (Apêndice B8).";
 }

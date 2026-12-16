@@ -11,20 +11,20 @@ public sealed record BuildOutput(AssemblyResult Assembly, string? GeneratedAssem
 /// <summary>Do texto do editor (assembly, C ou Python) até as palavras de 16 bits, com as linhas do código-fonte.</summary>
 public static class ProgramBuilder
 {
-    public static BuildOutput Build(string source, SourceLanguage language, CpuVariant variant)
+    public static BuildOutput Build(string source, SourceLanguage language, CpuVariant variant, int ramSize = 128, GpuCommandTable? gpuCommands = null)
     {
         if (language == SourceLanguage.Assembly)
         {
-            return new BuildOutput(Assembler.Assemble(source, variant), null);
+            return new BuildOutput(Assembler.Assemble(source, variant, ramSize), null);
         }
 
-        CompileResult compiled = SourceCompiler.Compile(source, language, variant);
+        CompileResult compiled = SourceCompiler.Compile(source, language, variant, ramSize, gpuCommands);
         if (!compiled.Success)
         {
             return new BuildOutput(Empty(compiled.Errors, compiled.Warnings), null);
         }
 
-        AssemblyResult assembled = Assembler.Assemble(compiled.Assembly, variant);
+        AssemblyResult assembled = Assembler.Assemble(compiled.Assembly, variant, ramSize);
         ImmutableArray<int> map = compiled.AsmLineToSourceLine;
 
         int SourceLine(int asmLine) => asmLine >= 1 && asmLine <= map.Length && map[asmLine - 1] > 0 ? map[asmLine - 1] : 1;
