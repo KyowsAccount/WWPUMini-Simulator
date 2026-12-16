@@ -235,6 +235,17 @@ public sealed class CompilerGpuTests
     }
 
     [Fact]
+    public void AUserFunctionNamedLikeAGpuPrint_CannotTakeText_AndTheErrorSaysWhy()
+    {
+        string message = FirstError("def print(s):\n    out(1, s)\n\nprint(\"a\")\n", SourceLanguage.Python);
+        Assert.Contains("texto", message);
+        Assert.Contains("print", message);
+        Assert.DoesNotContain("não suportada", message);
+        // com números a função do programa continua valendo
+        Assert.Equal(new[] { 7 }, Gpu("def print(v):\n    out(1, v)\n\nprint(7)\n", SourceLanguage.Python).Out1);
+    }
+
+    [Fact]
     public void PrintfWithOtherFormats_IsRefusedWithTheWayOut()
     {
         Assert.Contains("%d", FirstError("void main() {\n    u8 x = 1;\n    printf(\"valor %d\", x);\n}\n", SourceLanguage.C));

@@ -740,6 +740,13 @@ internal sealed class Resolver
 
         call.Func = f;
         f.Called = true;
+        if (call.Args.Any(a => a is StrLit))
+        {
+            _diag.Error(call.Line, call.Col,
+                $"A função '{f.Name}' do programa só recebe números (u8). O texto entre aspas só vale nas funções embutidas print, puts e printf, " +
+                "que perdem para uma função sua com o mesmo nome: troque o nome da sua função para usar o texto.");
+        }
+
         if (call.Args.Count != f.Params.Count)
         {
             _diag.Error(call.Line, call.Col, $"A função '{f.Name}' espera {f.Params.Count} argumento(s), mas recebeu {call.Args.Count}.");
