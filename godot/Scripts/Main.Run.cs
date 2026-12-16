@@ -225,6 +225,12 @@ public partial class Main
         _settings.Save();
         _host.SetRamSize(size);
         OnAssembleAndLoadPressed();
+        if (_host.LastAssembly is { Success: false })
+        {
+            // o programa não cabe na RAM escolhida: o antigo, feito para a RAM anterior, não pode continuar rodando nela
+            _host.UnloadProgram();
+            RefreshAllViews(forceAllCenterTabs: true);
+        }
     }
 
     private void OnVariantSelected(long index)

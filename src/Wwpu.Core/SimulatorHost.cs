@@ -250,6 +250,21 @@ public sealed class SimulatorHost
         Reset();
     }
 
+    /// <summary>
+    /// Tira o programa da memória (fica só NOP) e volta ao Reset. Usado quando o programa deixou de caber, por exemplo ao escolher uma
+    /// RAM menor: o programa antigo foi feito para os endereços da RAM anterior e não deve continuar rodando na nova.
+    /// </summary>
+    public void UnloadProgram()
+    {
+        LastAssembly = null;
+        LastHexLoad = null;
+        GeneratedAssembly = null;
+        Cpu.LoadProgram(System.Array.Empty<ushort>());
+        Cpu.Reset();
+        ClearDisplaysAndTraces();
+        StateChanged?.Invoke();
+    }
+
     public void SetIndirectMode(IndirectAddressMode mode)
     {
         if (Cpu.Options.IndirectMode == mode)

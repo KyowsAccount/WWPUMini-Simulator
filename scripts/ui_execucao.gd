@@ -66,6 +66,7 @@ func _init() -> void:
 	await _pm_pelo_teclado()
 	await _tela_cheia()
 	await _ram_e_programa_grande()
+	await _ram_menor_descarrega_o_programa()
 	quit(1 if _failed else 0)
 
 # SPEC §4: Debug pausa o clock automático; a CPU avança apenas por Step.
@@ -367,3 +368,22 @@ func _sha256_na_janela() -> void:
 	_check(_cycles() == 4961313, "o SHA-256 terminou em 4.961.313 ciclos pela janela (%d, %.1f s)" % [_cycles(), espera])
 	await _select("Tamanho da RAM", "128 B (WWPU)")
 	await _select("Variante da CPU", "Normal")
+
+# Escolher uma RAM menor que o programa carregado precisa: o programa antigo (feito para a RAM maior) é descarregado.
+func _ram_menor_descarrega_o_programa() -> void:
+	var lang := _option("Linguagem do programa")
+	lang.select(1)
+	lang.item_selected.emit(1)
+	await create_timer(0.2).timeout
+	await _select("Tamanho da RAM", "1 KB")
+	_code.text = "u8 v[200];\nvoid main() {\n    v[199] = 5;\n    out(1, v[199]);\n}\n"
+	await _press("Compilar + Carregar")
+	_check(_tem_texto("Compilado: "), "com 1 KB o programa do vetor de 200 bytes compila e carrega")
+	await _select("Tamanho da RAM", "128 B (WWPU)")
+	await create_timer(0.3).timeout
+	_check(not _tem_texto("Compilado: "), "voltar a 128 B: o vetor de 200 bytes não compila mais")
+	var ciclos := _spin("Quantidade de ciclos de Executar N")
+	ciclos.value = 60
+	await _press("Executar N")
+	_check(not _tem_texto("HLT"), "o programa antigo não continua rodando na RAM menor (sem programa só há NOPs: nunca chega ao HLT)")
+
