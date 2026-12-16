@@ -85,7 +85,7 @@ public partial class Main
         {
             if (ext.Equals(".hex", StringComparison.OrdinalIgnoreCase))
             {
-                AssemblyResult res = ProgramBuilder.Build(_editorPanel.Text, _editorPanel.Language, _host.Cpu.Options.Variant, _host.Cpu.RamSize).Assembly;
+                AssemblyResult res = ProgramBuilder.Build(_editorPanel.Text, _editorPanel.Language, _host.Cpu.Options.Variant, _host.Cpu.RamSize, _host.Cpu.Gpu.CommandTable).Assembly;
                 if (!res.Success)
                 {
                     _traceBottomPanel.AppendNote("Não foi possível exportar .hex: corrija os erros de montagem.");

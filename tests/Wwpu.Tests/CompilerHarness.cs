@@ -18,8 +18,9 @@ internal static class CompilerHarness
         public IReadOnlyList<int> Out1 => Port(1);
     }
 
-    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal, int ramSize = 128) =>
-        SourceCompiler.Compile(source, language, variant, ramSize);
+    public static CompileResult Compile(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal, int ramSize = 128,
+        GpuCommandTable? gpuCommands = null) =>
+        SourceCompiler.Compile(source, language, variant, ramSize, gpuCommands);
 
     public static Outcome Run(string source, SourceLanguage language, CpuVariant variant = CpuVariant.Normal,
         int maxSteps = 400_000, IReadOnlyDictionary<int, byte>? inputs = null, int ramSize = 128)

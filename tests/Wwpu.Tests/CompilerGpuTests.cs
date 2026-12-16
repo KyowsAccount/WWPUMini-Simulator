@@ -172,6 +172,42 @@ public sealed class CompilerGpuTests
         }
     }
 
+    private const string SwappedTable = """
+        { "provisional": true, "commands": [
+          { "code": 1, "name": "DRW" }, { "code": 2, "name": "CHR" }, { "code": 3, "name": "NMB" }, { "code": 14, "name": "MBS" },
+          { "code": 5, "name": "MBC" }, { "code": 6, "name": "CSC" }, { "code": 7, "name": "CSB" }, { "code": 8, "name": "CCH" },
+          { "code": 9, "name": "CCB" }, { "code": 10, "name": "CNB" }, { "code": 11, "name": "PXD" }, { "code": 12, "name": "NMD" },
+          { "code": 13, "name": "CEV" }, { "code": 4, "name": "PND" } ] }
+        """;
+
+    [Fact]
+    public void TheCompilerUsesTheCodesOfTheActiveGpuCommandTable_NotTheDefaultOnes()
+    {
+        GpuCommandTable table = GpuCommandTable.LoadFromJson(SwappedTable);      // MBS = 14 e PND = 4 (trocados)
+        const string source = "pixel(3, 3)\nshow()\nprint(\"Oi\")\nprint(5)\n";
+        CompileResult compiled = Compile(source, SourceLanguage.Python, CpuVariant.Gpu, 128, table);
+        Assert.True(compiled.Success, Describe(compiled));
+        AssemblyResult assembled = Assembler.Assemble(compiled.Assembly, CpuVariant.Gpu);
+        Assert.True(assembled.Success);
+
+        WwpuCpu cpu = new WwpuCpu(new SimulatorOptions { Variant = CpuVariant.Gpu });
+        cpu.Gpu.CommandTable = table;
+        cpu.LoadProgram(assembled.Words);
+        T.RunToHalt(cpu);
+        Assert.True(cpu.Gpu.GetScreenPixel(3, 3));
+        Assert.Equal("Oi", cpu.Gpu.CharDisplayText);
+        Assert.Equal(5, cpu.Gpu.NumberDisplayValue);
+    }
+
+    [Fact]
+    public void ACommandMissingFromTheGpuTable_IsACompileErrorThatNamesIt()
+    {
+        GpuCommandTable table = GpuCommandTable.LoadFromJson("{ \"commands\": [ { \"code\": 1, \"name\": \"DRW\" } ] }");
+        CompileResult r = Compile("show()\n", SourceLanguage.Python, CpuVariant.Gpu, 128, table);
+        Assert.False(r.Success);
+        Assert.Contains(r.Diagnostics, d => d.Message.Contains("MBS") && d.Message.Contains("gpu_commands.json"));
+    }
+
     [Fact]
     public void Coordinates_AboveFifteen_AreAnErrorWhenConstant()
     {

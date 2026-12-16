@@ -141,7 +141,7 @@ public partial class Main
     /// <summary>Monta (assembly) ou compila (C, Python) o texto e carrega; as linhas do resultado são as do editor.</summary>
     private AssemblyResult BuildAndLoad(string text, string? filePath)
     {
-        BuildOutput build = ProgramBuilder.Build(text, _editorPanel.Language, _host.Cpu.Options.Variant, _host.Cpu.RamSize);
+        BuildOutput build = ProgramBuilder.Build(text, _editorPanel.Language, _host.Cpu.Options.Variant, _host.Cpu.RamSize, _host.Cpu.Gpu.CommandTable);
         _host.LoadAssembled(build.Assembly, build.GeneratedAssembly, filePath);
         _editorPanel.SetGeneratedAvailable(build.GeneratedAssembly is not null);
         return build.Assembly;

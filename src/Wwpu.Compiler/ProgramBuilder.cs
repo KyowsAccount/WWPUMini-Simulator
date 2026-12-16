@@ -11,14 +11,14 @@ public sealed record BuildOutput(AssemblyResult Assembly, string? GeneratedAssem
 /// <summary>Do texto do editor (assembly, C ou Python) até as palavras de 16 bits, com as linhas do código-fonte.</summary>
 public static class ProgramBuilder
 {
-    public static BuildOutput Build(string source, SourceLanguage language, CpuVariant variant, int ramSize = 128)
+    public static BuildOutput Build(string source, SourceLanguage language, CpuVariant variant, int ramSize = 128, GpuCommandTable? gpuCommands = null)
     {
         if (language == SourceLanguage.Assembly)
         {
             return new BuildOutput(Assembler.Assemble(source, variant, ramSize), null);
         }
 
-        CompileResult compiled = SourceCompiler.Compile(source, language, variant, ramSize);
+        CompileResult compiled = SourceCompiler.Compile(source, language, variant, ramSize, gpuCommands);
         if (!compiled.Success)
         {
             return new BuildOutput(Empty(compiled.Errors, compiled.Warnings), null);

@@ -39,6 +39,7 @@ internal sealed class CodeGen
     private readonly string[] _sourceLines;
     private readonly int _promote;
     private readonly int _ramSize;
+    private readonly GpuCommandTable _gpuCommands;
 
     private readonly List<AsmLine> _lines = new();
     private readonly Stack<(string Break, string Continue)?> _loops = new();
@@ -51,9 +52,10 @@ internal sealed class CodeGen
     private string _programEnd = "";
     private readonly Stack<FuncDecl> _inlining = new();
 
-    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote, int ramSize = 128)
+    public CodeGen(ProgramNode program, Resolver resolver, DiagnosticBag diag, CpuVariant variant, string[] sourceLines, int promote, int ramSize = 128, GpuCommandTable? gpuCommands = null)
     {
         _ramSize = ramSize;
+        _gpuCommands = gpuCommands ?? GpuCommandTable.Default;
         _program = program;
         _resolver = resolver;
         _diag = diag;
@@ -1656,11 +1658,30 @@ internal sealed class CodeGen
     /// <summary>OUT 6 = o código do comando (dispara a GPU).</summary>
     private void GpuCommand(Node at, GpuCommandKind kind)
     {
+        if (!GpuCode(at, kind, out int code))
+        {
+            return;
+        }
+
         int mark = _top;
         int t = AllocTemp(at);
-        Emit($"LDI {R(t)}, {(int)kind}");
+        Emit($"LDI {R(t)}, {code}");
         Emit($"OUT 6, {R(t)}");
         _top = mark;
+    }
+
+    /// <summary>O código do comando na tabela de comandos da GPU em uso (godot/gpu_commands.json, que o usuário pode editar).</summary>
+    private bool GpuCode(Node at, GpuCommandKind kind, out int code)
+    {
+        if (_gpuCommands.TryGetCode(kind, out byte found))
+        {
+            code = found;
+            return true;
+        }
+
+        code = 0;
+        Error(at, $"A tabela de comandos da GPU (gpu_commands.json) não tem o comando {kind.ToString().ToUpperInvariant()}.");
+        return false;
     }
 
     /// <summary>
@@ -1755,12 +1776,19 @@ internal sealed class CodeGen
             }
         }
 
+        if (!GpuCode(call, GpuCommandKind.Ccb, out int clearBuffer)
+            || !GpuCode(call, GpuCommandKind.Chr, out int putChar)
+            || !GpuCode(call, GpuCommandKind.Mbc, out int moveBuffer))
+        {
+            return;
+        }
+
         int mark = _top;
         int command = AllocTemp(call);
         int value = AllocTemp(call);
-        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Ccb}");
+        Emit($"LDI {R(command)}, {clearBuffer}");
         Emit($"OUT 6, {R(command)}");
-        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Chr}");
+        Emit($"LDI {R(command)}, {putChar}");
         int lastHigh = -1;
         int lastLow = -1;
         foreach (char c in text)
@@ -1782,7 +1810,7 @@ internal sealed class CodeGen
             Emit($"OUT 6, {R(command)}");
         }
 
-        Emit($"LDI {R(command)}, {(int)GpuCommandKind.Mbc}");
+        Emit($"LDI {R(command)}, {moveBuffer}");
         Emit($"OUT 6, {R(command)}");
         _top = mark;
     }

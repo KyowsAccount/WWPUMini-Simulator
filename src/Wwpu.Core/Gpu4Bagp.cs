@@ -48,6 +48,22 @@ public sealed class GpuCommandTable
 
     public static GpuCommandTable Default { get; } = CreateDefault();
 
+    /// <summary>O código (0..15) em que a tabela põe o comando; false se o comando não está na tabela.</summary>
+    public bool TryGetCode(GpuCommandKind kind, out byte code)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            if (_kinds[i] == kind)
+            {
+                code = (byte)i;
+                return true;
+            }
+        }
+
+        code = 0;
+        return false;
+    }
+
     public (GpuCommandKind Kind, string Name) Resolve(byte code)
     {
         int idx = code & 0x0F;
