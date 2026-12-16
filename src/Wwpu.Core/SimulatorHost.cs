@@ -128,7 +128,7 @@ public sealed class SimulatorHost
             Cpu.LoadProgram(result.Words);
             Cpu.Reset();
             ClearDisplaysAndTraces();
-            disassembledSource = string.Join("\n", Disassembler.DisassembleAll(result.Words));
+            disassembledSource = string.Join("\n", Disassembler.DisassembleAll(result.Words, null, Cpu.RamSize));
             StateChanged?.Invoke();
         }
         else
