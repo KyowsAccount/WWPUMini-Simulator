@@ -33,6 +33,9 @@ godot --headless --path godot -s ../scripts/ui_smoke.gd
 # Contraste do tema: texto >= 4,5:1; bordas de controles, campos e trilho do slider >= 3:1
 godot --headless --path godot -s ../scripts/check_ui_contrast.gd
 
+# Estabilidade: com um programa rodando, nenhum controle muda de tamanho ou de lugar (todas as abas, log aberto e fechado)
+godot --headless --path godot -s ../scripts/check_ui_estabilidade.gd
+
 # Execução pela cena real: Debug nos lotes, .hex com mapa de linhas, PM em qualquer base e pelo teclado,
 # campo IN com foco, arquivos alheios, nomes acessíveis (caminho absoluto do script; HOME temporário isola as preferências)
 HOME=$(mktemp -d) godot --headless --path godot -s "$PWD/scripts/ui_execucao.gd"
@@ -57,7 +60,7 @@ Para abrir e executar o simulador visual:
 - **Janela ou tela cheia:** `F11` ou a caixa **Tela cheia (F11)** na barra de cima alterna entre os dois modos; a escolha fica salva e o programa abre do mesmo jeito da próxima vez.
 - **Teclado na aba Programa:** `Enter` na coluna BP alterna o breakpoint; nas outras colunas leva o foco à linha do editor. Arquivos que abrem como programa: `.asm`, `.as`, `.c`, `.h`, `.py`, `.hex`.
 - **Tela de Lâmpadas (`16×16`):** escalas `1×1` (`16×16` lâmpadas) e `2×2` (`32×32` lâmpadas) trocáveis em tempo real, zoom inteiro (`8..32 px`), grade e brilho opcionais, painel recolhível do Buffer de Vídeo e stubs de caracteres/7 segmentos. Preferências salvas em `user://settings.cfg`.
-- **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU & Regs` (palavra 16b colorida, LEDs de flags + `q` 9b, `R0..R7` com `Ra/Rb/Rd`, `CFG` com modo bancada), `RAM` (`16×8` + ASCII, bancos de 256 bytes, busca e edição por duplo clique), `Programa (PM)` (páginas de 256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Rede (portas oficiais)), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
+- **Inspetor Central:** seletor global de base (`Decimal`, `Hexadecimal`, `Binário`, `Com sinal`), destaque `verde = escrito` / `azul = lido`, abas `CPU` (próxima instrução da PM em 16 lâmpadas com os campos marcados, o que o último passo fez em português com os valores reais, `R0..R7` em 8 lâmpadas cada com leitura e escrita marcadas, flags, última operação da ULA e `CFG` com modo bancada), `RAM` (`16×8` + ASCII, bancos de 256 bytes, busca e edição por duplo clique), `Programa (PM)` (páginas de 256 endereços, breakpoints por clique e ligação endereço ↔ linha), `Portas & Perif.` (`IN 1–5` com 8 chaves, `OUT 1–6` + histórico, GPU 4BAGP e Rede (portas oficiais)), `Estado completo` (tabela unificada + copiar como texto) e `Datapath` (diagrama conceitual da Figura 1).
 - **Trace:** log circular de 1000 linhas embaixo, com exportação em `.csv`. Começa recolhido (botão **Expandir**) para dar altura à tela de lâmpadas; a escolha fica salva.
 - **Teclado opcional:** marque `Teclado → IN 2` e use `W, A, S, D, T, Y, J, K` (bits `0..7`) com o editor sem foco.
 

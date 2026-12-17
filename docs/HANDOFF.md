@@ -160,7 +160,7 @@ Depois, baixe o zip, extraia a pasta inteira e abra `WWPUMiniSimulator.exe`: o `
 1. **CI a cada push:** `dotnet test` e os scripts Godot no GitHub Actions (hoje só o workflow de release roda os testes).
 2. **Painel "Problemas" ao vivo:** compilar/montar enquanto digita (com atraso).
 3. **"Executar até o cursor"** (Ctrl+F10) e breakpoint condicional.
-4. **Registradores como fileiras de 8 lâmpadas** (adiado a pedido).
+4. ~~Registradores como fileiras de 8 lâmpadas~~ (feito em 17/12/2026, ver seção 21).
 5. **Botão "inserir exemplo"** na janela F1; mais exemplos em C e Python.
 6. **`.gitignore` para `.uid`/`.import`** do Godot (ou commitá-los; Godot 4.4+ recomenda os `.uid`).
 7. **Compilador:** inteiros de 16 bits, vetores como argumento, `switch`, sub-rotinas compartilhadas, propagação de constantes mais forte, e um alvo para a V1 quando ela existir.
@@ -223,3 +223,8 @@ Sete achados; seis corrigidos, cada um com teste vermelho antes (o sétimo, o `C
 6. **Função do programa com nome de `print`/`puts`/`printf` chamada com texto:** erro que explica (antes "Expressão não suportada").
 7. **`CHR` em ASCII `(x1<<4)|x0` sem o aval do autor (regra do CLAUDE.md):** **não revertido**, porque o `print("Hello, World!")` pedido por ele depende de um formato; a decisão é do autor e foi perguntada de novo (A17 em `docs/DECISOES.md`). Se ele escolher outro formato, só mudam `Gpu4Bagp` (casos `Chr`/`Nmb`/`Nmd`), `CodeGen.GenPrint`/`GenNumber` e os testes `GpuCommandModelTests` e `CompilerGpuTests`.
 
+## 21. Aba CPU em lâmpadas e interface estável (17/12/2026, branch `claude/lampadas-e-estabilidade`)
+- A aba CPU desenha a próxima instrução, o último passo, os registradores e as flags em `godot/Scripts/CpuLampsView.cs`, um controle de altura fixa. A frase do último passo vem de `Wwpu.Core/StepExplainer.cs` (só lê o `StepTrace`; testes em `StepExplainerTests`).
+- Acima de 10 Hz a aba CPU redesenha a cada 100 ms e não marca leitura/escrita; pausado ou em clock baixo, marca tudo.
+- **Armadilha:** um `Label` cujo texto muda com o programa rodando muda a largura/altura mínima e faz a interface tremer (o da aba RAM inflava a janela inteira). Use `ClipText`, largura reservada ou desenhe o texto. `scripts/check_ui_estabilidade.gd` pega isso.
+- No Windows, 5 verificações do `ui_execucao.gd` já falhavam antes desta branch (arquivo temporário aberto para escrita ao soltar o `.hex`).
