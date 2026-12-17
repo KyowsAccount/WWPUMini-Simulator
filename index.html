@@ -3,187 +3,257 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WWPU Mini, uma CPU de 8 bits feita de redstone</title>
-  <meta name="description" content="A WWPU Mini é uma CPU de 8 bits projetada em redstone no Minecraft. Veja os programas rodando na tela de lâmpadas e baixe o simulador para Windows.">
+  <title>WWPU Mini, uma CPU de 8 bits construída com redstone</title>
+  <meta name="description" content="A WWPU Mini é uma CPU de 8 bits feita em redstone no Minecraft. Veja os programas dela numa tela de 256 lâmpadas, escreva o seu no navegador ou baixe o simulador para Windows.">
+  <link rel="canonical" href="https://kyowsaccount.github.io/WWPUMini-Simulator/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:url" content="https://kyowsaccount.github.io/WWPUMini-Simulator/">
-  <meta property="og:title" content="WWPU Mini, uma CPU de 8 bits feita de redstone">
-  <meta property="og:description" content="Veja os programas rodando na tela de lâmpadas e baixe o simulador para Windows.">
+  <meta property="og:title" content="WWPU Mini, uma CPU de 8 bits construída com redstone">
+  <meta property="og:description" content="Veja os programas dela numa tela de 256 lâmpadas, escreva o seu no navegador ou baixe o simulador para Windows.">
   <meta property="og:image" content="https://kyowsaccount.github.io/WWPUMini-Simulator/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#e4e2dd">
+  <meta name="theme-color" content="#111315">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" href="assets/lamp_on.png">
-  <link rel="preload" href="assets/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <link rel="preload" href="assets/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="estilo.css">
+  <script src="app.js" type="module"></script>
 </head>
 <body>
-  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
-  <header class="top wrap">
-    <a class="brand" href="./">
+  <header class="topo largura">
+    <a class="marca" href="./">
       <img src="assets/lamp_on.png" alt="" width="24" height="24">
       WWPU Mini
     </a>
     <nav aria-label="Seções">
-      <a href="#maquina">A máquina</a>
-      <a href="#instrucoes">Instruções</a>
       <a href="#programar">Programar</a>
+      <a href="#instrucoes">Instruções</a>
+      <a href="#por-dentro">Por dentro</a>
+      <a href="#baixar">Baixar</a>
       <a href="https://github.com/KyowsAccount/WWPUMini-Simulator">GitHub</a>
     </nav>
   </header>
 
   <main id="conteudo">
-    <section class="hero wrap">
-      <div class="hero-text">
-        <h1>Uma CPU de 8 bits feita de redstone</h1>
-        <p class="lead">ZeroFlagged projetou a WWPU Mini dentro do Minecraft. O simulador roda programas em assembly ou em um subconjunto de C e Python, e mostra cada registrador, cada flag e cada lâmpada acendendo.</p>
-        <div class="actions">
-          <a class="btn btn-main" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar para Windows</a>
-          <a class="btn" href="https://github.com/KyowsAccount/WWPUMini-Simulator">Ver o código</a>
+    <section class="inicio largura" aria-labelledby="titulo">
+      <div class="inicio-texto">
+        <h1 id="titulo">Uma CPU de 8&nbsp;bits construída com redstone</h1>
+        <p class="abertura">ZeroFlagged projetou a WWPU Mini dentro do Minecraft. O simulador roda os programas dela e mostra o resultado numa tela de 256 lâmpadas.</p>
+        <div class="acoes">
+          <a class="botao principal" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar para Windows</a>
+          <a class="botao" href="#programar">Programar no navegador</a>
         </div>
 
-        <h2 class="list-title" id="programas-titulo">Escolha um programa para a tela</h2>
-        <ul class="programs" id="programs" aria-labelledby="programas-titulo"></ul>
+        <h2 class="programas-titulo" id="programas-titulo">Escolha o que roda na tela</h2>
+        <ul class="programas" id="programas" aria-labelledby="programas-titulo"></ul>
       </div>
 
-      <figure class="machine">
-        <div class="housing">
-          <canvas id="screen" width="512" height="512" role="img" aria-label="Tela de 16 por 16 lâmpadas de redstone"></canvas>
-          <div class="readouts">
-            <div class="readout chars">
-              <span class="readout-name">Caracteres</span>
-              <output id="chars"></output>
-            </div>
-            <div class="readout">
-              <span class="readout-name">Número</span>
-              <output id="number"></output>
-            </div>
-            <div class="readout">
-              <span class="readout-name">Ciclo</span>
-              <output id="cycle">0</output>
-            </div>
+      <figure class="visor">
+        <div class="moldura">
+          <canvas class="lampadas" id="visor-tela" role="img" aria-label="Tela de 16 por 16 lâmpadas de redstone"></canvas>
+        </div>
+        <div class="displays">
+          <div class="display">
+            <span>Display de caracteres</span>
+            <output id="visor-caracteres">----------------</output>
+          </div>
+          <div class="display">
+            <span>Display de número</span>
+            <output id="visor-numero">000</output>
           </div>
         </div>
-        <div class="controls">
-          <button type="button" id="play">Pausar</button>
-          <input type="range" id="seek" min="0" max="1" value="0" aria-label="Quadro da execução">
-          <label class="speed">
-            <span>Velocidade</span>
-            <select id="speed">
-              <option value="0.5">0,5×</option>
-              <option value="1" selected>1×</option>
-              <option value="2">2×</option>
-              <option value="4">4×</option>
-            </select>
-          </label>
+        <div class="transporte">
+          <button type="button" id="visor-pausa">Pausar</button>
+          <input type="range" id="visor-posicao" min="0" max="1" value="0" aria-label="Posição na execução">
+          <span class="ciclo">ciclo <output id="visor-ciclo">0</output></span>
         </div>
-        <figcaption id="caption">Quadros gravados rodando os exemplos do repositório no núcleo do simulador.</figcaption>
-        <p class="error" id="error" hidden>Os programas não carregaram. Recarregue a página ou <a href="https://github.com/KyowsAccount/WWPUMini-Simulator/tree/main/examples/demos">veja as demos no GitHub</a>.</p>
-        <details class="source">
-          <summary>Código de <span id="source-name">01_sierpinski.asm</span></summary>
-          <pre tabindex="0"><code id="source"></code></pre>
-        </details>
+        <p class="falha" id="visor-falha" hidden>Os programas não carregaram. Recarregue a página ou <a href="https://github.com/KyowsAccount/WWPUMini-Simulator/tree/main/examples/demos">veja as demos no GitHub</a>.</p>
+        <figcaption>
+          Gravado no núcleo do simulador.
+          <button type="button" class="elo" id="visor-abrir">Abrir este programa no editor</button>
+        </figcaption>
       </figure>
     </section>
 
-    <section class="section wrap" id="maquina">
-      <div class="section-head">
-        <h2>A máquina</h2>
-        <p>Arquitetura Harvard, sem pipeline: o programa e os dados ficam em memórias separadas, e uma instrução termina antes de a próxima começar.</p>
+    <section class="secao largura" id="programar" aria-labelledby="programar-titulo">
+      <div class="secao-topo">
+        <h2 id="programar-titulo">Escreva um programa e rode aqui</h2>
+        <p>É o mesmo código em C# do simulador, compilado para o navegador. Ele aceita assembly e um subconjunto de C e de Python, com inteiros de 8 bits e sem recursão.</p>
       </div>
-      <div class="split">
-        <dl class="specs">
-          <div><dt>Dados</dt><dd>8 bits</dd></div>
-          <div><dt>Instrução</dt><dd>16 bits</dd></div>
-          <div><dt>Registradores</dt><dd>8, de R0 a R7</dd></div>
-          <div><dt>RAM</dt><dd>128 bytes</dd></div>
-          <div><dt>Entradas</dt><dd>5 portas</dd></div>
-          <div><dt>Saídas</dt><dd>6 portas</dd></div>
-          <div><dt>Flags</dt><dd>PF, NF, ZF, OF</dd></div>
-          <div><dt>Modos</dt><dd>8 bits de configuração</dd></div>
-        </dl>
-        <div class="variants">
-          <h3>Três variantes</h3>
-          <div class="variant">
-            <h4>Normal</h4>
-            <p>A CPU de base, com 20 instruções e portas de entrada e saída de uso geral.</p>
-          </div>
-          <div class="variant">
-            <h4>GPU</h4>
-            <p>Liga a 4BAGP às portas: tela de 16×16 lâmpadas, display de caracteres e display de número. A integração no hardware não foi terminada, e alguns comandos são provisórios no simulador.</p>
-          </div>
-          <div class="variant">
-            <h4>Network</h4>
-            <p>Acrescenta <code>STRX</code> e <code>LODX</code>, que acessam a RAM por um endereço calculado. A rede que daria nome à variante não foi concluída no hardware.</p>
+
+      <div class="bancada">
+        <div class="barra">
+          <fieldset class="linguagens">
+            <legend>Linguagem</legend>
+            <label><input type="radio" name="linguagem" value="asm" checked><span>Assembly</span></label>
+            <label><input type="radio" name="linguagem" value="c"><span>C</span></label>
+            <label><input type="radio" name="linguagem" value="py"><span>Python</span></label>
+          </fieldset>
+          <label class="campo exemplo">
+            <span>Exemplo</span>
+            <select id="exemplo"></select>
+          </label>
+          <label class="campo clock">
+            <span>Clock</span>
+            <input type="range" id="clock" min="0" max="100" step="any" value="18">
+            <output id="clock-valor"></output>
+          </label>
+          <div class="comandos">
+            <button type="button" class="botao principal" id="rodar">Rodar</button>
+            <button type="button" class="botao" id="passo">Passo</button>
+            <button type="button" class="botao" id="reiniciar">Reiniciar</button>
           </div>
         </div>
+
+        <div class="areas">
+          <div class="saida">
+            <div class="moldura">
+              <canvas class="lampadas" id="lab-tela" role="img" aria-label="Tela de lâmpadas do seu programa"></canvas>
+            </div>
+            <div class="displays">
+              <div class="display">
+                <span>Display de caracteres</span>
+                <output id="lab-caracteres">----------------</output>
+              </div>
+              <div class="display">
+                <span>Display de número</span>
+                <output id="lab-numero">000</output>
+              </div>
+            </div>
+          </div>
+
+          <div class="estado">
+            <div class="grupo">
+              <div class="grupo-topo">
+                <h3>Próxima instrução</h3>
+                <output id="mnemonico"></output>
+              </div>
+              <div class="bits palavra" id="palavra" aria-hidden="true"></div>
+            </div>
+            <dl class="contadores">
+              <div><dt>PC</dt><dd id="pc">0</dd></div>
+              <div><dt>Ciclo</dt><dd id="ciclos">0</dd></div>
+            </dl>
+            <div class="grupo">
+              <div class="grupo-topo"><h3>Registradores</h3></div>
+              <ul class="registradores" id="registradores"></ul>
+            </div>
+            <div class="grupo">
+              <div class="grupo-topo"><h3>Flags</h3></div>
+              <ul class="flags" id="flags"></ul>
+            </div>
+          </div>
+
+          <div class="editor">
+            <div class="numeros" aria-hidden="true"><div id="numeros"></div></div>
+            <div class="texto">
+              <div class="marcador" id="marcador" hidden></div>
+              <textarea id="fonte" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Código do programa"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <p class="situacao" id="situacao" role="status">Mude o código à vontade e aperte Rodar. O simulador só é baixado nesse momento.</p>
+        <details class="gerado" id="gerado" hidden>
+          <summary>Ver o assembly que o compilador gerou</summary>
+          <pre tabindex="0"><code id="gerado-codigo"></code></pre>
+        </details>
       </div>
+      <noscript><p class="falha">O editor precisa de JavaScript. O simulador para Windows funciona sem o navegador.</p></noscript>
     </section>
 
-    <section class="section wrap" id="instrucoes">
-      <div class="section-head">
-        <h2>As 23 instruções</h2>
-        <p>Cada instrução é uma palavra de 16 bits. Escolha uma e veja como o montador a escreve: lâmpada acesa é 1, apagada é 0.</p>
+    <section class="secao largura" id="instrucoes" aria-labelledby="instrucoes-titulo">
+      <div class="secao-topo">
+        <h2 id="instrucoes-titulo">Uma instrução cabe em 16 lâmpadas</h2>
+        <p>Acesa é 1, apagada é 0. Os cinco bits da direita dizem qual é a instrução, e o resto diz com quais registradores, portas ou números ela trabalha.</p>
       </div>
       <div class="isa">
-        <div class="isa-list" id="isa-list" role="group" aria-label="Instruções"></div>
-        <div class="isa-detail" aria-live="polite">
-          <div class="isa-top">
-            <code class="isa-example" id="isa-example"></code>
-            <code class="isa-bin" id="isa-bin"></code>
+        <div class="isa-lista" id="isa-lista" role="group" aria-label="As 23 instruções"></div>
+        <div class="isa-ficha moldura" aria-live="polite">
+          <div class="isa-topo">
+            <code id="isa-exemplo"></code>
+            <code class="isa-hex" id="isa-hex"></code>
           </div>
-          <div class="word" id="word"></div>
-          <dl class="isa-info">
-            <div><dt>Sintaxe</dt><dd><code id="isa-syntax"></code></dd></div>
-            <div><dt>O que faz</dt><dd id="isa-desc"></dd></div>
+          <div class="isa-palavra" id="isa-palavra"></div>
+          <dl class="isa-texto">
+            <div><dt>Sintaxe</dt><dd><code id="isa-sintaxe"></code></dd></div>
+            <div><dt>O que faz</dt><dd id="isa-descricao"></dd></div>
             <div><dt>Flags</dt><dd id="isa-flags"></dd></div>
           </dl>
         </div>
       </div>
     </section>
 
-    <section class="section wrap" id="programar">
-      <div class="section-head">
-        <h2>Escreva em assembly, C ou Python</h2>
-        <p>O simulador tem um compilador próprio: ele traduz um subconjunto de C e de Python (inteiros de 8 bits, sem recursão) para o assembly da WWPU, e você pode abrir o resultado e editar. Os três programas abaixo vêm na pasta de exemplos.</p>
-      </div>
-      <div class="code">
-        <div class="tabs" role="tablist" aria-label="Linguagem">
-          <button role="tab" id="tab-asm" aria-selected="true" aria-controls="code-panel" data-lang="asm">Assembly</button>
-          <button role="tab" id="tab-c" aria-selected="false" aria-controls="code-panel" tabindex="-1" data-lang="c">C</button>
-          <button role="tab" id="tab-py" aria-selected="false" aria-controls="code-panel" tabindex="-1" data-lang="py">Python</button>
+    <section class="secao largura" id="por-dentro" aria-labelledby="por-dentro-titulo">
+      <div class="dentro">
+        <div>
+          <div class="secao-topo">
+            <h2 id="por-dentro-titulo">Por dentro</h2>
+            <p>A arquitetura é Harvard e não tem pipeline: programa e dados ficam em memórias separadas, e uma instrução termina antes de a próxima começar.</p>
+          </div>
+          <dl class="ficha">
+            <div><dt>Dados</dt><dd>8 bits</dd></div>
+            <div><dt>Instrução</dt><dd>16 bits</dd></div>
+            <div><dt>Registradores</dt><dd>8, de R0 a R7</dd></div>
+            <div><dt>RAM</dt><dd>128 bytes</dd></div>
+            <div><dt>Entradas</dt><dd>5 portas</dd></div>
+            <div><dt>Saídas</dt><dd>6 portas</dd></div>
+            <div><dt>Flags</dt><dd>PF, NF, ZF e OF</dd></div>
+            <div><dt>Configuração</dt><dd>8 bits, definidos pelo <code>CFG</code></dd></div>
+          </dl>
         </div>
-        <div id="code-panel" role="tabpanel" aria-labelledby="tab-asm">
-          <pre tabindex="0"><code id="code-text"></code></pre>
-          <p class="code-result" id="code-result"></p>
+        <div class="variantes">
+          <h3>A mesma CPU em três versões</h3>
+          <div class="variante">
+            <h4>Normal</h4>
+            <p>A base: 20 instruções e portas de entrada e saída de uso geral.</p>
+          </div>
+          <div class="variante">
+            <h4>GPU</h4>
+            <p>Liga a 4BAGP às portas, com a tela de 16×16 lâmpadas, um display de caracteres e um de número. A integração no hardware não foi terminada, e alguns comandos ainda são provisórios no simulador.</p>
+          </div>
+          <div class="variante">
+            <h4>Network</h4>
+            <p>Acrescenta <code>STRX</code> e <code>LODX</code>, que acessam a RAM por um endereço calculado. A rede que dá nome à variante não foi concluída no hardware.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="section wrap download" id="baixar">
-      <div class="section-head">
-        <h2>Rode no seu computador</h2>
-        <p>Versão 1.0.0 para Windows, 70 MB. Não precisa instalar o .NET nem o Godot.</p>
-        <a class="btn btn-main" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar para Windows</a>
+    <section class="secao largura" id="baixar" aria-labelledby="baixar-titulo">
+      <div class="baixar-topo">
+        <div class="secao-topo">
+          <h2 id="baixar-titulo">O simulador completo</h2>
+          <p>No app você ainda vê a RAM, as portas e o log de execução, e pode parar o programa num breakpoint. É um zip de 70 MB para Windows, e não precisa instalar o .NET nem o Godot.</p>
+        </div>
+        <a class="botao principal" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar a versão 1.0.0</a>
       </div>
-      <ol class="steps">
-        <li>Extraia a pasta inteira do zip. O <code>.exe</code> e o <code>.pck</code> precisam ficar juntos.</li>
+      <figure class="captura">
+        <img src="assets/simulador-1256.webp" srcset="assets/simulador-1256.webp 1256w, assets/simulador-2512.webp 2512w" sizes="(max-width: 1264px) calc(100vw - 32px), 1200px" width="1256" height="662" loading="lazy" decoding="async" alt="Janela do WWPU Mini Simulator: à esquerda o triângulo de Sierpinski nas lâmpadas, no meio o estado da CPU e à direita o programa em assembly.">
+        <figcaption>O simulador depois de rodar <code>01_sierpinski.asm</code></figcaption>
+      </figure>
+      <ol class="passos">
+        <li>Extraia o zip inteiro numa pasta. O <code>.exe</code> e o <code>.pck</code> precisam ficar juntos.</li>
         <li>Abra o <code>WWPUMiniSimulator.exe</code>.</li>
-        <li>Em <strong>Variante</strong>, escolha <strong>GPU</strong> para usar a tela de lâmpadas.</li>
+        <li>Em <strong>Variante</strong>, escolha <strong>GPU</strong> para ligar a tela de lâmpadas.</li>
         <li>Clique em <strong>Abrir...</strong>, escolha um arquivo de <code>examples/demos</code> e aperte <kbd>Espaço</kbd>.</li>
-        <li>Arraste o controle de clock para perto de 1000 Hz. No padrão, 0,14 Hz, a tela demora muito para mudar.</li>
+        <li>Leve o <strong>Clock</strong> para perto de 1000 Hz. No padrão, 0,14 Hz, a tela demora muito para mudar.</li>
       </ol>
     </section>
   </main>
 
-  <footer class="foot wrap">
+  <footer class="rodape largura">
     <p>WWPU quer dizer Whiskworks Processing Unit. CPU projetada em redstone por ZeroFlagged. Projeto independente, sem vínculo com a Mojang ou a Microsoft.</p>
     <ul>
-      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator">Repositório</a></li>
-      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/docs/WWPU_Mini_Technical_Report.md">Relatório técnico (em inglês)</a></li>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator">Código-fonte</a></li>
       <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/docs/TUTORIAL_C_PYTHON.md">Tutorial de C e Python</a></li>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/docs/WWPU_Mini_Technical_Report.md">Relatório técnico, em inglês</a></li>
       <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/LICENSE">Licença MIT</a></li>
     </ul>
   </footer>
