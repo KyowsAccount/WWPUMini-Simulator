@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WWPU Mini, uma CPU de 8 bits feita de redstone</title>
+  <meta name="description" content="A WWPU Mini é uma CPU de 8 bits projetada em redstone no Minecraft. Veja os programas rodando na tela de lâmpadas e baixe o simulador para Windows.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://kyowsaccount.github.io/WWPUMini-Simulator/">
+  <meta property="og:title" content="WWPU Mini, uma CPU de 8 bits feita de redstone">
+  <meta property="og:description" content="Veja os programas rodando na tela de lâmpadas e baixe o simulador para Windows.">
+  <meta property="og:image" content="https://kyowsaccount.github.io/WWPUMini-Simulator/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#e4e2dd">
+  <link rel="icon" type="image/png" href="assets/lamp_on.png">
+  <link rel="preload" href="assets/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="top wrap">
+    <a class="brand" href="./">
+      <img src="assets/lamp_on.png" alt="" width="24" height="24">
+      WWPU Mini
+    </a>
+    <nav aria-label="Seções">
+      <a href="#maquina">A máquina</a>
+      <a href="#instrucoes">Instruções</a>
+      <a href="#programar">Programar</a>
+      <a href="https://github.com/KyowsAccount/WWPUMini-Simulator">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="conteudo">
+    <section class="hero wrap">
+      <div class="hero-text">
+        <h1>Uma CPU de 8 bits feita de redstone</h1>
+        <p class="lead">ZeroFlagged projetou a WWPU Mini dentro do Minecraft. O simulador roda programas em assembly ou em um subconjunto de C e Python, e mostra cada registrador, cada flag e cada lâmpada acendendo.</p>
+        <div class="actions">
+          <a class="btn btn-main" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar para Windows</a>
+          <a class="btn" href="https://github.com/KyowsAccount/WWPUMini-Simulator">Ver o código</a>
+        </div>
+
+        <h2 class="list-title" id="programas-titulo">Escolha um programa para a tela</h2>
+        <ul class="programs" id="programs" aria-labelledby="programas-titulo"></ul>
+      </div>
+
+      <figure class="machine">
+        <div class="housing">
+          <canvas id="screen" width="512" height="512" role="img" aria-label="Tela de 16 por 16 lâmpadas de redstone"></canvas>
+          <div class="readouts">
+            <div class="readout chars">
+              <span class="readout-name">Caracteres</span>
+              <output id="chars"></output>
+            </div>
+            <div class="readout">
+              <span class="readout-name">Número</span>
+              <output id="number"></output>
+            </div>
+            <div class="readout">
+              <span class="readout-name">Ciclo</span>
+              <output id="cycle">0</output>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button type="button" id="play">Pausar</button>
+          <input type="range" id="seek" min="0" max="1" value="0" aria-label="Quadro da execução">
+          <label class="speed">
+            <span>Velocidade</span>
+            <select id="speed">
+              <option value="0.5">0,5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+        </div>
+        <figcaption id="caption">Quadros gravados rodando os exemplos do repositório no núcleo do simulador.</figcaption>
+        <p class="error" id="error" hidden>Os programas não carregaram. Recarregue a página ou <a href="https://github.com/KyowsAccount/WWPUMini-Simulator/tree/main/examples/demos">veja as demos no GitHub</a>.</p>
+        <details class="source">
+          <summary>Código de <span id="source-name">01_sierpinski.asm</span></summary>
+          <pre tabindex="0"><code id="source"></code></pre>
+        </details>
+      </figure>
+    </section>
+
+    <section class="section wrap" id="maquina">
+      <div class="section-head">
+        <h2>A máquina</h2>
+        <p>Arquitetura Harvard, sem pipeline: o programa e os dados ficam em memórias separadas, e uma instrução termina antes de a próxima começar.</p>
+      </div>
+      <div class="split">
+        <dl class="specs">
+          <div><dt>Dados</dt><dd>8 bits</dd></div>
+          <div><dt>Instrução</dt><dd>16 bits</dd></div>
+          <div><dt>Registradores</dt><dd>8, de R0 a R7</dd></div>
+          <div><dt>RAM</dt><dd>128 bytes</dd></div>
+          <div><dt>Entradas</dt><dd>5 portas</dd></div>
+          <div><dt>Saídas</dt><dd>6 portas</dd></div>
+          <div><dt>Flags</dt><dd>PF, NF, ZF, OF</dd></div>
+          <div><dt>Modos</dt><dd>8 bits de configuração</dd></div>
+        </dl>
+        <div class="variants">
+          <h3>Três variantes</h3>
+          <div class="variant">
+            <h4>Normal</h4>
+            <p>A CPU de base, com 20 instruções e portas de entrada e saída de uso geral.</p>
+          </div>
+          <div class="variant">
+            <h4>GPU</h4>
+            <p>Liga a 4BAGP às portas: tela de 16×16 lâmpadas, display de caracteres e display de número. A integração no hardware não foi terminada, e alguns comandos são provisórios no simulador.</p>
+          </div>
+          <div class="variant">
+            <h4>Network</h4>
+            <p>Acrescenta <code>STRX</code> e <code>LODX</code>, que acessam a RAM por um endereço calculado. A rede que daria nome à variante não foi concluída no hardware.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="instrucoes">
+      <div class="section-head">
+        <h2>As 23 instruções</h2>
+        <p>Cada instrução é uma palavra de 16 bits. Escolha uma e veja como o montador a escreve: lâmpada acesa é 1, apagada é 0.</p>
+      </div>
+      <div class="isa">
+        <div class="isa-list" id="isa-list" role="group" aria-label="Instruções"></div>
+        <div class="isa-detail" aria-live="polite">
+          <div class="isa-top">
+            <code class="isa-example" id="isa-example"></code>
+            <code class="isa-bin" id="isa-bin"></code>
+          </div>
+          <div class="word" id="word"></div>
+          <dl class="isa-info">
+            <div><dt>Sintaxe</dt><dd><code id="isa-syntax"></code></dd></div>
+            <div><dt>O que faz</dt><dd id="isa-desc"></dd></div>
+            <div><dt>Flags</dt><dd id="isa-flags"></dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="programar">
+      <div class="section-head">
+        <h2>Escreva em assembly, C ou Python</h2>
+        <p>O simulador tem um compilador próprio: ele traduz um subconjunto de C e de Python (inteiros de 8 bits, sem recursão) para o assembly da WWPU, e você pode abrir o resultado e editar. Os três programas abaixo vêm na pasta de exemplos.</p>
+      </div>
+      <div class="code">
+        <div class="tabs" role="tablist" aria-label="Linguagem">
+          <button role="tab" id="tab-asm" aria-selected="true" aria-controls="code-panel" data-lang="asm">Assembly</button>
+          <button role="tab" id="tab-c" aria-selected="false" aria-controls="code-panel" tabindex="-1" data-lang="c">C</button>
+          <button role="tab" id="tab-py" aria-selected="false" aria-controls="code-panel" tabindex="-1" data-lang="py">Python</button>
+        </div>
+        <div id="code-panel" role="tabpanel" aria-labelledby="tab-asm">
+          <pre tabindex="0"><code id="code-text"></code></pre>
+          <p class="code-result" id="code-result"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap download" id="baixar">
+      <div class="section-head">
+        <h2>Rode no seu computador</h2>
+        <p>Versão 1.0.0 para Windows, 70 MB. Não precisa instalar o .NET nem o Godot.</p>
+        <a class="btn btn-main" href="https://github.com/KyowsAccount/WWPUMini-Simulator/releases/download/Simulator/WWPUMiniSimulator-windows-v1.0.0.zip">Baixar para Windows</a>
+      </div>
+      <ol class="steps">
+        <li>Extraia a pasta inteira do zip. O <code>.exe</code> e o <code>.pck</code> precisam ficar juntos.</li>
+        <li>Abra o <code>WWPUMiniSimulator.exe</code>.</li>
+        <li>Em <strong>Variante</strong>, escolha <strong>GPU</strong> para usar a tela de lâmpadas.</li>
+        <li>Clique em <strong>Abrir...</strong>, escolha um arquivo de <code>examples/demos</code> e aperte <kbd>Espaço</kbd>.</li>
+        <li>Arraste o controle de clock para perto de 1000 Hz. No padrão, 0,14 Hz, a tela demora muito para mudar.</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot wrap">
+    <p>WWPU quer dizer Whiskworks Processing Unit. CPU projetada em redstone por ZeroFlagged. Projeto independente, sem vínculo com a Mojang ou a Microsoft.</p>
+    <ul>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator">Repositório</a></li>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/docs/WWPU_Mini_Technical_Report.md">Relatório técnico (em inglês)</a></li>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/docs/TUTORIAL_C_PYTHON.md">Tutorial de C e Python</a></li>
+      <li><a href="https://github.com/KyowsAccount/WWPUMini-Simulator/blob/main/LICENSE">Licença MIT</a></li>
+    </ul>
+  </footer>
+</body>
+</html>
