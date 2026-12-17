@@ -42,8 +42,12 @@ public partial class Main
         {
             _effectiveHz = 0.0;
             UpdateEffectiveHzLabel();
+            // rodando rápido o realce é espaçado; ao parar ele tem que ficar na instrução certa
+            _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
         }
 
+        // o botão guarda a maior largura que já teve: se encolhesse, a barra inteira andaria a cada Executar/Pausar
+        _runPauseButton.CustomMinimumSize = new Vector2(Math.Max(_runPauseButton.CustomMinimumSize.X, _runPauseButton.Size.X), 0);
         _runPauseButton.Text = running ? "Pausar (Espaço)" : "Executar (Espaço)";
         UpdateRunState();
     }

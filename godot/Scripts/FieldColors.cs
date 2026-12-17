@@ -14,13 +14,4 @@ public static class FieldColors
         FieldKind.Immediate or FieldKind.Target or FieldKind.RamAddress or FieldKind.State => "#f6c177",
         _ => "#98a1aa"
     };
-
-    public static string Name(FieldKind kind) => kind switch
-    {
-        FieldKind.Opcode => "azul",
-        FieldKind.RegA or FieldKind.Port or FieldKind.Flag or FieldKind.Mode => "ciano",
-        FieldKind.RegB => "laranja",
-        FieldKind.RegD => "verde",
-        _ => "amarelo"
-    };
 }

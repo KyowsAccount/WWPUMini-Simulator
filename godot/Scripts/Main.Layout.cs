@@ -177,7 +177,7 @@ public partial class Main
         _realTimeButton = new Button { Text = "Tempo real (7 s)", TooltipText = "Ajusta o clock para o do hardware: uma instrução a cada 7 segundos (1/7 Hz)." };
         _realTimeButton.Pressed += OnRealTimePressed;
 
-        _effectiveHzLabel = new Label { Text = "Efetivo: 0 Hz" };
+        _effectiveHzLabel = new Label { Text = "Efetivo: 0 Hz", CustomMinimumSize = new Vector2(152, 0) };
         _effectiveHzLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         _pulseLamp = new PulseLamp { SizeFlagsVertical = SizeFlags.ShrinkCenter };
@@ -185,7 +185,7 @@ public partial class Main
         {
             Text = "Pausada",
             ThemeTypeVariation = UiThemeFactory.Caption,
-            CustomMinimumSize = new Vector2(68, 0)
+            CustomMinimumSize = new Vector2(80, 0)
         };
         row1.AddChild(_pulseLamp);
         row1.AddChild(new Label { Text = "WWPU Mini", ThemeTypeVariation = UiThemeFactory.Brand });

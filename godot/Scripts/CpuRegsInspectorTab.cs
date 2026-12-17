@@ -1,40 +1,26 @@
 using System;
-using System.Linq;
 using Godot;
 using Wwpu.Core;
 
 namespace Wwpu.GodotApp;
 
 /// <summary>
-/// Aba central "CPU &amp; Regs": CPU interna (PC, palavra 16b colorida, ciclos/Hz),
-/// Flags (LEDs + última ALU + aviso FlagsLock), Registradores R0–R7 (Ra/Rb/Rd) e CFG (modo bancada).
+/// Aba central "CPU": próxima instrução, último passo, registradores e flags em lâmpadas (<see cref="CpuLampsView"/>),
+/// contadores, última operação da ULA e CFG (modo bancada).
 /// </summary>
 public partial class CpuRegsInspectorTab : ScrollContainer
 {
+    /// <summary>Com o programa correndo, os valores são redesenhados neste intervalo, para dar tempo de ler.</summary>
+    private const ulong ReadableIntervalMs = 100;
+
     private SimulatorHost _host = null!;
     private bool _isRunning;
     private NumberBase _base = NumberBase.Hexadecimal;
-    private double _effectiveHz;
+    private ulong _lastRefreshMs;
 
-    // CPU Interna
-    private Label _pcLabel = null!;
-    private Label _stateLabel = null!;
+    private CpuLampsView _lamps = null!;
     private Label _countersLabel = null!;
-    private Label _mnemonicLabel = null!;
-    private RichTextLabel _wordBitsLabel = null!;
-    private Label _fieldLegendLabel = null!;
-
-    // Flags & ALU
-    private readonly PanelContainer[] _flagPanels = new PanelContainer[6];
-    private readonly Label[] _flagValueLabels = new Label[6];
-    private Label _flagsLockWarnLabel = null!;
     private Label _aluDetailLabel = null!;
-
-    // Registradores R0..R7
-    private readonly PanelContainer[] _regPanels = new PanelContainer[WwpuCpu.RegisterCount];
-    private readonly Label[] _regValueLabels = new Label[WwpuCpu.RegisterCount];
-    private readonly Label[] _regRoleLabels = new Label[WwpuCpu.RegisterCount];
-    private Label _r0StateLabel = null!;
 
     // CFG
     private CheckBox _benchModeCheck = null!;
@@ -47,148 +33,89 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         Name = "CPU & Regs";
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
+        HorizontalScrollMode = ScrollMode.Disabled;
 
         VBoxContainer root = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         root.AddThemeConstantOverride("separation", 8);
         AddChild(root);
 
-        root.AddChild(BuildCpuSection());
-        root.AddChild(BuildFlagsSection());
-        root.AddChild(BuildRegistersSection());
+        _lamps = new CpuLampsView();
+        _lamps.Initialize();
+        root.AddChild(_lamps);
+
+        // textos que mudam a cada instrução: cortados, para o comprimento deles não mexer no layout
+        _countersLabel = new Label
+        {
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Pass
+        };
+        _countersLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
+        root.AddChild(_countersLabel);
+
+        VBoxContainer aluBody = InspectorSection.Create("Última operação da ULA", out VBoxContainer aluContainer);
+        _aluDetailLabel = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            ClipText = true,
+            CustomMinimumSize = new Vector2(0, 76)
+        };
+        aluBody.AddChild(_aluDetailLabel);
+        root.AddChild(aluContainer);
+
         root.AddChild(BuildCfgSection());
     }
 
-    public void RefreshView(NumberBase numberBase, bool isRunning, double effectiveHz)
+    /// <param name="fast">Programa correndo rápido demais para acompanhar instrução por instrução.</param>
+    public void RefreshView(NumberBase numberBase, bool isRunning, double effectiveHz, bool fast)
     {
+        ulong now = Time.GetTicksMsec();
+        if (fast && numberBase == _base && now - _lastRefreshMs < ReadableIntervalMs)
+        {
+            return;
+        }
+
+        _lastRefreshMs = now;
         _base = numberBase;
         _isRunning = isRunning;
-        _effectiveHz = effectiveHz;
 
         CpuSnapshot snap = _host.Cpu.Snapshot();
         StepTrace? last = _host.LastTrace;
-        RefreshCpuSection(snap);
-        RefreshFlagsSection(snap, last);
-        RefreshRegistersSection(snap, last);
-        RefreshCfgSection(snap, last);
-    }
+        var labels = _host.GetReverseLabels();
 
-    private VBoxContainer BuildCpuSection()
-    {
-        VBoxContainer body = InspectorSection.Create("CPU interna", out VBoxContainer container);
-
-        HBoxContainer rowTop = new HBoxContainer();
-        rowTop.AddThemeConstantOverride("separation", 12);
-        _pcLabel = new Label();
-        _stateLabel = new Label();
-        rowTop.AddChild(_pcLabel);
-        rowTop.AddChild(_stateLabel);
-        body.AddChild(rowTop);
-
-        _countersLabel = new Label();
-        _countersLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        body.AddChild(_countersLabel);
-
-        _mnemonicLabel = new Label();
-        body.AddChild(_mnemonicLabel);
-
-        _wordBitsLabel = new RichTextLabel
+        string position = $"PC {NumberFormatter.FormatAddress(snap.Pc, _base)}";
+        if (snap.Halted)
         {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        body.AddChild(_wordBitsLabel);
-
-        _fieldLegendLabel = new Label();
-        _fieldLegendLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-        _fieldLegendLabel.AddThemeFontSizeOverride("font_size", 11);
-        _fieldLegendLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddChild(_fieldLegendLabel);
-
-        return container;
-    }
-
-    private VBoxContainer BuildFlagsSection()
-    {
-        VBoxContainer body = InspectorSection.Create("Flags e última ALU", out VBoxContainer container);
-
-        HBoxContainer ledRow = new HBoxContainer();
-        ledRow.AddThemeConstantOverride("separation", 6);
-        string[] names = new string[] { "OF", "!OF", "ZF", "!ZF", "PF", "NF" };
-        for (int i = 0; i < 6; i++)
+            position += "   parou no HLT";
+        }
+        else if (_host.GetCurrentPcLine1Based() is int line)
         {
-            PanelContainer led = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            VBoxContainer col = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            Label nameLbl = new Label { Text = names[i], HorizontalAlignment = HorizontalAlignment.Center };
-            nameLbl.AddThemeFontSizeOverride("font_size", 11);
-            nameLbl.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
-            Label valLbl = new Label { Text = "0", HorizontalAlignment = HorizontalAlignment.Center };
-            col.AddChild(nameLbl);
-            col.AddChild(valLbl);
-            led.AddChild(col);
-            ledRow.AddChild(led);
-
-            _flagPanels[i] = led;
-            _flagValueLabels[i] = valLbl;
+            position += $"   linha {line}";
         }
 
-        body.AddChild(ledRow);
-
-        _flagsLockWarnLabel = new Label
+        string explanation;
+        if (fast)
         {
-            Visible = false,
-            Text = "AVISO: FlagsLock ativo — instruções ALU não atualizam os flags armazenados."
-        };
-        _flagsLockWarnLabel.AddThemeColorOverride("font_color", UiThemeFactory.AccentWarnAmber);
-        _flagsLockWarnLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddChild(_flagsLockWarnLabel);
-
-        _aluDetailLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        body.AddChild(_aluDetailLabel);
-
-        return container;
-    }
-
-    private VBoxContainer BuildRegistersSection()
-    {
-        VBoxContainer body = InspectorSection.Create("Registradores (R0–R7)", out VBoxContainer container);
-
-        _r0StateLabel = new Label();
-        _r0StateLabel.AddThemeFontSizeOverride("font_size", 11);
-        body.AddChild(_r0StateLabel);
-
-        GridContainer grid = new GridContainer
+            explanation = "Rodando. Pause (Espaço) ou desça o clock para acompanhar cada instrução.";
+        }
+        else if (last is null)
         {
-            Columns = 2,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        grid.AddThemeConstantOverride("h_separation", 8);
-        grid.AddThemeConstantOverride("v_separation", 4);
-
-        for (int r = 0; r < WwpuCpu.RegisterCount; r++)
+            explanation = "Aperte Passo (F10) e aqui aparece o que a instrução fez.";
+        }
+        else
         {
-            PanelContainer cell = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            HBoxContainer row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 6);
-
-            Label nameLbl = new Label { Text = $"R{r}", CustomMinimumSize = new Vector2(28, 0) };
-            Label valLbl = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            Label roleLbl = new Label { HorizontalAlignment = HorizontalAlignment.Right };
-            roleLbl.AddThemeFontSizeOverride("font_size", 11);
-
-            row.AddChild(nameLbl);
-            row.AddChild(valLbl);
-            row.AddChild(roleLbl);
-            cell.AddChild(row);
-            grid.AddChild(cell);
-
-            _regPanels[r] = cell;
-            _regValueLabels[r] = valLbl;
-            _regRoleLabels[r] = roleLbl;
+            explanation = StepExplainer.Describe(last, _base, labels);
         }
 
-        body.AddChild(grid);
-        return container;
+        string mnemonic = Disassembler.Disassemble(Isa.Decode(snap.ProgramMemory[snap.Pc]), labels);
+        _lamps.Display(snap, mnemonic, position, explanation, _base, fast ? null : last);
+
+        string hzText = effectiveHz > 0.0 ? $"{effectiveHz:0.0} Hz" : "0 Hz";
+        _countersLabel.Text = $"Ciclos: {snap.Cycles}   |   Instruções: {snap.Instructions}   |   Efetivo: {hzText}";
+        _countersLabel.TooltipText = _countersLabel.Text;
+
+        RefreshAluDetail();
+        RefreshCfgSection(snap, fast ? null : last);
     }
 
     private VBoxContainer BuildCfgSection()
@@ -241,47 +168,8 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         return container;
     }
 
-    private void RefreshCpuSection(CpuSnapshot snap)
+    private void RefreshAluDetail()
     {
-        ushort word = snap.ProgramMemory[snap.Pc];
-        DecodedInstruction decoded = Isa.Decode(word);
-        string disasm = Disassembler.Disassemble(decoded, _host.GetReverseLabels());
-
-        _pcLabel.Text = $"PC: {NumberFormatter.FormatAddress(snap.Pc, _base)} (0x{snap.Pc:X2})";
-        _stateLabel.Text = snap.Halted ? "Estado: HALT (HLT)" : (_isRunning ? "Estado: Executando" : "Estado: Pausada");
-        _stateLabel.AddThemeColorOverride("font_color", snap.Halted ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextPrimary);
-
-        string hzText = _effectiveHz > 0.0 ? $"{_effectiveHz:0.0} Hz" : "0 Hz";
-        _countersLabel.Text = $"Ciclos: {snap.Cycles}   |   Instruções: {snap.Instructions}   |   Efetivo: {hzText}";
-        _mnemonicLabel.Text = $"Decodificada: {disasm}   (0x{word:X4})";
-        _wordBitsLabel.Text = $"Palavra 16b: {FormatColoredInstructionBits(word, decoded)}";
-        _fieldLegendLabel.Text = FormatFieldLegend(decoded.Format);
-    }
-
-    private void RefreshFlagsSection(CpuSnapshot snap, StepTrace? last)
-    {
-        bool[] values = new bool[]
-        {
-            snap.Flags.Of,
-            snap.Flags.NotOf,
-            snap.Flags.Zf,
-            snap.Flags.NotZf,
-            snap.Flags.Pf,
-            snap.Flags.Nf
-        };
-        bool updated = last?.Alu is { FlagsUpdated: true };
-
-        for (int i = 0; i < 6; i++)
-        {
-            _flagValueLabels[i].Text = values[i] ? "1" : "0";
-            Color color = updated
-                ? UiThemeFactory.AccentWriteGreen
-                : (values[i] ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
-            _flagValueLabels[i].AddThemeColorOverride("font_color", color);
-        }
-
-        _flagsLockWarnLabel.Visible = CfgBits.IsOn(snap.Cfg, CfgMode.FlagsLock);
-
         StepTrace? aluStep = _host.LastAluTrace;
         if (aluStep?.Alu is AluTrace alu)
         {
@@ -290,7 +178,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
                 : "-";
             string satText = alu.Saturated ? " [SATURADO SafeMode]" : string.Empty;
             _aluDetailLabel.Text =
-                $"Última ALU (#{aluStep.Cycle} {alu.Operation}): A={NumberFormatter.FormatByte(alu.InputA, _base)}, " +
+                $"#{aluStep.Cycle} {alu.Operation}: A={NumberFormatter.FormatByte(alu.InputA, _base)}, " +
                 $"B={NumberFormatter.FormatByte(alu.InputB, _base)}, " +
                 $"q(9b)={NumberFormatter.FormatBinary9(alu.RawResult)}, " +
                 $"r={NumberFormatter.FormatByte(alu.ByteResult, _base)}, " +
@@ -298,56 +186,7 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         }
         else
         {
-            _aluDetailLabel.Text = "Última ALU: nenhuma operação executada desde o Reset.";
-        }
-    }
-
-    private void RefreshRegistersSection(CpuSnapshot snap, StepTrace? last)
-    {
-        bool zeroReg = CfgBits.IsOn(snap.Cfg, CfgMode.ZeroReg);
-        _r0StateLabel.Text = zeroReg
-            ? $"Estado de R0: ZeroReg ATIVO (leitura=0, byte guardado={NumberFormatter.FormatByte(snap.Registers[0], _base)})"
-            : "Estado de R0: Normal (leitura/escrita comum)";
-        _r0StateLabel.AddThemeColorOverride("font_color", zeroReg ? UiThemeFactory.AccentWarnAmber : UiThemeFactory.TextMuted);
-
-        (int? ra, int? rb, int? rd) = RegisterRoles.Of(last);
-        for (int r = 0; r < WwpuCpu.RegisterCount; r++)
-        {
-            byte raw = snap.Registers[r];
-            string formatted = _base == NumberBase.Hexadecimal
-                ? $"{NumberFormatter.FormatByte(raw, _base)} ({raw})"
-                : $"{NumberFormatter.FormatByte(raw, _base)} (0x{raw:X2})";
-            _regValueLabels[r].Text = formatted;
-
-            string roles = string.Empty;
-            if (ra == r) roles += "[Ra]";
-            if (rb == r) roles += "[Rb]";
-            if (rd == r) roles += "[Rd]";
-            _regRoleLabels[r].Text = roles;
-
-            bool isWritten = last?.RegisterWrite is { Index: var wi, Applied: var wa, R0Latched: var r0L }
-                && ((wi == r && wa) || (r == 0 && r0L));
-            bool isWriteBlocked = last?.RegisterWrite is { Index: var wbi, Applied: false } && wbi == r;
-            bool isRead = false;
-            if (last is not null)
-            {
-                foreach (RegisterRead rr in last.RegisterReads)
-                {
-                    if (rr.Index == r)
-                    {
-                        isRead = true;
-                        break;
-                    }
-                }
-            }
-
-            Color textColor = UiThemeFactory.TextPrimary;
-            if (isWritten) textColor = UiThemeFactory.AccentWriteGreen;
-            else if (isWriteBlocked) textColor = UiThemeFactory.AccentWarnAmber;
-            else if (isRead) textColor = UiThemeFactory.AccentReadBlue;
-
-            _regValueLabels[r].AddThemeColorOverride("font_color", textColor);
-            _regRoleLabels[r].AddThemeColorOverride("font_color", textColor);
+            _aluDetailLabel.Text = "Nenhuma operação desde o Reiniciar.";
         }
     }
 
@@ -383,16 +222,4 @@ public partial class CpuRegsInspectorTab : ScrollContainer
         }
     }
 
-    private static string FormatColoredInstructionBits(ushort word, DecodedInstruction d)
-    {
-        string bits = Convert.ToString(word, 2).PadLeft(16, '0');
-        return string.Join(" ", Array.ConvertAll(
-            Isa.FieldSpans(d.Format).ToArray(),
-            span => $"[color={FieldColors.Hex(span.Kind)}]{bits.Substring(15 - span.Hi, span.Hi - span.Lo + 1)}[/color]"));
-    }
-
-    private static string FormatFieldLegend(InstructionFormat format) =>
-        "Campos: " + string.Join(" | ", Isa.FieldSpans(format).Reverse()
-            .Where(span => span.Kind != FieldKind.Unused)
-            .Select(span => $"[{span.Hi}:{span.Lo}]={span.Name} ({FieldColors.Name(span.Kind)})"));
 }

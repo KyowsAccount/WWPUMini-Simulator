@@ -69,6 +69,10 @@ public partial class Main : Control
     private long _hzWindowSteps;
     private double _effectiveHz;
     private byte _keyboardIn2Mask;
+    private ulong _lastPcHighlightMs;
+
+    /// <summary>Acima de ~10 instruções por segundo não dá para ler cada passo: a UI mostra o estado em ritmo legível.</summary>
+    private bool RunningFast => _running && _settings.ClockHz > 10.0;
 
     public override void _Ready()
     {
@@ -181,7 +185,7 @@ public partial class Main : Control
             UpdateEffectiveHzLabel();
             if (_centerTabs.GetCurrentTabControl() == _cpuRegsTab)
             {
-                _cpuRegsTab.RefreshView(_settings.DisplayBase, _running, _effectiveHz);
+                _cpuRegsTab.RefreshView(_settings.DisplayBase, _running, _effectiveHz, RunningFast);
             }
         }
     }
@@ -303,7 +307,13 @@ public partial class Main : Control
     {
         _lampPanel.UpdateDisplays(_host.ScreenPixels, _host.VideoBufferPixels);
         _lampPanel.UpdateStubDisplays(_host.Cpu.Gpu.CharDisplayText, _host.Cpu.Gpu.NumberDisplayValue);
-        _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
+        ulong now = Time.GetTicksMsec();
+        if (!RunningFast || now - _lastPcHighlightMs >= 100)
+        {
+            _editorPanel.HighlightPcLine(_host.GetCurrentPcLine1Based());
+            _lastPcHighlightMs = now;
+        }
+
         SyncEditorBreakpoints();
         UpdateRunState();
         RefreshCenterInspector(forceAllCenterTabs);
@@ -354,7 +364,7 @@ public partial class Main : Control
 
         if (forceAll || active == _cpuRegsTab)
         {
-            _cpuRegsTab.RefreshView(numberBase, _running, _effectiveHz);
+            _cpuRegsTab.RefreshView(numberBase, _running, _effectiveHz, RunningFast);
         }
 
         if (forceAll || active == _ramTab)

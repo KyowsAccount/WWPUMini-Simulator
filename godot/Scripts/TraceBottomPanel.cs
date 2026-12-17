@@ -35,7 +35,7 @@ public partial class TraceBottomPanel : PanelContainer
 
         Label title = new Label { Text = "Log de execução (trace)", ThemeTypeVariation = UiThemeFactory.PanelTitle };
 
-        _countLabel = new Label { Text = $"0/{SimulatorHost.MaxTraceLines} linhas" };
+        _countLabel = new Label { Text = $"0/{SimulatorHost.MaxTraceLines} linhas", CustomMinimumSize = new Vector2(144, 0) };
         _countLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         Button exportCsvBtn = new Button { Text = "Exportar CSV..." };

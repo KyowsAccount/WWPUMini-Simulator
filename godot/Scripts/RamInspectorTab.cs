@@ -55,7 +55,15 @@ public partial class RamInspectorTab : VBoxContainer
         Button goBtn = new Button { Text = "Ir" };
         goBtn.Pressed += OnSearchAddress;
 
-        _lastAccessLabel = new Label { Text = "Último acesso: -", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        // cortado de propósito: sem isto o comprimento do texto vira largura mínima e a janela inteira infla a cada acesso
+        _lastAccessLabel = new Label
+        {
+            Text = "Último acesso: -",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Pass
+        };
         _lastAccessLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
 
         _bankBox = new HBoxContainer { Visible = false };
@@ -79,7 +87,7 @@ public partial class RamInspectorTab : VBoxContainer
             _bank = (int)value;
             RefreshView(_base);
         };
-        _bankRegisterLabel = new Label();
+        _bankRegisterLabel = new Label { CustomMinimumSize = new Vector2(164, 0) };
         _bankRegisterLabel.AddThemeColorOverride("font_color", UiThemeFactory.TextMuted);
         _bankBox.AddChild(new Label { Text = "Banco:" });
         _bankBox.AddChild(_bankSpin);
@@ -165,6 +173,7 @@ public partial class RamInspectorTab : VBoxContainer
             string indirectTag = lastRam.Indirect ? " (indireto)" : string.Empty;
             string blockedTag = lastRam.Kind == RamAccessKind.Write && !lastRam.Applied ? " [bloqueada]" : string.Empty;
             _lastAccessLabel.Text = $"Último acesso: {kind}{indirectTag} [0x{lastRam.Address:X2}] = {NumberFormatter.FormatByte(lastRam.ValueOut, _base)}{blockedTag}";
+            _lastAccessLabel.TooltipText = _lastAccessLabel.Text;
             _lastAccessLabel.AddThemeColorOverride(
                 "font_color",
                 lastRam.Kind == RamAccessKind.Write
